@@ -128,7 +128,7 @@ try {
   await dialog
     .getByRole("textbox", {
       name: "Orçamento Mensal por Grupo",
-      exact: true,
+      exact: false,
     })
     .fill("600,00");
   await dialog
@@ -172,6 +172,7 @@ try {
   await july
     .getByRole("button", { name: "Desconsiderar estimativa", exact: true })
     .waitFor();
+  await page.getByRole("button", { name: "Sintético", exact: true }).click();
   await july
     .getByRole("button", { name: "Criar lançamento", exact: true })
     .click();
@@ -199,7 +200,13 @@ try {
   report = await api(base + "/cash-flow");
   assert.equal(report.totals.forecast_debit, "0.00");
   assert.equal(report.totals.registered_debit, "1000.00");
-  assert.equal((await api(base + "/planned-entries")).total, 2);
+  const plannedAfter = await api(base + "/planned-entries");
+  assert.equal(plannedAfter.total, 2);
+  assert.ok(
+    plannedAfter.rows.every(
+      (p) => p.account_id === null && p.cost_center_id === null,
+    ),
+  );
   assert.equal(
     await page.getByLabel("Fluxo de", { exact: true }).getAttribute("min"),
     report.as_of,
