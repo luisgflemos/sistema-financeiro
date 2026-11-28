@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from test_cash_flow import flow_data, statements  # noqa: F401
 from test_statements import statements as statement_fixture  # noqa: F401
+from test_transactions import dimensions
 
 
 def test_realized_matrix_details_exact_totals_and_historical_dates(flow_data):
@@ -124,3 +125,31 @@ def test_realized_uses_latest_identification_excludes_neutral_and_planned_and_sh
         params={"category_id": category, "subcategory_id": dims["subcategory_id"]},
     )
     assert invalid.status_code == 422
+
+
+def test_realized_credit_and_debit_reconcile_with_details(flow_data):
+    client, _, base, _, _, _ = flow_data
+    csv = "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n20/06/2026;RECEITA SINTETICA;credito;1000;8000\n"
+    files = [
+        {"file_name": "receita-sintetica.csv", "content": base64.b64encode(csv.encode()).decode()}
+    ]
+    preview = client.post(base + "/statements/preview", json={"files": files}).json()
+    saved = client.post(
+        base + "/statements/commit", json={"files": files, "token": preview["token"]}
+    )
+    assert saved.status_code == 200, saved.text
+    credit = client.get(base + "/transactions").json()["rows"][0]
+    identified = client.put(
+        base + "/transactions/" + credit["id"] + "/identification",
+        json=dimensions(client, base, "REVENUE"),
+    )
+    assert identified.status_code == 200, identified.text
+    report = client.get(base + "/financial-monitor").json()
+    assert report["totals"] == {"credit": "1000.00", "debit": "-3000.00", "net": "-2000.00"}
+    assert report["count"] == 7
+    details = client.get(
+        base + "/financial-monitor/details", params={"start": report["start"], "end": report["end"]}
+    ).json()
+    assert details["total"] == 7 and details["amount"] == "-2000.00"
+    revenue = client.get(base + "/financial-monitor", params={"direction": "CREDIT"}).json()
+    assert revenue["count"] == 1 and revenue["totals"]["net"] == "1000.00"
