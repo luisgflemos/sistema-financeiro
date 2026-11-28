@@ -50,9 +50,7 @@ export function MoneyInput({
   return (
     <span className="money-field" data-direction={direction}>
       {direction === "DEBIT" && formatted !== "0,00" && (
-        <span className="money-field-sign" aria-hidden="true">
-          −
-        </span>
+        <span className="money-field-sign" data-sign="−" aria-hidden="true" />
       )}
       <input
         ref={input}

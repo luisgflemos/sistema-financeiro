@@ -18,3 +18,7 @@
   color: inherit;
   font-weight: 600;
 }
+
+.money-field-sign::before {
+  content: attr(data-sign);
+}
