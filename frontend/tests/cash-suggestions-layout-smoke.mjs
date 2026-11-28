@@ -63,12 +63,14 @@ const report = await api(
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 try {
-  await page.route("**/cash-flow?*", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(report),
-    }),
+  await page.route(
+    /\/api\/organizations\/[^/]+\/cash-flow(?:\?.*)?$/,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(report),
+      }),
   );
   await page.goto("http://127.0.0.1:5173");
   await page.evaluate(
