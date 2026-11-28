@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
+import httpx
 import pytest
 from sqlalchemy import text
 from test_statements import statements as statement_fixture  # noqa: F401
@@ -10,6 +11,66 @@ from test_transactions import dimensions, imported
 
 from app import assistant
 from app.fin_knowledge import Criteria, apply_knowledge, matches
+
+
+def test_confirmed_teaching_is_not_bypassed_by_legacy_frequency_answer(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    monkeypatch.setattr(
+        assistant,
+        "historical_pattern_answer",
+        lambda *_: "A resposta antiga pela frequência não deve prevalecer.",
+    )
+    captured = {}
+
+    class Provider:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, **kwargs):
+            captured.update(kwargs["json"])
+            return httpx.Response(
+                200,
+                request=httpx.Request("POST", url),
+                json={
+                    "status": "completed",
+                    "output": [
+                        {
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": json.dumps(
+                                        {
+                                            "answer": "O ensinamento confirmado explica a exceção ao histórico.",
+                                            "action": None,
+                                        }
+                                    ),
+                                }
+                            ]
+                        }
+                    ],
+                },
+            )
+
+    monkeypatch.setattr(assistant.httpx, "Client", Provider)
+    context = {
+        "capabilities": ["TEACH"],
+        "active_teachings": [
+            {"title": "Exceção sintética", "conditions": ["Terminação inteira 3"]}
+        ],
+        "catalogs": {},
+    }
+    answer = assistant.generate_answer(
+        [assistant.Message(role="user", content="Explique o padrão desta identificação.")], context
+    )
+    assert "ensinamento confirmado" in json.loads(answer)["answer"]
+    assert captured["store"] is False
+    assert captured["text"]["format"]["schema"]["properties"]["action"]
 
 
 @pytest.fixture

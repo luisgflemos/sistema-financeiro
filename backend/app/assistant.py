@@ -148,6 +148,7 @@ def generate_answer(messages, context):
     factual_answer = (
         None
         if context.get("cash_flow")
+        or context.get("active_teachings")
         or any(
             word in normalized(messages[-1].content)
             for word in (
