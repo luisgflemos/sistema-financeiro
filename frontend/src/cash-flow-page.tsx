@@ -430,15 +430,29 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             />
           </div>
         ))}
-        <div className="cash-start">
-          <small>Saldo de Partida</small>
-          <strong>{data ? brazilDate(data.as_of) : "—"}</strong>
-        </div>
+        <label>
+          De
+          <input
+            type="date"
+            aria-label="Fluxo de"
+            min={data?.as_of}
+            max={filters.end ?? data?.end}
+            value={filters.start ?? data?.start ?? ""}
+            onChange={(e) => {
+              const day = e.target.value;
+              change(
+                "start",
+                data && day && day < data.as_of ? data.as_of : day,
+              );
+            }}
+          />
+        </label>
         <label>
           Até
           <input
             type="date"
             aria-label="Fluxo até"
+            min={filters.start ?? data?.as_of}
             value={filters.end ?? data?.end ?? ""}
             onChange={(e) => change("end", e.target.value)}
           />

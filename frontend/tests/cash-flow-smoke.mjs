@@ -173,8 +173,8 @@ try {
   assert.equal(report.totals.registered_debit, "1000.00");
   assert.equal((await api(base + "/planned-entries")).total, 2);
   assert.equal(
-    await page.getByRole("textbox", { name: "Fluxo de", exact: true }).count(),
-    0,
+    await page.getByLabel("Fluxo de", { exact: true }).getAttribute("min"),
+    report.as_of,
   );
   await page
     .getByRole("heading", { name: "Agenda de Caixa", exact: true })
