@@ -13,6 +13,8 @@ from app.catalog_import import router as catalog_import_router
 from app.catalogs import router as catalogs_router
 from app.customer_groups import router as customer_groups_router
 from app.db import create_database_engine
+from app.fin_actions import router as fin_actions_router
+from app.fin_knowledge import router as fin_knowledge_router
 from app.financial_monitor import router as financial_monitor_router
 from app.historical_import import router as historical_import_router
 from app.organizations import router as organizations_router
@@ -55,6 +57,8 @@ app.include_router(transactions_router)
 app.include_router(transaction_exclusion_router)
 app.include_router(recognition_router)
 app.include_router(assistant_router)
+app.include_router(fin_actions_router)
+app.include_router(fin_knowledge_router)
 app.include_router(planning_router)
 
 

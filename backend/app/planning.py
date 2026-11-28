@@ -193,6 +193,11 @@ def occurrence_date(first, frequency, index):
 
 @router.post("", status_code=201)
 def create(organization_id: UUID, payload: NewEntry, request: Request):
+    with request.app.state.database.begin() as connection:
+        return create_entries(connection, organization_id, payload)
+
+
+def create_entries(connection, organization_id, payload):
     if payload.frequency == "ONCE" and payload.occurrences != 1:
         raise HTTPException(422, "Lançamento único deve ter uma ocorrência.")
     try:
@@ -203,57 +208,56 @@ def create(organization_id: UUID, payload: NewEntry, request: Request):
     except (ValueError, OverflowError) as error:
         raise HTTPException(422, "O período da recorrência é inválido.") from error
     digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
-    with request.app.state.database.begin() as connection:
-        lock_organization(connection, organization_id)
-        prior = (
-            connection.execute(
-                text(
-                    "SELECT id,payload_hash FROM planned_series WHERE organization_id=:org AND request_key=:key"
-                ),
-                {"org": organization_id, "key": payload.request_key},
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if prior:
-            if prior["payload_hash"] != digest:
-                raise HTTPException(409, "Esta solicitação já foi usada com outros dados.")
-            return {"created": payload.occurrences, "repeated": True}
-        validate_fields(connection, organization_id, payload)
-        series = connection.scalar(
+    lock_organization(connection, organization_id)
+    prior = (
+        connection.execute(
             text(
-                "INSERT INTO planned_series(organization_id,request_key,payload_hash,actor_id) VALUES(:org,:key,:hash,:actor) RETURNING id"
+                "SELECT id,payload_hash FROM planned_series WHERE organization_id=:org AND request_key=:key"
             ),
+            {"org": organization_id, "key": payload.request_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if prior:
+        if prior["payload_hash"] != digest:
+            raise HTTPException(409, "Esta solicitação já foi usada com outros dados.")
+        return {"created": payload.occurrences, "repeated": True}
+    validate_fields(connection, organization_id, payload)
+    series = connection.scalar(
+        text(
+            "INSERT INTO planned_series(organization_id,request_key,payload_hash,actor_id) VALUES(:org,:key,:hash,:actor) RETURNING id"
+        ),
+        {
+            "org": organization_id,
+            "key": payload.request_key,
+            "hash": digest,
+            "actor": actor(connection),
+        },
+    )
+    values = payload.model_dump(exclude={"request_key"})
+    for index, due in enumerate(dates):
+        connection.execute(
+            text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes)
+            VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes)"""),
             {
+                **values,
+                "description": payload.description.strip(),
                 "org": organization_id,
-                "key": payload.request_key,
-                "hash": digest,
-                "actor": actor(connection),
+                "series": series,
+                "occurrence": index + 1,
+                "due_on": due,
             },
         )
-        values = payload.model_dump(exclude={"request_key"})
-        for index, due in enumerate(dates):
-            connection.execute(
-                text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes)
-                VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes)"""),
-                {
-                    **values,
-                    "description": payload.description.strip(),
-                    "org": organization_id,
-                    "series": series,
-                    "occurrence": index + 1,
-                    "due_on": due,
-                },
-            )
-        audit(
-            connection,
-            organization_id,
-            "planned_series",
-            series,
-            "create",
-            new=payload.model_dump(),
-        )
-        return {"created": len(dates), "repeated": False}
+    audit(
+        connection,
+        organization_id,
+        "planned_series",
+        series,
+        "create",
+        new=payload.model_dump(),
+    )
+    return {"created": len(dates), "repeated": False}
 
 
 @router.get("")

@@ -99,6 +99,12 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [page, setPage] = useState(1);
   const sorting = useTableSort("due_on");
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const changed = () => setRefresh((v) => v + 1);
+    window.addEventListener("finare:planning-changed", changed);
+    return () => window.removeEventListener("finare:planning-changed", changed);
+  }, []);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

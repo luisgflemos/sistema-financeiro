@@ -123,6 +123,14 @@
   background: #f0fdf4;
   border-bottom: 1px solid #bbf7d0;
 }
+.assistant-context .assistant-knowledge-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  float: right;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
+}
 .assistant-context span {
   display: block;
   color: #166534;

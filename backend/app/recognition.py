@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from app.ai_config import api_key
 from app.catalog import lock_organization
+from app.fin_knowledge import Teaching, apply_knowledge, load_knowledge, revision, validate_teaching
 from app.history_context import (
     complete_suggestion,
     confirmed,
@@ -220,6 +221,28 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
                 "analyzed": [],
                 "verified": True,
             }
+        memory_state = load_knowledge(connection, organization_id, False)
+        saved_knowledge = [r for r in memory_state if r["enabled"]]
+        knowledge_revision = revision(memory_state)
+        recognition_version = (
+            RECOGNITION_VERSION
+            if not memory_state
+            else RECOGNITION_VERSION + ":" + knowledge_revision[:16]
+        )
+        usable_knowledge = []
+        for saved in saved_knowledge:
+            try:
+                validate_teaching(
+                    connection,
+                    organization_id,
+                    Teaching.model_validate(
+                        {**saved["payload"], "replaces_id": None, "expected_version": None}
+                    ),
+                    check_revision=False,
+                )
+                usable_knowledge.append(saved)
+            except (HTTPException, ValueError):
+                pass
         base_history = load_history(connection, organization_id)
         history = confirmed(base_history)
         if payload.transaction_id:
@@ -251,7 +274,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
                     "org": organization_id,
                     "exclude": payload.exclude,
                     "target": payload.transaction_id,
-                    "recognition_version": RECOGNITION_VERSION,
+                    "recognition_version": recognition_version,
                 },
             ).mappings()
         ]
@@ -355,6 +378,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
         "historical_analysis": full_overview(base_history),
         "evidence_by_movement": evidence,
         "catalogs": catalogs,
+        "operator_teachings": [r["payload"] for r in usable_knowledge],
     }
     # Garante cobertura dos padrões explícitos mesmo se a IA omitir o item,
     # estiver indisponível ou devolver uma classificação inválida.
@@ -364,7 +388,8 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
         candidate = complete_suggestion(
             {"transaction_id": tx_id, "movement_kind": "NORMAL"}, evidence[tx_id], catalogs
         )
-        if evidence[tx_id]["matching_records"] and any(
+        candidate = apply_knowledge(usable_knowledge, row, candidate)
+        if (evidence[tx_id]["matching_records"] or candidate.get("knowledge_sources")) and any(
             candidate.get(key) for key in (*IDENT_FIELDS[:4], "customer_group_id")
         ):
             candidate.update(
@@ -395,6 +420,10 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
     updated = []
     with request.app.state.database.begin() as connection:
         lock_organization(connection, organization_id)
+        if revision(load_knowledge(connection, organization_id, False)) != knowledge_revision:
+            raise HTTPException(
+                409, "Os ensinamentos mudaram durante a análise. Reavalie as sugestões."
+            )
         for item in items:
             if not isinstance(item, dict) or item.get("transaction_id") not in allowed:
                 continue
@@ -414,6 +443,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
             if tx_id in accepted:
                 continue
             current = transaction(connection, organization_id, UUID(tx_id))
+            item = apply_knowledge(usable_knowledge, current, item)
             try:
                 payload = Identification(**{key: item.get(key) for key in IDENT_FIELDS})
                 values = validate_identification(
@@ -451,7 +481,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
                         "SELECT 1 FROM transaction_suggestions WHERE transaction_id = :id "
                         "AND payload->>'recognition_version' = :recognition_version LIMIT 1"
                     ),
-                    {"id": tx_id, "recognition_version": RECOGNITION_VERSION},
+                    {"id": tx_id, "recognition_version": recognition_version},
                 )
             ):
                 continue
@@ -459,6 +489,15 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
             reason = item.get("reason")
             confidence = reviewed_confidence(confidence, values, facts)
             reason = evidence_reason(facts, catalogs) or reason
+            if item.get("knowledge_sources"):
+                reason = item["knowledge_reason"] + (reason or "")
+                confidence = "LOW" if "LOW" in item["knowledge_confidence"].values() else "MEDIUM"
+                if (
+                    all(values.get(k) for k in ("category_id", "subcategory_id", "cost_center_id"))
+                    and all(v == "HIGH" for v in item["knowledge_confidence"].values())
+                    and confidence != "LOW"
+                ):
+                    confidence = reviewed_confidence("HIGH", values, facts)
             if (
                 confidence not in {"HIGH", "MEDIUM", "LOW"}
                 or not isinstance(reason, str)
@@ -467,7 +506,10 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
                 continue
             suggestion_data = {key: payload.model_dump(mode="json")[key] for key in IDENT_FIELDS}
             suggestion_data["field_confidence"] = field_confidences(values, facts, confidence)
-            suggestion_data["recognition_version"] = RECOGNITION_VERSION
+            if item.get("knowledge_sources"):
+                suggestion_data["knowledge_sources"] = item["knowledge_sources"]
+                suggestion_data["field_confidence"].update(item["knowledge_confidence"])
+            suggestion_data["recognition_version"] = recognition_version
             suggestion_id = connection.scalar(
                 text("""
                 INSERT INTO transaction_suggestions(

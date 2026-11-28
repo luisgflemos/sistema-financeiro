@@ -112,6 +112,18 @@ export function TransactionsPage({
   const [partyFilter, setPartyFilter] = useState("");
   const [costCenterFilter, setCostCenterFilter] = useState("");
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const changed = () => {
+      setRefresh((v) => v + 1);
+      setNotice(
+        "Ensinamentos atualizados. Reavalie as sugestões para aplicar os novos critérios aos movimentos pendentes.",
+      );
+    };
+    window.addEventListener("finare:knowledge-changed", changed);
+    return () =>
+      window.removeEventListener("finare:knowledge-changed", changed);
+  }, []);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Send, X } from "lucide-react";
+import { Send, X, BookOpen } from "lucide-react";
 import { api } from "./api";
 import "./assistant.css";
+import { FinReview, FinKnowledge, type FinProposal } from "./fin-actions";
 import { openCashRule, ruleLabels } from "./cash-rule-editor";
 import type { CashRule } from "./cash-rule-editor";
 
@@ -65,11 +66,19 @@ export function Assistant({
 }) {
   const [open, setOpen] = useState(false);
   const [cashFilters, setCashFilters] = useState<CashFilters | null>(null);
+  const [actionProposal, setActionProposal] = useState<FinProposal | null>(
+    null,
+  );
+  const [reviewProposal, setReviewProposal] = useState<FinProposal | null>(
+    null,
+  );
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [cashProposal, setCashProposal] = useState<CashRule | null>(null);
   useEffect(() => {
     const listener = (event: Event) => {
       setCashFilters((event as CustomEvent<CashFilters | null>).detail);
       setCashProposal(null);
+      setActionProposal(null);
     };
     window.addEventListener("finare:cash-flow", listener);
     return () => window.removeEventListener("finare:cash-flow", listener);
@@ -81,6 +90,18 @@ export function Assistant({
   const [error, setError] = useState("");
   const [host, setHost] = useState<Element>(document.body);
   const controller = useRef<AbortController | null>(null);
+  useEffect(() => {
+    controller.current?.abort();
+    setBusy(false);
+    setMessages([]);
+    setQuestion("");
+    setContext(null);
+    setError("");
+    setActionProposal(null);
+    setReviewProposal(null);
+    setKnowledgeOpen(false);
+    setCashProposal(null);
+  }, [organizationId]);
   const input = useRef<HTMLTextAreaElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position | null>(savedPosition);
@@ -135,6 +156,7 @@ export function Assistant({
         setError("");
         setQuestion("");
         setCashProposal(null);
+        setActionProposal(null);
       }
       setOpen(true);
     }
@@ -176,6 +198,7 @@ export function Assistant({
     setBusy(true);
     setError("");
     setCashProposal(null);
+    setActionProposal(null);
     try {
       const recent = next.slice(-12);
       while (
@@ -186,6 +209,7 @@ export function Assistant({
       const response = await api<{
         answer: string;
         cash_proposal?: CashRule | null;
+        action_proposal?: FinProposal | null;
       }>("/organizations/" + organizationId + "/assistant/chat", {
         method: "POST",
         signal: request.signal,
@@ -202,6 +226,7 @@ export function Assistant({
       if (!request.signal.aborted) {
         setMessages([...next, { role: "assistant", content: response.answer }]);
         setCashProposal(response.cash_proposal ?? null);
+        setActionProposal(response.action_proposal ?? null);
       }
     } catch (problem) {
       if (!request.signal.aborted) {
@@ -360,6 +385,17 @@ export function Assistant({
               </button>
             </header>
             <div className="assistant-context">
+              <button
+                className="assistant-knowledge-button"
+                type="button"
+                onClick={() => {
+                  setKnowledgeOpen(true);
+                  setOpen(false);
+                }}
+                title="Ver e revisar os ensinamentos desta organização"
+              >
+                <BookOpen size={14} /> Ensinamentos
+              </button>
               <span>
                 {context?.cash_flow || screen === "Fluxo de Caixa"
                   ? "Sobre o Fluxo de Caixa"
@@ -377,6 +413,7 @@ export function Assistant({
                     setMessages([]);
                     setError("");
                     setCashProposal(null);
+                    setActionProposal(null);
                   }}
                 >
                   Voltar à conversa geral
@@ -393,8 +430,8 @@ export function Assistant({
                 <div className="assistant-welcome">
                   <strong>Como posso ajudar?</strong>
                   <p>
-                    Posso explicar sugestões, orientar o preenchimento e tirar
-                    dúvidas sobre os lançamentos.
+                    Posso analisar padrões, aprender orientações do negócio e
+                    preparar lançamentos para sua revisão.
                   </p>
                   <div className="assistant-starters">
                     {(context?.cash_flow || screen === "Fluxo de Caixa"
@@ -442,6 +479,28 @@ export function Assistant({
                   Preparando uma resposta…
                 </p>
               )}
+              {actionProposal && (
+                <div className="cash-chat-proposal">
+                  <strong>
+                    {actionProposal.kind !== "CREATE_ENTRIES"
+                      ? "Ensinamento para confirmação"
+                      : "Lançamentos para confirmação"}
+                  </strong>
+                  <p>
+                    Nada foi gravado. Revise os detalhes antes de confirmar.
+                  </p>
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => {
+                      setReviewProposal(actionProposal);
+                      setOpen(false);
+                    }}
+                  >
+                    {actionProposal.title}
+                  </button>
+                </div>
+              )}
               {cashProposal && (
                 <div className="cash-chat-proposal">
                   <strong>Proposta para Revisão</strong>
@@ -464,6 +523,7 @@ export function Assistant({
                       setOpen(false);
                       openCashRule(cashProposal.keys, cashProposal);
                       setCashProposal(null);
+                      setActionProposal(null);
                     }}
                   >
                     Revisar Impacto da Proposta
@@ -512,6 +572,7 @@ export function Assistant({
                     setError("");
                     setQuestion("");
                     setCashProposal(null);
+                    setActionProposal(null);
                   }}
                 >
                   Nova conversa
@@ -525,13 +586,59 @@ export function Assistant({
                 </button>
               </div>
               <small>
-                Sugestões precisam de revisão. A conversa não altera cadastros
-                ou lançamentos.
+                Sugestões precisam de revisão. Ensinamentos e comandos só são
+                gravados após sua confirmação na prévia.
               </small>
             </form>
           </aside>
         ),
         host.closest("dialog") ?? document.body,
+      )}
+      {reviewProposal && (
+        <FinReview
+          organizationId={organizationId}
+          proposal={reviewProposal}
+          onClose={() => {
+            setReviewProposal(null);
+            setOpen(true);
+          }}
+          onAdjust={() => {
+            setReviewProposal(null);
+            setOpen(true);
+            setQuestion("Quero ajustar a proposta: ");
+            input.current?.focus();
+          }}
+          onDone={(message) => {
+            setMessages((old) => [
+              ...old,
+              { role: "assistant", content: message },
+            ]);
+            setActionProposal(null);
+            setReviewProposal(null);
+            setOpen(true);
+          }}
+        />
+      )}
+      {knowledgeOpen && (
+        <FinKnowledge
+          organizationId={organizationId}
+          onClose={() => {
+            setKnowledgeOpen(false);
+            setOpen(true);
+          }}
+          onTeach={() => {
+            setKnowledgeOpen(false);
+            setOpen(true);
+            setQuestion("Quero ensinar ao Fin: ");
+            input.current?.focus();
+          }}
+          onRevise={(title) => {
+            setKnowledgeOpen(false);
+            setOpen(true);
+            setQuestion('Quero revisar o ensinamento "' + title + '": ');
+            input.current?.focus();
+          }}
+        />
       )}
     </>
   );

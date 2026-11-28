@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from app.catalog import lock_organization
 from app.statements import actor
+from app.suggestion_memory import MEMORY_IS_CURRENT
 
 router = APIRouter(prefix="/organizations/{organization_id}/transactions", tags=["Transações"])
 IDENT_FIELDS = (
@@ -338,8 +339,11 @@ def list_transactions(
         + LATEST
         + """
         LEFT JOIN LATERAL (
-            SELECT * FROM transaction_suggestions s WHERE s.transaction_id = t.id
-            ORDER BY created_at DESC, id LIMIT 1
+            SELECT * FROM (SELECT * FROM transaction_suggestions s WHERE s.transaction_id = t.id
+            ORDER BY created_at DESC, id LIMIT 1) s WHERE
+        """
+        + MEMORY_IS_CURRENT
+        + """
         ) s ON true
     """
     )

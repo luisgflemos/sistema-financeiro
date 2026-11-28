@@ -10,7 +10,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import text
 
 from app.ai_config import api_key
@@ -23,6 +23,9 @@ from app.assistant_context import (
 )
 from app.cash_flow import CashFilters, ProjectionRule, validate_projection_rule
 from app.cash_flow import report as cash_report
+from app.fin_actions import ACTION_INSTRUCTIONS, action_catalogs, proposal, readable_teaching
+from app.fin_evidence import payment_patterns
+from app.fin_knowledge import Teaching, load_knowledge, normalized
 from app.history_context import (
     confirmed,
     document_index,
@@ -30,6 +33,8 @@ from app.history_context import (
     load_history,
     related_evidence,
 )
+from app.planning import SUMMARY, present
+from app.suggestion_memory import MEMORY_IS_CURRENT
 from app.transactions import transaction
 
 router = APIRouter(prefix="/organizations/{organization_id}/assistant", tags=["Assistente"])
@@ -90,9 +95,9 @@ amostra ilustrativa, nunca a base inteira. Não invente conclusões que os agreg
 Mostre quantidade, consistência e conflitos, separando identidade por documento, vínculo
 confirmado e correspondência contextual por nome. Uma subclassificação pode ser consistente
 enquanto o centro de custos varia. Não confunda PIX com faturamento sem evidência. Se não houver
-histórico confirmado, explique essa limitação. Você não possui ferramentas de gravação:
-nunca diga que salvou, importou, excluiu, corrigiu ou confirmou algo. Oriente o usuário a
-revisar e salvar na tela. Pedidos de alteração na conversa não são validações para aprendizado.
+histórico confirmado, explique essa limitação. Você prepara propostas com prévia e confirmação explícita. Nunca afirme que salvou, importou,
+excluiu ou confirmou algo: só os resultados de gravação da aplicação comprovam execução.
+Ensinar pelo chat exige revisão e confirmação na proposta. Orientações ainda não confirmadas não são memória permanente.
 Os dados originais do banco (data, valor e descrição) são imutáveis. A identificação normal
 exige classificação, subclassificação e centro de custos. Cliente/fornecedor e Descrição
 Complementar são opcionais. Subclassificação pertence à classificação. Conta bancária e
@@ -106,7 +111,7 @@ reais são distintos. Transferências próprias são neutras no consolidado, sem
 reflexo em cada conta; PIX sozinho não prova transferência própria. Duplicidades são
 conferidas pela ferramenta, com decisão humana só se faltar evidência. As sugestões
 generativas precisam de confirmação; padrões automáticos dependem de exemplos confirmados
-e concordantes. Transações tem três abas: Importar Extrato, Histórico e Lançamentos.
+e concordantes. Não há aprovação automática nesta fase, nem por confiança HIGH. Transações tem três abas: Importar Extrato, Histórico e Lançamentos.
 Em Lançamentos, Nova Receita/Nova Despesa cria previsões únicas ou recorrentes, que não
 alteram o saldo bancário. Na identificação do extrato, o usuário pode escolher identificar
 diretamente ou vincular a uma receita/despesa já lançada. A baixa pode ser parcial;
@@ -119,8 +124,9 @@ user_interventions contém as revisões do usuário em ordem de aplicação; ela
 Não trate um título vencido como recebimento amanhã. Não some novamente compromissos cobertos
 nas estimativas. Campos não retornados não são zero. Saldo parcial não é disponibilidade total.
 Sugestões podem ser ajustadas/desconsideradas com justificativa, ou convertidas em lançamentos
-mediante confirmação na tela. O chat não grava. DRE e Acompanhamento Financeiro ainda serão
-construídos dentro de Gerencial; não invente suas telas.
+mediante confirmação. Acompanhamento Financeiro em Gerencial mostra realizados por Classificação,
+Subclassificação e Centro de Custos, com filtros e comparação de períodos. DRE ainda está pendente.
+Não invente dados que não foram consultados nem confunda realizado com previsão.
 Histórico permite Importar Base Histórica. Em Lançamentos, Cancelar encerra a previsão;
 Excluir retira previsões sem histórico de baixas, com auditoria, e permite uma ocorrência
 ou esta e as próximas. Cancelados ficam ocultos no filtro inicial Sem cancelados.
@@ -134,6 +140,18 @@ def generate_answer(messages, context):
     factual_answer = (
         None
         if context.get("cash_flow")
+        or any(
+            word in normalized(messages[-1].content)
+            for word in (
+                "ensinar",
+                "aprenda",
+                "ensine",
+                "regra",
+                "cadastre",
+                "crie",
+                "lancamento recorrente",
+            )
+        )
         else historical_pattern_answer(messages[-1].content, context)
     )
     if factual_answer:
@@ -170,6 +188,58 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
 """
                         if context.get("cash_flow")
                         else ""
+                    )
+                    + (
+                        ACTION_INSTRUCTIONS
+                        + (
+                            "\nNo Fluxo de Caixa preserve proposal para intervenções de projeção e use action apenas para ensinamento ou criação de lançamentos; nunca as duas."
+                            if context.get("cash_flow")
+                            else ""
+                        )
+                        if context.get("capabilities")
+                        else ""
+                    ),
+                    **(
+                        {
+                            "text": {
+                                "format": {
+                                    "type": "json_schema",
+                                    "name": "fin_answer",
+                                    "strict": True,
+                                    "schema": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "required": ["answer", "action"],
+                                        "properties": {
+                                            "answer": {"type": "string"},
+                                            "action": {
+                                                "anyOf": [
+                                                    {"type": "null"},
+                                                    {
+                                                        "type": "object",
+                                                        "additionalProperties": False,
+                                                        "required": ["kind", "payload_json"],
+                                                        "properties": {
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "TEACH",
+                                                                    "CREATE_ENTRIES",
+                                                                    "KNOWLEDGE_STATE",
+                                                                ],
+                                                            },
+                                                            "payload_json": {"type": "string"},
+                                                        },
+                                                    },
+                                                ]
+                                            },
+                                        },
+                                    },
+                                }
+                            }
+                        }
+                        if context.get("capabilities") and not context.get("cash_flow")
+                        else {}
                     ),
                     "input": [
                         {
@@ -189,7 +259,11 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
                             for item in messages
                         ],
                     ],
-                    "max_output_tokens": 1800 if context.get("cash_flow") else 1200,
+                    "max_output_tokens": 6000
+                    if context.get("capabilities")
+                    else 1800
+                    if context.get("cash_flow")
+                    else 1200,
                 },
             )
             if response.status_code in (401, 403):
@@ -214,8 +288,8 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
         ).strip()
         if not answer:
             raise ValueError("Resposta vazia")
-        if context.get("cash_flow"):
-            return answer[:12000]
+        if context.get("cash_flow") or context.get("capabilities"):
+            return answer[:24000]
         answer = readable_text(answer, names)
         answer = re.sub(r"\bpartido\b", "cliente/fornecedor", answer, flags=re.I)
         return answer[:3000]
@@ -267,7 +341,8 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             suggestion = (
                 connection.execute(
                     text(
-                        "SELECT payload, reason, confidence FROM transaction_suggestions WHERE transaction_id=:tx ORDER BY created_at DESC, id LIMIT 1"
+                        "SELECT payload, reason, confidence FROM (SELECT * FROM transaction_suggestions WHERE transaction_id=:tx ORDER BY created_at DESC, id LIMIT 1) s WHERE "
+                        + MEMORY_IS_CURRENT
                     ),
                     {"tx": payload.transaction_id},
                 )
@@ -338,6 +413,8 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 key: redact(item[key]) if key == "raw_description" else item.get(key)
                 for key in (
                     "raw_description",
+                    "posted_on",
+                    "amount",
                     "direction",
                     "category_id",
                     "subcategory_id",
@@ -349,9 +426,70 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             }
             for item in examples
         ]
-        if payload.cash_flow is not None:
-            flow = cash_report(connection, organization_id, payload.cash_flow)
-            focus = payload.cash_flow.focus_key
+        context["payment_patterns"] = payment_patterns(
+            history,
+            context["catalogs"],
+            " ".join(m.content for m in payload.messages if m.role == "user"),
+            {**target, **((context["transaction"] or {}).get("suggestion") or {})},
+        )
+        planned = [
+            present(r)
+            for r in connection.execute(
+                text(
+                    SUMMARY
+                    + " WHERE e.organization_id=:org AND e.deleted_at IS NULL ORDER BY e.due_on,e.id"
+                ),
+                {"org": organization_id},
+            ).mappings()
+        ]
+        context["planning"] = {
+            "records": len(planned),
+            "receivables_open": str(
+                sum(
+                    (Decimal(r["outstanding"]) for r in planned if r["direction"] == "CREDIT"),
+                    Decimal(0),
+                )
+            ),
+            "payables_open": str(
+                -sum(
+                    (Decimal(r["outstanding"]) for r in planned if r["direction"] == "DEBIT"),
+                    Decimal(0),
+                )
+            ),
+            "recent_examples": [
+                {
+                    k: r.get(k)
+                    for k in (
+                        "description",
+                        "due_on",
+                        "category_name",
+                        "subcategory_name",
+                        "cost_center_name",
+                        "party_name",
+                        "situation",
+                        "outstanding",
+                    )
+                }
+                for r in planned[-20:]
+            ],
+            "scope": "Totais sobre todos os lançamentos previstos ativos. Exemplos limitados a 20; previsão não é realizado bancário.",
+        }
+        effective_cash_flow = payload.cash_flow
+        if effective_cash_flow is None and any(
+            term in normalized(payload.messages[-1].content)
+            for term in (
+                "fluxo de caixa",
+                "projecao",
+                "saldo projetado",
+                "previsao de caixa",
+                "cenario",
+            )
+        ):
+            effective_cash_flow = CashFilters()
+            context["cash_flow_read_only"] = True
+        if effective_cash_flow is not None:
+            flow = cash_report(connection, organization_id, effective_cash_flow)
+            focus = effective_cash_flow.focus_key
             patterns = [p for p in flow["patterns"] if not focus or p["key"] == focus]
             for field, name in (
                 ("focus_category", "category_name"),
@@ -359,14 +497,14 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 ("focus_center", "cost_center_name"),
                 ("focus_direction", "direction"),
             ):
-                value = getattr(payload.cash_flow, field)
+                value = getattr(effective_cash_flow, field)
                 if value:
                     patterns = [p for p in patterns if p[name] == value]
             scoped_items = [
                 i
                 for i in flow["items"]
                 if all(
-                    not getattr(payload.cash_flow, f) or i[n] == getattr(payload.cash_flow, f)
+                    not getattr(effective_cash_flow, f) or i[n] == getattr(effective_cash_flow, f)
                     for f, n in (
                         ("focus_category", "category_name"),
                         ("focus_subcategory", "subcategory_name"),
@@ -378,7 +516,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             context["cash_flow"] = {
                 "focus": {
                     k: v
-                    for k, v in payload.cash_flow.model_dump().items()
+                    for k, v in effective_cash_flow.model_dump().items()
                     if k.startswith("focus_") and v
                 },
                 "focus_totals": {
@@ -510,14 +648,67 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             context["cash_flow"]["editable_from"] = max(
                 flow["start"], flow["as_of"] + timedelta(days=1)
             )
+        context["capabilities"] = ["TEACH", "CREATE_ENTRIES", "KNOWLEDGE_STATE"]
+        context["catalogs"]["bank_accounts"] = action_catalogs(connection, organization_id)[
+            "bank_accounts"
+        ]
+        context["active_teachings"] = [
+            readable_teaching(Teaching.model_validate(r["payload"]), context["catalogs"])
+            for r in load_knowledge(connection, organization_id)
+        ]
+        context["inactive_teachings"] = [
+            r["payload"]["title"]
+            for r in load_knowledge(connection, organization_id, False)
+            if not r["enabled"]
+        ]
         context["scope"] = (
-            "Toda a base bancária desta organização foi analisada localmente. Aprendizado usa confirmações OPERATOR/AI_CONFIRMED, sem realimentação de sugestões não confirmadas ou padrões automáticos. Exemplos textuais limitados a 20; contagens e distribuições usam a base completa. O chat não grava alterações."
+            "Toda a base bancária desta organização foi analisada localmente. Aprendizado usa confirmações OPERATOR/AI_CONFIRMED, sem realimentação de sugestões não confirmadas ou padrões automáticos. Exemplos textuais limitados a 20; contagens e distribuições usam a base completa. O chat prepara propostas; somente a confirmação na aplicação pode gravar."
         )
     answer = generate_answer(payload.messages, context)
-    proposal = None
+    raw_answer = answer
+    action_note = ""
+    action_proposal = None
+    raw_action = None
+    if answer.strip().startswith(("{", "```")):
+        try:
+            decoded_action = json.loads(
+                answer.strip().removeprefix("```json").removesuffix("```").strip()
+            )
+            raw_action = decoded_action.get("action")
+            if not payload.cash_flow:
+                answer = readable_text(str(decoded_action["answer"])[:3000], catalog_names(context))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            answer = "Não consegui estruturar a resposta. Reformule o pedido; nenhuma alteração foi aplicada."
+    if raw_action:
+        try:
+            with request.app.state.database.connect() as connection:
+                action_proposal = proposal(
+                    connection, organization_id, raw_action, context["catalogs"]
+                )
+            action_note = "\nPreparei uma proposta para revisão. Nada foi gravado."
+            if not payload.cash_flow:
+                answer = "Preparei a proposta com os dados disponíveis. Confira os detalhes antes de confirmar."
+        except (ValueError, TypeError, KeyError, HTTPException) as error:
+            message = (
+                str(error.detail)
+                if isinstance(error, HTTPException)
+                else error.errors()[0]["msg"]
+                if isinstance(error, ValidationError)
+                else str(error)
+            )
+            action_note = (
+                "\nNão preparei uma proposta válida: "
+                + message[:350]
+                + ". Confira os dados; nada foi gravado."
+            )
+            if not payload.cash_flow:
+                answer = "Nenhuma alteração foi gravada."
+    cash_proposal = None
     if payload.cash_flow:
         try:
-            decoded = json.loads(answer.strip().removeprefix("```json").removesuffix("```").strip())
+            decoded = json.loads(
+                raw_answer.strip().removeprefix("```json").removesuffix("```").strip()
+            )
             if not isinstance(decoded, dict) or not isinstance(decoded.get("answer"), str):
                 raise ValueError("Resposta inválida")
             answer = readable_text(decoded["answer"][:3000], catalog_names(context))
@@ -541,10 +732,14 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                     }
                 )
                 validate_projection_rule(flow, rule)
-                proposal = rule.model_dump(mode="json")
+                cash_proposal = rule.model_dump(mode="json")
         except (ValueError, TypeError, KeyError, HTTPException):
             if answer.lstrip().startswith(("{", "```")):
                 answer = "Não consegui estruturar uma proposta válida. Informe o grupo, período e a alteração desejada. Nenhuma alteração foi aplicada."
             else:
                 answer += "\nNão foi preparada uma alteração válida; use Revisar Projeção para ajustar manualmente."
-    return {"answer": answer, "cash_proposal": proposal}
+    return {
+        "answer": answer + action_note,
+        "cash_proposal": None if action_proposal else cash_proposal,
+        "action_proposal": action_proposal,
+    }
