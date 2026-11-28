@@ -928,3 +928,20 @@ def test_synthetic_conversion_keeps_dimensions_open_and_covers_only_consolidated
     assert stale.status_code == 409
     per_account = client.get(base + "/cash-flow", params=filters).json()
     assert per_account["totals"]["forecast_debit"] == "2000.00"
+
+
+def test_date_pending_is_explicit_without_changing_forecast_or_registered(flow_data):
+    client, _, base, _, _, filters = flow_data
+    result = client.get(
+        base + "/cash-flow", params={**filters, "as_of": "2026-07-20", "start": "2026-07-20"}
+    )
+    assert result.status_code == 200, result.text
+    data = result.json()
+    july = next(p for p in data["patterns"] if p["period"] == "2026-07-01")
+    august = next(p for p in data["patterns"] if p["period"] == "2026-08-01")
+    assert july["date_pending"] == "500.00" and july["projected"] == "0.00"
+    assert august["date_pending"] == "0.00" and august["projected"] == "500.00"
+    summary = next(p for p in data["synthetic_patterns"] if p["period"] == "2026-07-01")
+    assert summary["date_pending"] == july["date_pending"]
+    assert data["totals"]["forecast_debit"] == "500.00"
+    assert data["totals"]["registered_debit"] == "0.00"

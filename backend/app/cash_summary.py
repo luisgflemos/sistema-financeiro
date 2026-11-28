@@ -38,6 +38,7 @@ def summarize(patterns):
                         "projected",
                         "original_projected",
                         "fixed_base",
+                        "date_pending",
                     )
                 },
                 "account_id": None,

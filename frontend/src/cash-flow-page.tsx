@@ -78,6 +78,7 @@ type Pattern = {
   member_count?: number;
   category_id: string;
   subcategory_id: string;
+  date_pending: string;
   suggested_on: string;
   frequent: boolean;
   key: string;
@@ -609,16 +610,25 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               </p>
             ) : (
               <div className="table-scroll">
-                <table>
+                <table className="cash-suggestion-table">
+                  <colgroup>
+                    <col className="cash-col-month" />
+                    <col className="cash-col-group" />
+                    <col className="cash-col-value" />
+                    <col className="cash-col-value" />
+                    <col className="cash-col-value" />
+                    <col className="cash-col-included" />
+                    <col className="cash-col-actions" />
+                  </colgroup>
                   <thead>
                     <tr>
                       {[
                         ["period", "Mês"],
                         ["subcategory_name", "Grupo de Contas"],
-                        ["target", "Estimativa do Mês"],
-                        ["actual", "Já Realizado"],
-                        ["registered", "Coberto por Cadastro"],
-                        ["projected", "Fin na Linha do Tempo"],
+                        ["target", "Estimativa Mensal"],
+                        ["actual", "Realizado"],
+                        ["registered", "Já Cadastrado"],
+                        ["projected", "Incluído no Fluxo"],
                       ].map(([f, l]) => (
                         <SortHeader
                           key={f}
@@ -668,23 +678,6 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                               ·{" "}
                               {p.direction === "CREDIT" ? "Receita" : "Despesa"}
                             </small>
-                            <small>
-                              {p.nature === "fixed"
-                                ? "Hipótese de despesa fixa · sem sazonalidade"
-                                : p.nature === "mixed"
-                                  ? "Premissas distintas · ver Analítico"
-                                  : "Comportamento variável"}
-                            </small>
-                            {p.excluded && (
-                              <small className="amount-debit">
-                                Desconsiderado
-                              </small>
-                            )}
-                            {p.unscheduled && (
-                              <small className="amount-debit">
-                                Dia habitual já passou · revisar data
-                              </small>
-                            )}
                           </td>
                           <td>{val(p.target)}</td>
                           <td>{val(p.actual)}</td>
@@ -698,7 +691,25 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                   : "cash-forecast"
                             }
                           >
-                            {val(p.projected)}
+                            <strong className="cash-included-amount">
+                              {val(p.projected)}
+                            </strong>
+                            {Number(p.date_pending) > 0 && (
+                              <div className="cash-date-pending">
+                                <strong>
+                                  {Number(p.projected) > 0
+                                    ? "Parte fora do fluxo"
+                                    : "Fora do fluxo"}
+                                </strong>
+                                <span>{val(p.date_pending)} sem nova data</span>
+                                <small>A data habitual já passou.</small>
+                              </div>
+                            )}
+                            {p.excluded && (
+                              <span className="cash-excluded-label">
+                                Desconsiderado pelo operador
+                              </span>
+                            )}
                             {p.manual && (
                               <small>
                                 Original Fin: {val(p.original_projected)}
@@ -759,6 +770,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                             </div>
                             <details>
                               <summary>Premissas</summary>
+                              <p>
+                                {p.nature === "fixed"
+                                  ? "Hipótese de despesa fixa · sem sazonalidade"
+                                  : p.nature === "mixed"
+                                    ? "Premissas distintas · ver Analítico"
+                                    : "Comportamento variável"}
+                              </p>
                               <p>{p.reason}</p>
                               <p>
                                 {p.timing} · Última ocorrência:{" "}

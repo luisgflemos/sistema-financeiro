@@ -389,6 +389,9 @@ def report(connection, org, filters, proposed_rule=None):
                 "reason": why,
                 "nature": b.get("nature", "variable"),
                 "fixed_base": b.get("fixed_base", b["base"]),
+                "date_pending": b["remaining"]
+                if b["unscheduled"] and not b["manual"] and not b["excluded"]
+                else ZERO,
                 "frequent": b["frequent"],
                 "suggested_on": date(
                     b["period"].year,
