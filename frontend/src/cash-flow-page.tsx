@@ -644,7 +644,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                           <td>
                             {monthName(p.period)}
                             <small
-                              className={"cash-confidence " + p.confidence}
+                              className={
+                                p.manual
+                                  ? "cash-tag " +
+                                    (p.excluded_by_user
+                                      ? "excluded"
+                                      : "revised")
+                                  : "cash-confidence " + p.confidence
+                              }
                             >
                               {p.manual
                                 ? "Revisado pelo operador"
@@ -818,6 +825,25 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                       <td>{brazilDate(i.date)}</td>
                       <td>
                         {i.description}
+                        {i.manual && (
+                          <small
+                            className={
+                              i.excluded_by_user
+                                ? "cash-tag excluded"
+                                : "cash-tag revised"
+                            }
+                          >
+                            {i.excluded_by_user
+                              ? "Desconsiderada pelo Usuário"
+                              : "Revisada pelo Usuário"}
+                          </small>
+                        )}
+                        {i.intervention && (
+                          <small>Motivo: {i.intervention}</small>
+                        )}
+                        {i.original_amount !== undefined && i.manual && (
+                          <small>Original Fin: {val(i.original_amount)}</small>
+                        )}
                         <small>
                           {i.category_name} · {i.subcategory_name} ·{" "}
                           {i.cost_center_name}
@@ -832,8 +858,19 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                         )}
                       </td>
                       <td>
-                        <span className={"cash-layer " + i.layer}>
-                          {labels[i.layer]}
+                        <span
+                          className={
+                            i.manual
+                              ? "cash-tag " +
+                                (i.excluded_by_user ? "excluded" : "revised")
+                              : "cash-layer " + i.layer
+                          }
+                        >
+                          {i.manual
+                            ? i.excluded_by_user
+                              ? "Desconsiderada"
+                              : "Previsão Revisada"
+                            : labels[i.layer]}
                         </span>
                       </td>
                       <td>{i.account_name}</td>

@@ -501,6 +501,8 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             answer = readable_text(decoded["answer"][:3000], catalog_names(context))
             draft = decoded.get("proposal")
             if draft:
+                if not isinstance(draft, dict):
+                    raise ValueError("Proposta inválida")
                 refs = draft.pop("refs")
                 if (
                     not isinstance(refs, list)
