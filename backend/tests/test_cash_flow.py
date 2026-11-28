@@ -189,7 +189,8 @@ def test_report_uses_bank_anchor_and_no_planned_rows_still_predicts(flow_data):
     assert data["anchor"] == "7000.00"
     assert data["totals"]["forecast_debit"] == "1000.00"
     assert data["closing"] == "6000.00"
-    assert data["totals"]["realized_debit"] == "500.00"
+    assert data["totals"]["realized_debit"] == "0.00"
+    assert data["daily"][0]["date"] == "2026-07-01"
     assert data["history_scanned"] == 6 and data["training_records"] == 6
     future = client.get(base + "/cash-flow", params={**filters, "start": "2026-08-01"}).json()
     assert future["closing"] == data["closing"]
@@ -423,3 +424,112 @@ def test_scenarios_change_only_estimates_and_keep_decisions_isolated(flow_data):
         ][0]["target"]
         == "525.00"
     )
+
+
+def test_cash_date_preparation_preserves_due_and_covers_projection(flow_data):
+    client, connection, base, accounts, dims, filters = flow_data
+    body = {k: v for k, v in dims.items() if k != "movement_kind"}
+    for direction in ("CREDIT", "DEBIT"):
+        # Revenue needs its own matching category.
+        fields = body
+        if direction == "CREDIT":
+            cat = client.post(
+                base + "/categories", json={"name": "Receita sintética", "kind": "REVENUE"}
+            ).json()
+            sub = client.post(
+                base + "/subcategories",
+                json={"name": "Receita sintética", "category_id": cat["id"]},
+            ).json()
+            fields = {**body, "category_id": cat["id"], "subcategory_id": sub["id"]}
+        created = client.post(
+            base + "/planned-entries",
+            json={
+                **fields,
+                "description": "Aberto sintético " + direction,
+                "due_on": "2026-06-20",
+                "direction": direction,
+                "expected_amount": "100.00",
+                "account_id": accounts[0],
+                "request_key": str(uuid4()),
+            },
+        )
+        assert created.status_code == 201, created.text
+    before = client.get(base + "/cash-flow", params=filters).json()
+    assert before["incomplete"] and len(before["overdue"]) == 2
+    payload = {
+        "filters": filters,
+        "rows": [
+            {"id": i["id"], "revision": i["revision"], "expected_on": "2026-07-10"}
+            for i in before["overdue"]
+        ],
+        "reason": "Programação sintética em lote",
+        "request_key": str(uuid4()),
+    }
+    saved = client.post(base + "/cash-flow/dates", json=payload)
+    assert saved.status_code == 201, saved.text
+    assert client.post(base + "/cash-flow/dates", json=payload).json()["repeated"]
+    after = client.get(base + "/cash-flow", params=filters).json()
+    assert not after["overdue"]
+    assert after["totals"]["registered_credit"] == "100.00"
+    assert after["totals"]["registered_debit"] == "100.00"
+    assert after["totals"]["forecast_debit"] == "900.00"
+    assert after["closing"] == "6100.00"
+    assert all(
+        i["due_on"] == "2026-06-20" and i["date"] == "2026-07-10" for i in after["open_entries"]
+    )
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM audit_events WHERE entity_type='cash_entry_dates'")
+        )
+        == 2
+    )
+    stale = {**payload, "request_key": str(uuid4())}
+    assert client.post(base + "/cash-flow/dates", json=stale).status_code == 409
+    altered = {**payload, "reason": "Outro motivo"}
+    assert client.post(base + "/cash-flow/dates", json=altered).status_code == 409
+    # Reprogramming does not change the original planned due dates.
+    assert all(
+        i["due_on"] == "2026-06-20" for i in client.get(base + "/planned-entries").json()["rows"]
+    )
+    assert after["monthly"][0]["minimum"] is not None
+    assert after["monthly"][0]["minimum_on"]
+
+
+def test_cash_dates_validate_batch_atomically_and_reappear_when_expired(flow_data):
+    client, _, base, accounts, dims, filters = flow_data
+    fields = {k: v for k, v in dims.items() if k != "movement_kind"}
+    for n in range(2):
+        assert (
+            client.post(
+                base + "/planned-entries",
+                json={
+                    **fields,
+                    "description": f"Título sintético {n}",
+                    "due_on": "2026-06-20",
+                    "direction": "DEBIT",
+                    "expected_amount": "100.00",
+                    "account_id": accounts[0],
+                    "request_key": str(uuid4()),
+                },
+            ).status_code
+            == 201
+        )
+    before = client.get(base + "/cash-flow", params=filters).json()
+    rows = [
+        {"id": i["id"], "revision": i["revision"], "expected_on": "2026-07-10"}
+        for i in before["overdue"]
+    ]
+    payload = {
+        "filters": filters,
+        "rows": rows,
+        "reason": "Teste sintético",
+        "request_key": str(uuid4()),
+    }
+    invalid = {**payload, "rows": [rows[0], {**rows[1], "expected_on": "2026-06-30"}]}
+    assert client.post(base + "/cash-flow/dates", json=invalid).status_code == 422
+    assert len(client.get(base + "/cash-flow", params=filters).json()["overdue"]) == 2
+    foreign = {**payload, "rows": [{**rows[0], "id": str(uuid4())}]}
+    assert client.post(base + "/cash-flow/dates", json=foreign).status_code == 409
+    assert client.post(base + "/cash-flow/dates", json=payload).status_code == 201
+    later = client.get(base + "/cash-flow", params={**filters, "as_of": "2026-07-11"}).json()
+    assert len(later["overdue"]) == 2 and later["incomplete"]

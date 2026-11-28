@@ -110,7 +110,7 @@ alteram o saldo bancário. Na identificação do extrato, o usuário pode escolh
 diretamente ou vincular a uma receita/despesa já lançada. A baixa pode ser parcial;
 encerramento com diferença exige confirmação. Desvincular mantém a auditoria e recalcula
 o aberto. Não diga que uma previsão já foi paga sem baixa efetiva do extrato.
-Gerencial → Fluxo de Caixa tem realizado, compromissos e projeções do Fin. cash_flow contém
+Gerencial → Fluxo de Caixa olha somente para frente: saldo bancário de partida, compromissos e projeções do Fin. Realizado permanece no Extrato. cash_flow contém
 os valores e premissas calculados sobre a base local: use-os como única fonte para valores,
 datas, confiança, tendências, sazonalidade e alertas do fluxo. Explique previsão, não garantia.
 Não trate um título vencido como recebimento amanhã. Não some novamente compromissos cobertos
@@ -330,6 +330,28 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             flow = cash_report(connection, organization_id, payload.cash_flow)
             focus = payload.cash_flow.focus_key
             patterns = [p for p in flow["patterns"] if not focus or p["key"] == focus]
+            for field, name in (
+                ("focus_category", "category_name"),
+                ("focus_subcategory", "subcategory_name"),
+                ("focus_center", "cost_center_name"),
+                ("focus_direction", "direction"),
+            ):
+                value = getattr(payload.cash_flow, field)
+                if value:
+                    patterns = [p for p in patterns if p[name] == value]
+            scoped_items = [
+                i
+                for i in flow["items"]
+                if all(
+                    not getattr(payload.cash_flow, f) or i[n] == getattr(payload.cash_flow, f)
+                    for f, n in (
+                        ("focus_category", "category_name"),
+                        ("focus_subcategory", "subcategory_name"),
+                        ("focus_center", "cost_center_name"),
+                        ("focus_direction", "direction"),
+                    )
+                )
+            ]
             context["cash_flow"] = {
                 **{
                     k: flow[k]
@@ -367,6 +389,16 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                     for p in patterns[:80]
                 ],
                 "pattern_count": len(patterns),
+                "agenda_items": [
+                    {k: v for k, v in i.items() if k not in ("id", "revision")}
+                    for i in scoped_items[:100]
+                ],
+                "agenda_item_count": len(scoped_items),
+                "pending_dates": [
+                    {k: v for k, v in i.items() if k not in ("id", "revision")}
+                    for i in flow["overdue"][:50]
+                ],
+                "incomplete": flow["incomplete"],
                 "patterns_shown": min(80, len(patterns)),
                 "policy": "Cálculos usam toda a base; detalhe textual limitado a 80 grupos/mês. Não inventar detalhes ausentes. Nenhuma ação de gravação disponível no chat.",
             }

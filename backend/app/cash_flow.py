@@ -32,6 +32,10 @@ class CashFilters(BaseModel):
     category_id: UUID | None = None
     scenario: Literal["base", "conservative", "optimistic"] = "base"
     focus_key: str | None = Field(default=None, max_length=64)
+    focus_category: str | None = Field(default=None, max_length=200)
+    focus_subcategory: str | None = Field(default=None, max_length=200)
+    focus_center: str | None = Field(default=None, max_length=200)
+    focus_direction: Literal["CREDIT", "DEBIT"] | None = None
 
 
 def matches(row, filters):
@@ -91,7 +95,7 @@ def report(connection, org, filters):
     as_of = filters.as_of or last_imported
     if as_of > today:
         raise HTTPException(422, "A data-base não pode estar no futuro.")
-    start = filters.start or as_of - timedelta(days=30)
+    start = max(filters.start or as_of, as_of)
     end = filters.end or as_of + timedelta(days=90)
     if start > end or end > add_month(as_of, 12) or (end - start).days > 730 or end <= as_of:
         raise HTTPException(
@@ -108,6 +112,23 @@ def report(connection, org, filters):
         ).mappings()
     ]
     entries = [e for e in entries if Decimal(e["outstanding"]) > 0]
+    dates = {
+        str(r["entry_id"]): r
+        for r in connection.execute(
+            text(
+                "SELECT DISTINCT ON (entry_id) * FROM cash_entry_dates WHERE organization_id=:org ORDER BY entry_id,created_at DESC,id DESC"
+            ),
+            {"org": org},
+        ).mappings()
+    }
+    for e in entries:
+        original = e["due_on"]
+        scheduled = dates.get(str(e["id"]))
+        e["original_due_on"] = original
+        e["due_on"] = scheduled["expected_on"] if scheduled else original
+        e["cash_revision"] = hashlib.sha256(
+            f"{e['id']}:{original}:{e['outstanding']}:{scheduled['id'] if scheduled else ''}".encode()
+        ).hexdigest()
     # Recorte como era conhecido na data-base: não usar movimentos futuros no treinamento.
     learned = [r for r in history if r["posted_on"] <= as_of]
     starts = {}
@@ -207,31 +228,14 @@ def report(connection, org, filters):
             "balance": None,
         }
     items = []
-    pending_amount = ZERO
-    for r in history:
-        day = r["posted_on"]
-        if not matches(r, filters) or day < start or day > min(end, as_of):
-            continue
-        kind = r.get("movement_kind") or "NORMAL"
-        neutral = kind in ("INTERNAL_TRANSFER", "AUTOMATIC_PROCESS")
-        if neutral:
-            continue
-        daily[day]["realized_" + r["direction"].lower()] += r["amount"]
-        if not r.get("method"):
-            pending_amount += r["amount"]
-        items.append(
-            {
-                "id": str(r["source_transaction_id"]),
-                "date": day,
-                "layer": "realized",
-                "amount": r["amount"],
-                "direction": r["direction"],
-                "description": r["raw_description"],
-                "neutral": neutral,
-                "pending": not bool(r.get("method")),
-                **describe(r),
-            }
-        )
+    pending_amount = sum(
+        (
+            r["amount"]
+            for r in learned
+            if not r.get("method") and (r.get("movement_kind") or "NORMAL") == "NORMAL"
+        ),
+        ZERO,
+    )
     overdue = []
     for e in entries:
         if not matches(e, filters):
@@ -243,6 +247,9 @@ def report(connection, org, filters):
             "layer": "registered",
             "direction": e["direction"],
             "description": e["description"],
+            "due_on": e["original_due_on"],
+            "revision": e["cash_revision"],
+            "rescheduled": e["due_on"] != e["original_due_on"],
             **describe(e),
         }
         if e["due_on"] <= as_of:
@@ -277,12 +284,28 @@ def report(connection, org, filters):
         m = month(line["date"])
         target = monthly.setdefault(
             m,
-            {**{k: ZERO for k in line if k not in ("date", "balance")}, "date": m, "balance": None},
+            {
+                **{k: ZERO for k in line if k not in ("date", "balance")},
+                "date": m,
+                "balance": None,
+                "minimum": None,
+                "maximum": None,
+                "minimum_on": None,
+                "maximum_on": None,
+            },
         )
         for k in target:
-            if k not in ("date", "balance"):
+            if k not in ("date", "balance", "minimum", "maximum", "minimum_on", "maximum_on"):
                 target[k] += line[k]
         target["balance"] = line["balance"]
+        if line["balance"] is not None:
+            for metric, compare in (("minimum", min), ("maximum", max)):
+                if (
+                    target[metric] is None
+                    or compare(target[metric], line["balance"]) != target[metric]
+                ):
+                    target[metric] = line["balance"]
+                    target[metric + "_on"] = line["date"]
     public_budgets = []
     for b in budgets:
         if not matches(b["dimensions"], filters):
@@ -385,6 +408,22 @@ def report(connection, org, filters):
         "patterns": public_budgets,
         "items": items,
         "overdue": overdue,
+        "open_entries": [
+            {
+                "id": str(e["id"]),
+                "date": e["due_on"],
+                "due_on": e["original_due_on"],
+                "amount": Decimal(e["outstanding"]),
+                "direction": e["direction"],
+                "layer": "registered",
+                "description": e["description"],
+                "revision": e["cash_revision"],
+                **describe(e),
+            }
+            for e in entries
+            if matches(e, filters)
+        ],
+        "incomplete": bool(overdue or any(b["unscheduled"] for b in public_budgets)),
         "catalogs": names,
     }
 
@@ -426,6 +465,84 @@ class Decision(BaseModel):
     amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     reason: str = Field(min_length=3, max_length=1000)
     request_key: UUID
+
+
+class CashDateRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    revision: str = Field(min_length=64, max_length=64)
+    expected_on: date
+
+
+class CashDates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filters: CashFilters
+    rows: list[CashDateRow] = Field(min_length=1, max_length=2000)
+    reason: str = Field(min_length=3, max_length=1000)
+    request_key: UUID
+
+
+@router.post("/dates", status_code=201)
+def schedule_dates(organization_id: UUID, payload: CashDates, request: Request):
+    if len(payload.reason.strip()) < 3 or len({r.id for r in payload.rows}) != len(payload.rows):
+        raise HTTPException(422, "Informe uma justificativa e selecione cada título uma única vez.")
+    digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        prior = connection.scalar(
+            text(
+                "SELECT payload_hash FROM cash_entry_dates WHERE organization_id=:org AND request_key=:key LIMIT 1"
+            ),
+            {"org": organization_id, "key": payload.request_key},
+        )
+        if prior:
+            if prior != digest:
+                raise HTTPException(409, "Esta solicitação já foi usada com outros dados.")
+            return {"repeated": True, "updated": len(payload.rows)}
+        current = report(connection, organization_id, payload.filters)
+        entries = {r["id"]: r for r in current["open_entries"]}
+        for row in payload.rows:
+            entry = entries.get(str(row.id))
+            if not entry or entry["revision"] != row.revision:
+                raise HTTPException(
+                    409, "Um título mudou. Atualize a preparação e revise antes de salvar."
+                )
+            if row.expected_on <= current["as_of"] or row.expected_on > add_month(
+                current["as_of"], 12
+            ):
+                raise HTTPException(
+                    422,
+                    "A previsão deve ser posterior ao saldo de partida e ter horizonte de até 12 meses.",
+                )
+        user = actor(connection)
+        for row in payload.rows:
+            identifier = connection.scalar(
+                text(
+                    "INSERT INTO cash_entry_dates(organization_id,entry_id,expected_on,reason,request_key,payload_hash,actor_id) VALUES(:org,:entry,:day,:reason,:key,:hash,:actor) RETURNING id"
+                ),
+                {
+                    "org": organization_id,
+                    "entry": row.id,
+                    "day": row.expected_on,
+                    "reason": payload.reason.strip(),
+                    "key": payload.request_key,
+                    "hash": digest,
+                    "actor": user,
+                },
+            )
+            audit(
+                connection,
+                organization_id,
+                "cash_entry_dates",
+                identifier,
+                "schedule",
+                new={
+                    "entry_id": str(row.id),
+                    "expected_on": str(row.expected_on),
+                    "reason": payload.reason.strip(),
+                },
+            )
+        return {"updated": len(payload.rows)}
 
 
 @router.post("/decisions", status_code=201)

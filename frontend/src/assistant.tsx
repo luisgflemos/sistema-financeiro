@@ -14,6 +14,10 @@ type CashFilters = {
   cost_center_id?: string;
   category_id?: string;
   focus_key?: string;
+  focus_category?: string;
+  focus_subcategory?: string;
+  focus_center?: string;
+  focus_direction?: string;
 };
 type Context = { id?: string; label: string; cash_flow?: CashFilters };
 type Position = { x: number; y: number };

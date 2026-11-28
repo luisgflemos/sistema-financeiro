@@ -172,6 +172,82 @@ try {
   assert.equal(report.totals.forecast_debit, "0.00");
   assert.equal(report.totals.registered_debit, "1000.00");
   assert.equal((await api(base + "/planned-entries")).total, 2);
+  assert.equal(
+    await page.getByRole("textbox", { name: "Fluxo de", exact: true }).count(),
+    0,
+  );
+  await page
+    .getByRole("heading", { name: "Agenda de Caixa", exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Recolher Despesas", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Expandir Despesas", exact: true })
+    .click();
+  await api(base + "/planned-entries", {
+    description: "Vencido sintético",
+    due_on: "2026-06-01",
+    direction: "DEBIT",
+    expected_amount: "100.00",
+    account_id: account.id,
+    category_id: category.id,
+    subcategory_id: sub.id,
+    cost_center_id: center.id,
+    request_key: crypto.randomUUID(),
+  });
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await page
+    .getByText("1 títulos precisam de uma data prevista", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Preparar Datas", exact: true })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("checkbox", {
+      name: "Selecionar todos os títulos filtrados",
+      exact: true,
+    })
+    .check();
+  await dialog
+    .getByLabel("Data para os selecionados", { exact: true })
+    .fill("2026-07-10");
+  await dialog
+    .getByRole("button", { name: "Aplicar a 1 títulos", exact: true })
+    .click();
+  await dialog
+    .getByLabel("Motivo da programação", { exact: true })
+    .fill("Programação de teste sintética");
+  await page.screenshot({
+    path: "import-layout-cash-preparation.png",
+    fullPage: true,
+  });
+  await dialog
+    .getByRole("button", { name: "Confirmar 1 datas", exact: true })
+    .click();
+  await dialog.waitFor({ state: "hidden" });
+  await page
+    .getByText("Datas dos títulos preparadas", { exact: true })
+    .waitFor();
+  report = await api(base + "/cash-flow");
+  assert.equal(report.overdue.length, 0);
+  assert.equal(
+    report.open_entries.find((i) => i.description === "Vencido sintético")
+      .due_on,
+    "2026-06-01",
+  );
+  assert.equal(
+    report.open_entries.find((i) => i.description === "Vencido sintético").date,
+    "2026-07-10",
+  );
+  await page
+    .getByRole("button", { name: "Expandir toda a agenda", exact: true })
+    .click();
+  await page.screenshot({
+    path: "import-layout-cash-agenda.png",
+    fullPage: true,
+  });
   await page
     .getByRole("button", { name: "Conversar com Fin", exact: true })
     .click();

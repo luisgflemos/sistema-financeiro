@@ -7,10 +7,11 @@ import { SortHeader, useTableSort } from "./table-sort";
 import { MoneyInput, moneyDecimal } from "./money-input";
 import { brl, brazilDate } from "./statement-import";
 import { askAssistant } from "./assistant";
-import { Eye, Pencil, Sparkles, Plus, RotateCcw, Ban } from "lucide-react";
+import { Pencil, Sparkles, Plus, RotateCcw, Ban } from "lucide-react";
 import "./cash-flow.css";
+import { CashAgenda, CashPreparation } from "./cash-agenda";
 
-type Filters = {
+export type Filters = {
   scenario?: string;
   start?: string;
   end?: string;
@@ -19,9 +20,13 @@ type Filters = {
   cost_center_id?: string;
   category_id?: string;
   focus_key?: string;
+  focus_category?: string;
+  focus_subcategory?: string;
+  focus_center?: string;
+  focus_direction?: string;
 };
 type Catalog = { id: string; name: string; active: boolean };
-type Line = {
+export type Line = {
   date: string;
   realized_credit: string;
   realized_debit: string;
@@ -30,8 +35,12 @@ type Line = {
   forecast_credit: string;
   forecast_debit: string;
   balance: string | null;
+  minimum?: string | null;
+  maximum?: string | null;
+  minimum_on?: string;
+  maximum_on?: string;
 };
-type Item = {
+export type Item = {
   id: string;
   date: string;
   layer: string;
@@ -45,6 +54,10 @@ type Item = {
   confidence?: string;
   neutral?: boolean;
   pending?: boolean;
+  due_on?: string;
+  revision?: string;
+  pattern_key?: string;
+  party_name?: string;
 };
 type Pattern = {
   suggested_on: string;
@@ -72,7 +85,7 @@ type Pattern = {
   reason: string;
   timing: string;
 };
-type Report = {
+export type Report = {
   as_of: string;
   start: string;
   end: string;
@@ -89,6 +102,8 @@ type Report = {
   patterns: Pattern[];
   items: Item[];
   overdue: Item[];
+  open_entries: Item[];
+  incomplete: boolean;
   catalogs: Record<string, Catalog[]>;
 };
 const val = (n: string | null | undefined) => (n == null ? "—" : brl(n));
@@ -199,7 +214,6 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [view, setView] = useState("monthly");
   const [detail, setDetail] = useState<{ title: string; items: Item[] } | null>(
     null,
   );
@@ -219,7 +233,6 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
   const [requestKey, setRequestKey] = useState("");
-  const sorting = useTableSort("date");
   const patternsSort = useTableSort("period");
   const detailSort = useTableSort("date");
   useEffect(() => {
@@ -326,17 +339,6 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
       setBusy(false);
     }
   }
-  const lines = data ? [...(view === "daily" ? data.daily : data.monthly)] : [];
-  const field = sorting.order.field as keyof Line;
-  lines.sort((a, b) => {
-    const av = a[field],
-      bv = b[field];
-    const result =
-      field === "date"
-        ? String(av).localeCompare(String(bv))
-        : Number(av ?? 0) - Number(bv ?? 0);
-    return sorting.order.direction === "desc" ? -result : result;
-  });
   const patterns = (data?.patterns ?? []).filter(
     (p) => !patternKind || p.direction === patternKind,
   );
@@ -368,7 +370,8 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
         <div>
           <h1>Fluxo de Caixa</h1>
           <p className="page-subtitle">
-            Realizado, compromissos e projeções do Fin na mesma linha do tempo.
+            Agenda de receitas e despesas futuras, com previsões revisáveis do
+            Fin.
           </p>
         </div>
         <button
@@ -427,15 +430,10 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             />
           </div>
         ))}
-        <label>
-          De
-          <input
-            type="date"
-            aria-label="Fluxo de"
-            value={filters.start ?? data?.start ?? ""}
-            onChange={(e) => change("start", e.target.value)}
-          />
-        </label>
+        <div className="cash-start">
+          <small>Saldo de Partida</small>
+          <strong>{data ? brazilDate(data.as_of) : "—"}</strong>
+        </div>
         <label>
           Até
           <input
@@ -447,7 +445,6 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
         </label>
         <button
           onClick={() => {
-            setFilters({});
             setRefresh((v) => v + 1);
           }}
           disabled={loading}
@@ -474,14 +471,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               <strong className="amount-credit">
                 {val(data.totals.registered_credit)}
               </strong>
-              <small>Saldo em aberto a vencer</small>
+              <small>Títulos com data prevista no período</small>
             </div>
             <div>
               <small>Saídas cadastradas</small>
               <strong className="amount-debit">
                 {val(data.totals.registered_debit)}
               </strong>
-              <small>Saldo em aberto a vencer</small>
+              <small>Títulos com data prevista no período</small>
             </div>
             <div>
               <small>Entradas estimadas pelo Fin</small>
@@ -494,7 +491,10 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               <small>Além dos compromissos cadastrados</small>
             </div>
             <div className="cash-closing">
-              <small>Saldo projetado · {brazilDate(data.end)}</small>
+              <small>
+                {data.incomplete ? "Prévia de saldo" : "Saldo projetado"} ·{" "}
+                {brazilDate(data.end)}
+              </small>
               <strong>{val(data.closing)}</strong>
               <small>
                 {data.known_accounts < data.total_accounts
@@ -515,130 +515,39 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               <p key={w}>{w}</p>
             ))}
           </details>
-          {data.overdue.length > 0 && (
-            <div className="cash-overdue">
-              <strong>
-                {data.overdue.length} títulos vencidos · Data de realização a
-                definir
-              </strong>
-              <button
-                onClick={() =>
-                  openDetail(
-                    "Títulos Vencidos · Fora do Saldo Projetado",
-                    data.overdue,
-                  )
-                }
-              >
-                Consultar vencidos
-              </button>
-            </div>
+          <CashPreparation
+            data={data}
+            filters={filters}
+            base={base}
+            onSaved={() => setRefresh((v) => v + 1)}
+          />
+          {data.patterns.some((p) => p.unscheduled) && (
+            <p className="cash-overdue">
+              <strong>Estimativas sem data</strong>
+              {data.patterns.filter((p) => p.unscheduled).length} grupos
+              precisam de revisão nas Sugestões do Fin abaixo; seus valores
+              ainda não compõem o saldo.
+            </p>
           )}
-          <section className="panel listing">
-            <div className="cash-section-heading">
-              <div>
-                <h2>Linha do Tempo</h2>
-                <small>
-                  Verde: realizado · Âmbar: cadastrado · Azul: estimativa
-                </small>
-              </div>
-              <SearchSelect
-                ariaLabel="Agrupar fluxo"
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: "monthly", label: "Mensal" },
-                  { value: "daily", label: "Diário" },
-                ]}
-              />
-            </div>
+          {data.open_entries.some((i) => i.date > data.end) && (
+            <p className="cash-view-warning">
+              {data.open_entries.filter((i) => i.date > data.end).length}{" "}
+              títulos têm previsão após {brazilDate(data.end)}. Permanecem
+              cadastrados; amplie o horizonte para incluí-los.
+            </p>
+          )}
+          {data.incomplete && (
+            <p className="cash-overdue" role="status">
+              <strong>Prévia incompleta</strong> Revise os títulos sem data
+              futura e as estimativas sem distribuição. Nenhum desses valores
+              foi descartado.
+            </p>
+          )}
+          <CashAgenda data={data} filters={filters} onDetail={openDetail} />
+          <details className="panel cash-chart-panel">
+            <summary>Evolução do Saldo Projetado</summary>
             <BalanceChart rows={data.daily} asOf={data.as_of} />
-            <div className="table-scroll">
-              <table className="cash-table">
-                <thead>
-                  <tr>
-                    {[
-                      ["date", "Período"],
-                      ["realized_credit", "Entradas Reais"],
-                      ["realized_debit", "Saídas Reais"],
-                      ["registered_credit", "A Receber"],
-                      ["registered_debit", "A Pagar"],
-                      ["forecast_credit", "Entradas Fin"],
-                      ["forecast_debit", "Saídas Fin"],
-                      ["balance", "Saldo"],
-                    ].map(([f, l]) => (
-                      <SortHeader
-                        key={f}
-                        field={f}
-                        label={l}
-                        order={sorting.order}
-                        onChange={sorting.change}
-                      />
-                    ))}
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((line) => (
-                    <tr key={line.date}>
-                      <td>
-                        {view === "daily"
-                          ? brazilDate(line.date)
-                          : monthName(line.date)}
-                      </td>
-                      {[
-                        "realized_credit",
-                        "realized_debit",
-                        "registered_credit",
-                        "registered_debit",
-                        "forecast_credit",
-                        "forecast_debit",
-                      ].map((f) => (
-                        <td
-                          key={f}
-                          className={
-                            f.startsWith("forecast")
-                              ? "cash-forecast"
-                              : f.startsWith("registered")
-                                ? "cash-registered"
-                                : ""
-                          }
-                        >
-                          {val(line[f as keyof Line])}
-                        </td>
-                      ))}
-                      <td
-                        className={
-                          Number(line.balance) < 0 ? "amount-debit" : ""
-                        }
-                      >
-                        <strong>{val(line.balance)}</strong>
-                      </td>
-                      <td>
-                        <ActionButton
-                          label="Ver composição"
-                          icon={Eye}
-                          onClick={() =>
-                            openDetail(
-                              "Composição · " +
-                                (view === "daily"
-                                  ? brazilDate(line.date)
-                                  : monthName(line.date)),
-                              data.items.filter((i) =>
-                                view === "daily"
-                                  ? i.date === line.date
-                                  : i.date.slice(0, 7) ===
-                                    line.date.slice(0, 7),
-                              ),
-                            )
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          </details>
           <section className="panel listing">
             <div className="cash-section-heading">
               <div>
