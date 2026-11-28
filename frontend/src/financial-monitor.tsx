@@ -302,8 +302,8 @@ export function FinancialMonitor({
           ? " · " + monthLabel(month)
           : comparison
             ? previous
-              ? " · Período de comparação"
-              : " · Período analisado"
+              ? " · Período Anterior"
+              : " · Período Atual"
             : " · Total do período"),
       scope: {
         ...filters,
@@ -805,8 +805,8 @@ export function FinancialMonitor({
             {comparison && previousReport && (
               <div className="monitor-comparison-caption">
                 <p>
-                  Variação = analisado − comparação. Despesas: % indica aumento
-                  ou redução do gasto.{" "}
+                  Variação = atual − anterior. Despesas: % indica aumento ou
+                  redução do gasto.{" "}
                   <span className="monitor-improved">Verde: melhora</span> ·{" "}
                   <span className="monitor-worsened">Vermelho: piora</span>. Sem
                   base: valor anterior zerado.
