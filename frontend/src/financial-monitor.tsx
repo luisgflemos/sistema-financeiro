@@ -137,7 +137,7 @@ export function FinancialMonitor({
   const [comparison, setComparison] = useState<ComparisonRange | null>(null);
   const [comparisonDraft, setComparisonDraft] =
     useState<ComparisonRange | null>(null);
-  const [preset, setPreset] = useState<ComparisonPreset>("month");
+  const [preset, setPreset] = useState<ComparisonPreset>("year");
   const [comparisonMessage, setComparisonMessage] = useState("");
   const [previousReport, setPreviousReport] = useState<Report | null>(null);
   const [expanded, setExpanded] = useState(new Set<string>()),
@@ -229,10 +229,7 @@ export function FinancialMonitor({
   }
   function applyComparison() {
     if (!comparisonDraft) return;
-    const message = comparisonError(
-      comparisonDraft,
-      new Date().toLocaleDateString("sv-SE"),
-    );
+    const message = comparisonError(comparisonDraft, "9999-12-31");
     setComparisonMessage(message);
     if (message) return;
     if (
@@ -248,6 +245,14 @@ export function FinancialMonitor({
           brazilDate(data.last_imported) +
           ". Ajustamos os dois períodos à mesma cobertura. Confira as datas e clique em Comparar novamente.",
       );
+      return;
+    }
+    const historicalError = comparisonError(
+      comparisonDraft,
+      new Date().toLocaleDateString("sv-SE"),
+    );
+    if (historicalError) {
+      setComparisonMessage(historicalError);
       return;
     }
     setComparison({ ...comparisonDraft });
@@ -272,6 +277,75 @@ export function FinancialMonitor({
           comparisonDraft.start || data!.start,
         ),
       );
+  }
+  const fixedPeriod =
+    preset === "month" || preset === "quarter" || preset === "semester";
+  function selectFixed(year: string, part: string) {
+    if (!comparisonDraft || !year || !part) return;
+    const size = preset === "quarter" ? 3 : preset === "semester" ? 6 : 1;
+    const month = (Number(part) - 1) * size + 1;
+    setComparisonDraft(
+      comparisonPreset(
+        preset,
+        year + "-" + String(month).padStart(2, "0") + "-01",
+        comparisonDraft.start,
+      ),
+    );
+    setComparisonMessage("");
+  }
+  function dateFields(previous: boolean) {
+    if (!comparisonDraft) return null;
+    const startKey = previous ? "previous_start" : "start";
+    const endKey = previous ? "previous_end" : "end";
+    const readOnly = previous && preset === "year";
+    function edit(
+      key: "start" | "end" | "previous_start" | "previous_end",
+      value: string,
+    ) {
+      const next = { ...comparisonDraft!, [key]: value };
+      setComparisonMessage("");
+      if (
+        preset === "year" &&
+        next.start &&
+        next.end &&
+        !Number.isNaN(new Date(next.end).getTime()) &&
+        !Number.isNaN(new Date(next.start).getTime())
+      )
+        setComparisonDraft(comparisonPreset("year", next.end, next.start));
+      else setComparisonDraft(next);
+    }
+    return (
+      <fieldset className="monitor-period-dates">
+        <legend>{previous ? "Período Anterior" : "Período Atual"}</legend>
+        <label>
+          De
+          <input
+            type="date"
+            aria-label={
+              previous ? "Período de comparação de" : "Acompanhamento de"
+            }
+            value={comparisonDraft[startKey]}
+            max={comparisonDraft[endKey]}
+            readOnly={readOnly}
+            onChange={(e) => edit(startKey, e.target.value)}
+          />
+        </label>
+        <label>
+          Até
+          <input
+            type="date"
+            aria-label={
+              previous ? "Período de comparação até" : "Acompanhamento até"
+            }
+            value={comparisonDraft[endKey]}
+            min={comparisonDraft[startKey]}
+            max={new Date().toLocaleDateString("sv-SE")}
+            readOnly={readOnly}
+            onChange={(e) => edit(endKey, e.target.value)}
+          />
+        </label>
+      </fieldset>
+    );
   }
   const previousSum = (rows: Group[]) =>
     rows.reduce((n, g) => n + cents(g.previous ?? "0.00"), 0n);
@@ -554,12 +628,21 @@ export function FinancialMonitor({
               setComparisonDraft(null);
               setComparisonMessage("");
             } else if (data) {
-              const range = comparisonPreset(
-                "month",
-                filters.end ?? data.end,
+              const end = filters.end ?? data.end;
+              let range = comparisonPreset(
+                "year",
+                end,
                 filters.start ?? data.start,
               );
-              setPreset("month");
+              if (
+                comparisonError(range, new Date().toLocaleDateString("sv-SE"))
+              )
+                range = comparisonPreset(
+                  "year",
+                  end,
+                  end.slice(0, 4) + "-01-01",
+                );
+              setPreset("year");
               setComparisonDraft(range);
               setComparison(range);
               setFilters((old) => ({
@@ -607,43 +690,31 @@ export function FinancialMonitor({
             />
           </div>
         ))}
-        <label>
-          De
-          <input
-            aria-label="Acompanhamento de"
-            type="date"
-            value={comparisonDraft?.start ?? filters.start ?? data?.start ?? ""}
-            max={comparisonDraft?.end ?? filters.end ?? data?.end}
-            onChange={(e) =>
-              comparisonDraft
-                ? (setPreset("custom"),
-                  setComparisonDraft({
-                    ...comparisonDraft,
-                    start: e.target.value,
-                  }))
-                : change("start", e.target.value)
-            }
-          />
-        </label>
-        <label>
-          Até
-          <input
-            aria-label="Acompanhamento até"
-            type="date"
-            value={comparisonDraft?.end ?? filters.end ?? data?.end ?? ""}
-            max={new Date().toLocaleDateString("sv-SE")}
-            min={comparisonDraft?.start ?? filters.start ?? data?.start}
-            onChange={(e) =>
-              comparisonDraft
-                ? (setPreset("custom"),
-                  setComparisonDraft({
-                    ...comparisonDraft,
-                    end: e.target.value,
-                  }))
-                : change("end", e.target.value)
-            }
-          />
-        </label>
+        {!comparisonDraft && (
+          <>
+            <label>
+              De
+              <input
+                aria-label="Acompanhamento de"
+                type="date"
+                value={filters.start ?? data?.start ?? ""}
+                max={filters.end ?? data?.end}
+                onChange={(e) => change("start", e.target.value)}
+              />
+            </label>
+            <label>
+              Até
+              <input
+                aria-label="Acompanhamento até"
+                type="date"
+                value={filters.end ?? data?.end ?? ""}
+                max={new Date().toLocaleDateString("sv-SE")}
+                min={filters.start ?? data?.start}
+                onChange={(e) => change("end", e.target.value)}
+              />
+            </label>
+          </>
+        )}
         {!comparisonDraft && (
           <button disabled={loading} onClick={() => setRefresh((v) => v + 1)}>
             Atualizar
@@ -651,55 +722,134 @@ export function FinancialMonitor({
         )}
       </div>
       {comparisonDraft && (
-        <div className="panel monitor-comparison-controls">
+        <div
+          className="panel monitor-comparison-controls"
+          data-fixed={fixedPeriod}
+        >
           <div className="field">
-            <label>Comparação</label>
+            <label>Comparar por</label>
             <SearchSelect
               ariaLabel="Atalho de comparação"
               value={preset}
               onChange={(v) => choosePreset(v as ComparisonPreset)}
               options={[
-                { value: "month", label: "Mês anterior" },
-                { value: "quarter", label: "Trimestre anterior" },
+                { value: "month", label: "Mês" },
+                { value: "quarter", label: "Trimestre" },
+                { value: "semester", label: "Semestre" },
                 { value: "year", label: "Mesmo período do ano anterior" },
-                { value: "ytd", label: "Acumulado do ano · YTD" },
                 { value: "custom", label: "Personalizado" },
               ]}
             />
           </div>
-          <label>
-            Comparar de
-            <input
-              type="date"
-              aria-label="Período de comparação de"
-              value={comparisonDraft.previous_start}
-              max={comparisonDraft.previous_end}
-              onChange={(e) => {
-                setPreset("custom");
-                setComparisonDraft({
-                  ...comparisonDraft,
-                  previous_start: e.target.value,
-                });
-              }}
-            />
-          </label>
-          <label>
-            Até
-            <input
-              type="date"
-              aria-label="Período de comparação até"
-              value={comparisonDraft.previous_end}
-              max={comparisonDraft.start}
-              min={comparisonDraft.previous_start}
-              onChange={(e) => {
-                setPreset("custom");
-                setComparisonDraft({
-                  ...comparisonDraft,
-                  previous_end: e.target.value,
-                });
-              }}
-            />
-          </label>
+          {fixedPeriod ? (
+            <>
+              <div className="monitor-period-picker">
+                {preset === "month" ? (
+                  <label>
+                    Mês Atual
+                    <input
+                      type="month"
+                      aria-label="Mês Atual"
+                      max={new Date().toLocaleDateString("sv-SE").slice(0, 7)}
+                      value={comparisonDraft.start.slice(0, 7)}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setComparisonMessage("");
+                          setComparisonDraft(
+                            comparisonPreset(
+                              "month",
+                              e.target.value + "-01",
+                              comparisonDraft.start,
+                            ),
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <div className="field">
+                      <label>Ano</label>
+                      <SearchSelect
+                        ariaLabel="Ano do período"
+                        value={comparisonDraft.start.slice(0, 4)}
+                        onChange={(year) =>
+                          selectFixed(
+                            year,
+                            String(
+                              Math.floor(
+                                (Number(comparisonDraft.start.slice(5, 7)) -
+                                  1) /
+                                  (preset === "quarter" ? 3 : 6),
+                              ) + 1,
+                            ),
+                          )
+                        }
+                        options={Array.from(
+                          { length: new Date().getFullYear() - 1900 + 1 },
+                          (_, i) => ({
+                            value: String(new Date().getFullYear() - i),
+                            label: String(new Date().getFullYear() - i),
+                          }),
+                        )}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>
+                        {preset === "quarter"
+                          ? "Trimestre Atual"
+                          : "Semestre Atual"}
+                      </label>
+                      <SearchSelect
+                        ariaLabel={
+                          preset === "quarter"
+                            ? "Trimestre Atual"
+                            : "Semestre Atual"
+                        }
+                        value={String(
+                          Math.floor(
+                            (Number(comparisonDraft.start.slice(5, 7)) - 1) /
+                              (preset === "quarter" ? 3 : 6),
+                          ) + 1,
+                        )}
+                        onChange={(part) =>
+                          selectFixed(comparisonDraft.start.slice(0, 4), part)
+                        }
+                        options={(preset === "quarter"
+                          ? [
+                              "1º trimestre",
+                              "2º trimestre",
+                              "3º trimestre",
+                              "4º trimestre",
+                            ]
+                          : ["1º semestre", "2º semestre"]
+                        ).map((label, i) => ({ value: String(i + 1), label }))}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="monitor-period-display">
+                <small>Período Atual</small>
+                <strong>
+                  {brazilDate(comparisonDraft.start)} –{" "}
+                  {brazilDate(comparisonDraft.end)}
+                </strong>
+              </div>
+              <div className="monitor-period-display">
+                <small>Período Anterior · automático</small>
+                <strong>
+                  {brazilDate(comparisonDraft.previous_start)} –{" "}
+                  {brazilDate(comparisonDraft.previous_end)}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <>
+              {dateFields(false)}
+              {dateFields(true)}
+            </>
+          )}
           <button
             className="primary"
             disabled={loading}
@@ -712,10 +862,12 @@ export function FinancialMonitor({
               <CircleHelp size={16} aria-hidden="true" /> Como comparar
             </summary>
             <p>
-              Escolha o período atual nos filtros acima e o período anterior
-              nesta barra. Use meses completos equivalentes ou intervalos com a
-              mesma quantidade de dias. YTD compara o mesmo intervalo do ano
-              anterior. Depois, clique em Comparar.
+              Mês, Trimestre e Semestre permitem escolher um único período; o
+              anterior é automático. Mesmo período do ano anterior usa o
+              intervalo atual escolhido e calcula as datas anteriores. Em
+              Personalizado, defina início e fim dos dois períodos. Os
+              intervalos devem ser equivalentes. Períodos incompletos são
+              ajustados para conferência antes de aplicar.
             </p>
           </details>
           {comparisonMessage && (

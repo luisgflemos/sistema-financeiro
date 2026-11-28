@@ -4,7 +4,12 @@ export type ComparisonRange = {
   previous_start: string;
   previous_end: string;
 };
-export type ComparisonPreset = "month" | "quarter" | "year" | "ytd" | "custom";
+export type ComparisonPreset =
+  | "month"
+  | "quarter"
+  | "semester"
+  | "year"
+  | "custom";
 const date = (value: string) => new Date(value + "T12:00:00Z");
 const iso = (value: Date) => value.toISOString().slice(0, 10);
 const lastDay = (value: string) => {
@@ -29,42 +34,27 @@ export function comparisonPreset(
   anchor: string,
   start: string,
 ): ComparisonRange {
-  let currentStart = start;
-  if (preset === "month") currentStart = anchor.slice(0, 7) + "-01";
-  if (preset === "quarter") {
-    const month = Math.floor((Number(anchor.slice(5, 7)) - 1) / 3) * 3 + 1;
-    currentStart =
-      anchor.slice(0, 4) + "-" + String(month).padStart(2, "0") + "-01";
-  }
-  if (preset === "ytd") currentStart = anchor.slice(0, 4) + "-01-01";
-  const shift = preset === "month" ? -1 : preset === "quarter" ? -3 : -12;
-  const previousStart = shiftMonth(currentStart, shift);
-  let previousEnd = shiftMonth(anchor, shift);
-  if (anchor === lastDay(anchor) && currentStart.endsWith("-01"))
-    previousEnd = lastDay(previousEnd);
-  // Partial months/quarters keep the same number of elapsed days, including February.
-  if (
-    (preset === "month" || preset === "quarter") &&
-    anchor !== lastDay(anchor)
-  )
-    previousEnd = iso(
-      new Date(
-        date(previousStart).getTime() +
-          date(anchor).getTime() -
-          date(currentStart).getTime(),
-      ),
-    );
-  let currentEnd = anchor;
-  if (preset === "month" && previousEnd >= currentStart) {
-    previousEnd = lastDay(previousStart);
-    currentEnd = iso(
-      new Date(
-        date(currentStart).getTime() +
-          date(previousEnd).getTime() -
-          date(previousStart).getTime(),
-      ),
-    );
-  }
+  if (preset === "custom")
+    return {
+      start,
+      end: anchor,
+      previous_start: shiftMonth(start, -12),
+      previous_end: shiftMonth(anchor, -12),
+    };
+  if (preset === "year")
+    return {
+      start,
+      end: anchor,
+      previous_start: shiftMonth(start, -12),
+      previous_end: shiftMonth(anchor, -12),
+    };
+  const size = preset === "month" ? 1 : preset === "quarter" ? 3 : 6;
+  const month = Math.floor((Number(anchor.slice(5, 7)) - 1) / size) * size + 1;
+  const currentStart =
+    anchor.slice(0, 4) + "-" + String(month).padStart(2, "0") + "-01";
+  const currentEnd = lastDay(shiftMonth(currentStart, size - 1));
+  const previousStart = shiftMonth(currentStart, -size);
+  const previousEnd = lastDay(shiftMonth(currentStart, -1));
   return {
     start: currentStart,
     end: currentEnd,
@@ -121,24 +111,32 @@ export function alignComparisonEnd(
       Number(range.previous_start.slice(0, 4)) ===
       Number(range.end.slice(0, 4)) - Number(range.previous_end.slice(0, 4)) &&
     range.end.slice(5) === range.previous_end.slice(5);
-  return {
-    ...range,
-    end,
-    previous_end: sameCalendar
-      ? shiftMonth(
-          end,
-          (Number(range.previous_start.slice(0, 4)) -
-            Number(range.start.slice(0, 4))) *
-            12,
-        )
-      : iso(
-          new Date(
-            date(range.previous_start).getTime() +
-              date(end).getTime() -
-              date(range.start).getTime(),
-          ),
+  let previousEnd = sameCalendar
+    ? shiftMonth(
+        end,
+        (Number(range.previous_start.slice(0, 4)) -
+          Number(range.start.slice(0, 4))) *
+          12,
+      )
+    : iso(
+        new Date(
+          date(range.previous_start).getTime() +
+            date(end).getTime() -
+            date(range.start).getTime(),
         ),
-  };
+      );
+  let currentEnd = end;
+  if (previousEnd > range.previous_end) {
+    previousEnd = range.previous_end;
+    currentEnd = iso(
+      new Date(
+        date(range.start).getTime() +
+          date(previousEnd).getTime() -
+          date(range.previous_start).getTime(),
+      ),
+    );
+  }
+  return { ...range, end: currentEnd, previous_end: previousEnd };
 }
 export function percentageChange(
   previous: bigint,

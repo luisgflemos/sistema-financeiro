@@ -8,11 +8,11 @@ import {
 const month = comparisonPreset("month", "2026-06-15", "2026-01-15");
 assert.deepEqual(month, {
   start: "2026-06-01",
-  end: "2026-06-15",
+  end: "2026-06-30",
   previous_start: "2026-05-01",
-  previous_end: "2026-05-15",
+  previous_end: "2026-05-31",
 });
-for (const preset of ["month", "quarter", "ytd"])
+for (const preset of ["month", "quarter", "semester", "year"])
   for (const end of [
     "2026-01-31",
     "2026-02-28",
@@ -31,7 +31,7 @@ for (const preset of ["month", "quarter", "ytd"])
     );
 assert.equal(
   comparisonError(
-    { ...month, previous_end: "2026-05-31" },
+    { ...month, previous_end: "2026-05-15" },
     "2026-11-28",
   ).includes("quantidade"),
   true,
@@ -71,3 +71,23 @@ assert.equal(
 console.log(
   "Comparação: calendários, intervalos equivalentes, cobertura e variações exatas aprovados.",
 );
+
+assert.deepEqual(comparisonPreset("quarter", "2026-02-15", "2026-01-01"), {
+  start: "2026-01-01",
+  end: "2026-03-31",
+  previous_start: "2025-10-01",
+  previous_end: "2025-12-31",
+});
+assert.deepEqual(comparisonPreset("semester", "2026-10-15", "2026-01-01"), {
+  start: "2026-07-01",
+  end: "2026-12-31",
+  previous_start: "2026-01-01",
+  previous_end: "2026-06-30",
+});
+const february = alignComparisonEnd(
+  comparisonPreset("month", "2026-03-01", "2026-03-01"),
+  "2026-03-30",
+);
+assert.equal(february.end, "2026-03-28");
+assert.equal(february.previous_end, "2026-02-28");
+assert.equal(comparisonError(february, "2026-11-28"), "");

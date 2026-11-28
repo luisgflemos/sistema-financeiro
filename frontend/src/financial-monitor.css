@@ -353,12 +353,68 @@
   white-space: nowrap;
   margin-top: 0.2rem;
 }
+.monitor-filters[data-comparing="true"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.monitor-comparison-controls {
+  grid-template-columns:
+    minmax(200px, 1.1fr) repeat(2, minmax(240px, 1.4fr))
+    auto auto;
+}
+.monitor-comparison-controls[data-fixed="true"] {
+  grid-template-columns:
+    minmax(170px, 1fr) minmax(190px, 1.1fr) repeat(2, minmax(170px, 1fr))
+    auto auto;
+}
+.monitor-period-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.monitor-period-dates legend {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 0.2rem;
+}
+.monitor-period-dates input[readonly] {
+  background: #f1f5f9;
+  color: #52647e;
+}
+.monitor-period-picker {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.monitor-period-picker > * {
+  flex: 1;
+  min-width: 0;
+}
+.monitor-period-display {
+  align-self: center;
+  min-width: 0;
+}
+.monitor-period-display small {
+  display: block;
+  font-size: 0.7rem;
+  color: #52647e;
+  margin-bottom: 0.3rem;
+}
+.monitor-period-display strong {
+  display: block;
+  font-size: 0.75rem;
+}
 @media (max-width: 1200px) {
   .monitor-filters[data-comparing="true"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .monitor-comparison-controls {
-    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(140px, 1fr)) auto;
+  .monitor-comparison-controls,
+  .monitor-comparison-controls[data-fixed="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .monitor-comparison-help {
     grid-column: 1 / -1;
@@ -374,8 +430,9 @@
   .monitor-filters[data-comparing="true"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .monitor-comparison-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .monitor-comparison-controls,
+  .monitor-comparison-controls[data-fixed="true"] {
+    grid-template-columns: 1fr;
   }
   .monitor-comparison-controls > button {
     grid-column: 1 / -1;
