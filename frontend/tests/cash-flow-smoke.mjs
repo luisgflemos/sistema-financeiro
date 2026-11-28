@@ -248,6 +248,33 @@ try {
     path: "import-layout-cash-agenda.png",
     fullPage: true,
   });
+  const agendaLeaf = page
+    .locator(".cash-pivot tbody tr")
+    .filter({ hasText: "Vencido sintético" });
+  await agendaLeaf.locator("button.cash-cell:not(:disabled)").first().click();
+  dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: "Reprogramar data prevista", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Preparar Datas do Fluxo", exact: true })
+    .waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Voltar à Prévia", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Questionar Fin sobre Despesas", exact: true })
+    .click();
+  await page
+    .getByRole("region", {
+      name: "Conversa com Assistente Finare",
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Minimizar assistente", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Conversar com Fin", exact: true })
     .click();

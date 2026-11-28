@@ -345,6 +345,18 @@ def test_fin_receives_calculated_cash_flow_not_invented_predictions(flow_data, m
     assert flow["totals"]["forecast_debit"] == Decimal("1000.00")
     assert flow["patterns"][0]["subcategory_name"] == "Sub sintética"
     assert "category_id" not in flow["patterns"][0]
+    assert flow["focus_totals"]["forecast_debit"] == "1000.00"
+    narrowed = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [{"role": "user", "content": "Explique só receitas"}],
+            "screen": "Fluxo de Caixa",
+            "cash_flow": {**filters, "focus_direction": "CREDIT"},
+        },
+    )
+    assert narrowed.status_code == 200, narrowed.text
+    assert captured["cash_flow"]["patterns"] == []
+    assert captured["cash_flow"]["focus_totals"]["forecast_debit"] == "0.00"
 
 
 def test_unassigned_commitment_covers_only_consolidated_forecast(flow_data):
