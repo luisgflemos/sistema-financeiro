@@ -71,9 +71,7 @@ try {
   await nav
     .getByRole("button", { name: "Fluxo de Caixa", exact: true })
     .click();
-  await page
-    .getByRole("heading", { name: "Sugestões do Fin", exact: true })
-    .waitFor();
+  await page.locator("details.cash-suggestions > summary").waitFor();
   assert.ok(
     (await page.locator(".toolbar-title").innerText()).includes("Gerencial"),
   );
@@ -84,20 +82,17 @@ try {
     .getByRole("combobox", { name: "Cenário", exact: true })
     .fill("Conservador");
   await page.getByRole("option", { name: "Conservador", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Sugestões do Fin", exact: true })
-    .waitFor();
+  await page.locator("details.cash-suggestions > summary").waitFor();
   await page
     .getByRole("combobox", { name: "Cenário", exact: true })
     .fill("Base");
   await page.getByRole("option", { name: "Base", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Sugestões do Fin", exact: true })
-    .waitFor();
+  await page.locator("details.cash-suggestions > summary").waitFor();
   await page.screenshot({
     path: "import-layout-cash-flow-desktop.png",
     fullPage: true,
   });
+  await page.locator("details.cash-suggestions > summary").click();
   const july = page
     .getByRole("row")
     .filter({ hasText: "jul." })
@@ -292,6 +287,36 @@ try {
     .getByRole("combobox", { name: "Agrupar fluxo", exact: true })
     .fill("Diário");
   await page.getByRole("option", { name: "Diário", exact: true }).click();
+  assert.equal(
+    await page.locator("details.cash-monthly").getAttribute("open"),
+    null,
+  );
+  await page.locator("details.cash-monthly > summary").click();
+  await page.screenshot({
+    path: "import-layout-cash-monthly-refined.png",
+    fullPage: true,
+  });
+  await page.locator("details.cash-evolution > summary").click();
+  const chart = page.getByRole("img", { name: /Gráfico interativo do saldo/ });
+  await chart.hover({ position: { x: 150, y: 100 } });
+  const tooltip = page.getByRole("tooltip");
+  await tooltip.waitFor();
+  assert.match(await tooltip.innerText(), /\d{2}\/\d{2}\/\d{4}/);
+  assert.match(await tooltip.innerText(), /R\$/);
+  await page.getByRole("button", { name: "Semanal", exact: true }).click();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Semanal", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await chart.focus();
+  await chart.press("ArrowRight");
+  await tooltip.waitFor();
+  await page.screenshot({
+    path: "import-layout-cash-chart-tooltip.png",
+    fullPage: true,
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(

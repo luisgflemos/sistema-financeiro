@@ -9,6 +9,7 @@ import { brl, brazilDate } from "./statement-import";
 import { askAssistant } from "./assistant";
 import { Pencil, Sparkles, Plus, RotateCcw, Ban } from "lucide-react";
 import "./cash-flow.css";
+import { BalanceChart } from "./cash-balance-chart";
 import { CashAgenda, CashPreparation } from "./cash-agenda";
 import { CashRuleEditor, openCashRule } from "./cash-rule-editor";
 
@@ -127,95 +128,6 @@ const monthName = (day: string) =>
     year: "numeric",
   });
 
-function BalanceChart({ rows, asOf }: { rows: Line[]; asOf: string }) {
-  const known = rows
-    .map((r, i) => ({
-      ...r,
-      i,
-      n: r.balance == null ? null : Number(r.balance),
-    }))
-    .filter((r) => r.n != null);
-  if (!known.length)
-    return (
-      <p className="empty">
-        Não há saldo bancário atribuível a este recorte. Consulte as entradas e
-        saídas na tabela ou selecione uma conta com saldo de abertura.
-      </p>
-    );
-  const low = Math.min(0, ...known.map((r) => r.n!)),
-    high = Math.max(0, ...known.map((r) => r.n!));
-  const x = (i: number) => 24 + (i / Math.max(1, rows.length - 1)) * 952;
-  const y = (n: number) => 146 - ((n - low) / Math.max(1, high - low)) * 128;
-  const past = known.filter((r) => r.date <= asOf),
-    future = known.filter((r) => r.date > asOf);
-  const points = (rs: typeof known) =>
-    rs.map((r) => `${x(r.i)},${y(r.n!)}`).join(" ");
-  return (
-    <figure className="cash-chart">
-      <svg
-        viewBox="0 0 1000 170"
-        role="img"
-        aria-label="Evolução do saldo: realizado em verde e projetado em azul tracejado"
-      >
-        <text x="24" y="14">
-          {brl(String(high))}
-        </text>
-        <text x="24" y="142">
-          {brl(String(low))}
-        </text>
-        <line
-          x1="24"
-          x2="976"
-          y1={y(0)}
-          y2={y(0)}
-          stroke="#94a3b8"
-          strokeDasharray="3 4"
-        />
-        <polyline
-          points={points(past)}
-          fill="none"
-          stroke="#15803d"
-          strokeWidth="3"
-        />
-        <polyline
-          points={points([
-            ...(past.length ? [past[past.length - 1]] : []),
-            ...future,
-          ])}
-          fill="none"
-          stroke="#2563eb"
-          strokeWidth="3"
-          strokeDasharray="7 4"
-        />
-        <text x="24" y="166">
-          {brazilDate(rows[0].date)}
-        </text>
-        <text x="976" y="166" textAnchor="end">
-          {brazilDate(rows[rows.length - 1].date)}
-        </text>
-        {known.map((r) => (
-          <circle
-            key={r.date}
-            cx={x(r.i)}
-            cy={y(r.n!)}
-            r="2"
-            fill={r.date <= asOf ? "#15803d" : "#2563eb"}
-          >
-            <title>
-              {brazilDate(r.date)} · {val(r.balance)}
-            </title>
-          </circle>
-        ))}
-      </svg>
-      <figcaption>
-        <span className="cash-dot realized" />
-        Saldo bancário de partida <span className="cash-dot forecast" />
-        Saldo projetado · Contas a pagar/receber + estimativas
-      </figcaption>
-    </figure>
-  );
-}
-
 export function CashFlowPage({ organizationId }: { organizationId: string }) {
   const base = "/organizations/" + organizationId + "/cash-flow";
   const [filters, setFilters] = useState<Filters>({});
@@ -229,6 +141,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   const [detailPage, setDetailPage] = useState(1);
   const [patternPage, setPatternPage] = useState(1);
   const [patternKind, setPatternKind] = useState("DEBIT");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [editing, setEditing] = useState<{
     pattern: Pattern;
     action: string;
@@ -578,11 +491,16 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             </p>
           )}
           <CashAgenda data={data} filters={filters} onDetail={openDetail} />
-          <details className="panel cash-chart-panel">
+          <details className="panel cash-accordion cash-evolution">
             <summary>Evolução do Saldo Projetado</summary>
             <BalanceChart rows={data.daily} asOf={data.as_of} />
           </details>
-          <section className="panel listing">
+          <details
+            className="panel listing cash-accordion cash-suggestions"
+            open={showSuggestions}
+            onToggle={(e) => setShowSuggestions(e.currentTarget.open)}
+          >
+            <summary>Sugestões do Fin</summary>
             <div className="cash-section-heading">
               <div>
                 <h2>Sugestões do Fin</h2>
@@ -786,7 +704,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                 </table>
               </div>
             )}
-          </section>
+          </details>
         </>
       )}
       {detail && (

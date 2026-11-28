@@ -872,21 +872,24 @@ export function CashAgenda({
           </p>
         )}
       </section>
-      <section className="panel listing">
-        <div className="cash-section-heading">
-          <h2>Resumo Mensal{data.incomplete ? " · Prévia" : ""}</h2>
-        </div>
+      <details className="panel listing cash-accordion cash-monthly">
+        <summary>
+          Resumo Mensal{data.incomplete ? " · Prévia" : ""}
+          <span className="cash-summary-count">{months.length} meses</span>
+        </summary>
+        <p className="cash-summary-intro">
+          Menor posição, maior posição e saldo ao final de cada período
+          projetado.
+        </p>
         <div className="table-scroll">
-          <table>
+          <table className="cash-monthly-table">
             <thead>
               <tr>
                 {[
-                  ["date", "Mês"],
-                  ["minimum", "Saldo Mínimo"],
-                  ["minimum_on", "Dia do Mínimo"],
-                  ["maximum", "Saldo Máximo"],
-                  ["maximum_on", "Dia do Máximo"],
-                  ["balance", "Fechamento Projetado"],
+                  ["date", "Período"],
+                  ["minimum", "Menor Saldo"],
+                  ["maximum", "Maior Saldo"],
+                  ["balance", "Saldo Final Previsto"],
                 ].map(([field, label]) => (
                   <SortHeader
                     key={field}
@@ -899,24 +902,120 @@ export function CashAgenda({
               </tr>
             </thead>
             <tbody>
-              {months.map((m) => (
-                <tr key={m.date}>
-                  <td>{periodLabel(m.date.slice(0, 7))}</td>
-                  <td className={Number(m.minimum) < 0 ? "amount-debit" : ""}>
-                    {m.minimum == null ? "—" : brl(m.minimum)}
-                  </td>
-                  <td>{m.minimum_on ? brazilDate(m.minimum_on) : "—"}</td>
-                  <td>{m.maximum == null ? "—" : brl(m.maximum)}</td>
-                  <td>{m.maximum_on ? brazilDate(m.maximum_on) : "—"}</td>
-                  <td className={Number(m.balance) < 0 ? "amount-debit" : ""}>
-                    <strong>{m.balance == null ? "—" : brl(m.balance)}</strong>
-                  </td>
-                </tr>
-              ))}
+              {months.map((m) => {
+                const days = data.daily.filter(
+                  (d) => d.date.slice(0, 7) === m.date.slice(0, 7),
+                );
+                const first = days[0],
+                  last = days[days.length - 1];
+                const endOfMonth = new Date(
+                  Number(m.date.slice(0, 4)),
+                  Number(m.date.slice(5, 7)),
+                  0,
+                ).getDate();
+                const partial = Boolean(
+                  first &&
+                    (Number(first.date.slice(8)) > 1 ||
+                      Number(last.date.slice(8)) < endOfMonth),
+                );
+                const opening =
+                  first?.balance === null || !first
+                    ? null
+                    : cents(first.balance) -
+                      (first.date > data.as_of
+                        ? cents(first.registered_credit) +
+                          cents(first.forecast_credit) -
+                          cents(first.registered_debit) -
+                          cents(first.forecast_debit)
+                        : 0n);
+                const delta =
+                  opening === null || m.balance === null
+                    ? null
+                    : cents(m.balance) - opening;
+                return (
+                  <tr
+                    key={m.date}
+                    className={
+                      Number(m.minimum) < 0 ? "cash-month-deficit" : ""
+                    }
+                  >
+                    <td>
+                      <strong className="cash-month-name">
+                        {new Date(m.date + "T12:00:00").toLocaleDateString(
+                          "pt-BR",
+                          { month: "short", year: "numeric" },
+                        )}
+                      </strong>
+                      <small>
+                        {partial && (
+                          <span className="cash-partial-label">Parcial</span>
+                        )}
+                        {first && last
+                          ? `${brazilDate(first.date).slice(0, 5)} a ${brazilDate(last.date).slice(0, 5)}`
+                          : "Sem posição"}
+                      </small>
+                    </td>
+                    <td>
+                      <strong
+                        className={Number(m.minimum) < 0 ? "amount-debit" : ""}
+                      >
+                        {m.minimum === null || m.minimum === undefined
+                          ? "—"
+                          : brl(m.minimum)}
+                      </strong>
+                      <small>
+                        {m.minimum_on
+                          ? `em ${brazilDate(m.minimum_on)}`
+                          : "Sem posição"}
+                        {Number(m.minimum) < 0 && (
+                          <span className="cash-deficit-label">
+                            Falta de caixa
+                          </span>
+                        )}
+                      </small>
+                    </td>
+                    <td>
+                      <strong>
+                        {m.maximum === null || m.maximum === undefined
+                          ? "—"
+                          : brl(m.maximum)}
+                      </strong>
+                      <small>
+                        {m.maximum_on
+                          ? `em ${brazilDate(m.maximum_on)}`
+                          : "Sem posição"}
+                      </small>
+                    </td>
+                    <td
+                      className={
+                        "cash-month-close " +
+                        (Number(m.balance) < 0 ? "is-negative" : "")
+                      }
+                    >
+                      <strong>
+                        {m.balance === null ? "—" : brl(m.balance)}
+                      </strong>
+                      <small
+                        className={
+                          delta !== null && delta < 0n
+                            ? "amount-debit"
+                            : delta !== null && delta > 0n
+                              ? "amount-credit"
+                              : ""
+                        }
+                      >
+                        {delta === null
+                          ? "Sem saldo de referência"
+                          : `${delta > 0n ? "+ " : ""}${money(delta)} no período`}
+                      </small>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      </section>
+      </details>
     </>
   );
 }
