@@ -716,7 +716,11 @@ export function FinancialMonitor({
           </>
         )}
         {!comparisonDraft && (
-          <button disabled={loading} onClick={() => setRefresh((v) => v + 1)}>
+          <button
+            className="primary"
+            disabled={loading}
+            onClick={() => setRefresh((v) => v + 1)}
+          >
             Atualizar
           </button>
         )}
