@@ -103,6 +103,13 @@ try {
     .filter({ hasText: "Consolida as sugestões" })
     .waitFor();
   await page.getByRole("button", { name: "Sintético", exact: true }).click();
+  await page.getByRole("button", { name: "Sintético", exact: true }).hover();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Sintético", exact: true })
+      .evaluate((e) => getComputedStyle(e).backgroundColor),
+    "rgb(12, 33, 61)",
+  );
   await july.getByText("1 grupos consolidados").waitFor();
   assert.equal(
     await july

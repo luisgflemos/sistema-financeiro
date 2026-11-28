@@ -934,3 +934,16 @@
 .cash-view-option:focus-within [role="tooltip"] {
   display: block;
 }
+
+.cash-flow .cash-view-option button[aria-pressed="true"],
+.cash-flow .cash-view-option button[aria-pressed="true"]:hover:not(:disabled) {
+  background: #0c213d;
+  color: #fff;
+}
+.cash-flow .cash-suggestions {
+  overflow: visible;
+}
+.cash-suggestions .cash-row-actions {
+  flex-wrap: nowrap;
+  min-width: 140px;
+}
