@@ -29,6 +29,15 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
     if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
         raise HTTPException(404, "Organização não encontrada.")
     names = catalogs(connection, org)
+    names["subcategories"] = [
+        dict(r)
+        for r in connection.execute(
+            text(
+                "SELECT s.id,s.name,s.active,s.category_id FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE c.organization_id=:org ORDER BY s.name"
+            ),
+            {"org": org},
+        ).mappings()
+    ]
     names["bank_accounts"] = [
         dict(r)
         for r in connection.execute(
