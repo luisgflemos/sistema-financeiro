@@ -101,7 +101,7 @@ try {
     })
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByText("AGUA SINTETICA", { exact: true }).waitFor();
+  await dialog.getByRole("cell", { name: /AGUA SINTETICA/ }).waitFor();
   assert.match(await dialog.innerText(), /-R\$\s+500,00/);
   await page.screenshot({
     path: "import-layout-financial-monitor-details.png",
@@ -157,7 +157,7 @@ try {
     .click();
   await page
     .getByRole("dialog")
-    .getByText("AGUA SINTETICA", { exact: true })
+    .getByRole("cell", { name: /AGUA SINTETICA/ })
     .waitFor();
   await page
     .getByRole("dialog")
@@ -183,6 +183,12 @@ try {
   console.log(
     "Acompanhamento: hierarquia, período histórico, filtros dependentes, sinais, composição e layout aprovados.",
   );
+} catch (error) {
+  await page.screenshot({
+    path: "import-layout-financial-monitor-error.png",
+    fullPage: true,
+  });
+  throw error;
 } finally {
   await browser.close();
 }
