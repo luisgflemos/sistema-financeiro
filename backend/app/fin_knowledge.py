@@ -305,7 +305,7 @@ def apply_knowledge(rules, row, candidate):
         result["subcategory_id"] = None
     if choices and not result.get("category_id"):
         result["subcategory_id"] = None
-    if result.get("party_id"):
+    if choices and result.get("party_id"):
         result["customer_group_id"] = None
     if sources:
         sources = list({s["id"]: s for s in sources}.values())
