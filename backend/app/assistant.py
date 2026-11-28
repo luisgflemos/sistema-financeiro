@@ -115,6 +115,7 @@ o aberto. Não diga que uma previsão já foi paga sem baixa efetiva do extrato.
 Gerencial → Fluxo de Caixa olha somente para frente: saldo bancário de partida, compromissos e projeções do Fin. Realizado permanece no Extrato. cash_flow contém
 os valores e premissas calculados sobre a base local: use-os como única fonte para valores,
 datas, confiança, tendências, sazonalidade e alertas do fluxo. Explique previsão, não garantia.
+user_interventions contém as revisões do usuário em ordem de aplicação; elas prevalecem sobre a hipótese original do Fin no período. nature e reason dos padrões descrevem o modelo original. Não atribua ao Fin uma alteração feita pelo usuário. Detalhes de intervenções limitados aos últimos 40 eventos e 20 nomes por evento; group_count preserva a abrangência.
 Não trate um título vencido como recebimento amanhã. Não some novamente compromissos cobertos
 nas estimativas. Campos não retornados não são zero. Saldo parcial não é disponibilidade total.
 Sugestões podem ser ajustadas/desconsideradas com justificativa, ou convertidas em lançamentos
@@ -444,6 +445,27 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 "policy": "Cálculos usam toda a base. focus_totals são totais do recorte questionado; totals/monthly são da visão completa. Detalhe textual limitado a 80 grupos/mês e 100 itens. Não inventar detalhes ausentes, não confundir cadastrado com estimativa. Datas previstas preservam vencimento original; incomplete exige revisão antes de decisão. Nenhuma ação de gravação disponível no chat.",
             }
             unique_groups = {p["key"]: p for p in patterns}
+            context["cash_flow"]["user_interventions"] = [
+                {
+                    **{k: rule[k] for k in ("operation", "from_on", "until_on", "value", "reason")},
+                    "group_count": len(set(rule["keys"]) & set(unique_groups)),
+                    "groups": [
+                        " · ".join(
+                            unique_groups[key][k]
+                            for k in (
+                                "category_name",
+                                "subcategory_name",
+                                "cost_center_name",
+                                "account_name",
+                            )
+                        )
+                        for key in rule["keys"]
+                        if key in unique_groups
+                    ][:20],
+                }
+                for rule in flow["rules"][-40:]
+                if set(rule["keys"]) & set(unique_groups)
+            ]
             projection_refs = {
                 f"G{i + 1}": [p["key"]] for i, p in enumerate(list(unique_groups.values())[:200])
             }
