@@ -227,6 +227,64 @@
 .financial-monitor .monitor-table-toolbar .monitor-search input {
   padding-left: 34px;
 }
+.monitor-comparison-controls {
+  display: grid;
+  grid-template-columns:
+    minmax(230px, 1.3fr) repeat(2, minmax(145px, 0.7fr))
+    minmax(210px, 1.5fr);
+  gap: 0.65rem;
+  align-items: end;
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.monitor-comparison-controls label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.monitor-comparison-controls p,
+.monitor-comparison-caption p {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: #52647e;
+}
+.monitor-comparison-controls .error {
+  color: #b91c1c;
+  grid-column: 1 / -1;
+}
+.monitor-comparison-caption {
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.monitor-comparison-caption p + p {
+  margin-top: 0.15rem;
+}
+.financial-monitor .monitor-improved {
+  color: #087c44;
+}
+.financial-monitor .monitor-worsened {
+  color: #b91c1c;
+}
+.monitor-comparison-caption > p:first-child > span {
+  padding: 0 0.4rem;
+}
+@media (max-width: 1200px) {
+  .monitor-comparison-controls {
+    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(140px, 1fr));
+  }
+  .monitor-comparison-controls > p {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 650px) {
+  .monitor-comparison-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor-comparison-controls > .field {
+    grid-column: 1 / -1;
+  }
+}
 
 .monitor-tree > span:last-child {
   min-width: 0;

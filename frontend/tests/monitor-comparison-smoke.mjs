@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+async function api(path, body, method = "POST") {
+  const r = await fetch(
+    "http://127.0.0.1:8000" + path,
+    body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : undefined,
+  );
+  assert.ok(r.ok, await r.clone().text());
+  return r.json();
+}
+const org = await api("/organizations", { name: "Fluxo sintético" });
+const base = "/organizations/" + org.id;
+const account = await api(base + "/bank-accounts", {
+  label: "Conta sintética",
+  bank_code: "033",
+  branch: "0001",
+  account_number: "12345",
+  account_digit: "6",
+  currency: "BRL",
+  active: true,
+});
+const category = await api(base + "/categories", {
+  name: "Despesas Estruturais Sintéticas",
+  kind: "EXPENSE",
+});
+const sub = await api(base + "/subcategories", {
+  name: "Água Sintética",
+  category_id: category.id,
+});
+const oldCategory = await api(base + "/categories", {
+  name: "Despesa só anterior",
+  kind: "EXPENSE",
+});
+const oldSub = await api(base + "/subcategories", {
+  name: "Serviço encerrado",
+  category_id: oldCategory.id,
+});
+const revenue = await api(base + "/categories", {
+  name: "Receita nova",
+  kind: "REVENUE",
+});
+const revenueSub = await api(base + "/subcategories", {
+  name: "Recebimento novo",
+  category_id: revenue.id,
+});
+const center = await api(base + "/cost-centers", { name: "Unidade Sintética" });
+let csv =
+  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n";
+for (let m = 6; m >= 1; m--)
+  csv += `15/${String(m).padStart(2, "0")}/2026;AGUA SINTETICA;${m};${m === 6 ? "-550" : "-500"};${10000 - m * 500}\n`;
+csv +=
+  "20/06/2026;RECEITA NOVA;novo;200;7100\n18/05/2026;DESPESA ANTIGA;antigo;-100;7000\n";
+const files = [
+  {
+    file_name: "fluxo-sintetico.csv",
+    content: Buffer.from(csv).toString("base64"),
+  },
+];
+const preview = await api(base + "/statements/preview", { files });
+await api(base + "/statements/commit", { files, token: preview.token });
+for (const t of (await api(base + "/transactions")).rows)
+  await api(
+    base + "/transactions/" + t.id + "/identification",
+    {
+      category_id: t.raw_description.includes("RECEITA")
+        ? revenue.id
+        : t.raw_description.includes("ANTIGA")
+          ? oldCategory.id
+          : category.id,
+      subcategory_id: t.raw_description.includes("RECEITA")
+        ? revenueSub.id
+        : t.raw_description.includes("ANTIGA")
+          ? oldSub.id
+          : sub.id,
+      cost_center_id: center.id,
+      movement_kind: "NORMAL",
+    },
+    "PUT",
+  );
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+try {
+  await page.goto("http://127.0.0.1:5173");
+  await page.evaluate(
+    (id) => localStorage.setItem("autovisao.organization", id),
+    org.id,
+  );
+  await page.reload();
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Gerencial", exact: true }).click();
+  await nav
+    .getByRole("button", { name: "Acompanhamento Financeiro", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Realizado por Mês", exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Comparar períodos", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Acompanhamento de", { exact: true }).inputValue(),
+    "2026-06-01",
+  );
+  assert.equal(
+    await page
+      .getByLabel("Período de comparação até", { exact: true })
+      .inputValue(),
+    "2026-05-20",
+  );
+  const table = page.locator(".monitor-pivot");
+  const water = table
+    .locator("tbody tr")
+    .filter({ hasText: "Despesas Estruturais Sintéticas" });
+  assert.match(await water.innerText(), /-R\$\s+500,00/);
+  assert.match(await water.innerText(), /-R\$\s+550,00/);
+  assert.match(await water.innerText(), /\+10,0%/);
+  assert.equal(
+    await water
+      .locator("td")
+      .last()
+      .evaluate((e) => getComputedStyle(e).color),
+    "rgb(185, 28, 28)",
+  );
+  assert.match(
+    await table
+      .locator("tbody tr")
+      .filter({ hasText: "Despesa só anterior" })
+      .innerText(),
+    /−100,0%/,
+  );
+  assert.match(
+    await table
+      .locator("tbody tr")
+      .filter({ hasText: "Receita nova" })
+      .innerText(),
+    /Sem base/,
+  );
+  await water
+    .getByRole("button", {
+      name: "Ver período de comparação de Despesas Estruturais Sintéticas",
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("cell", { name: /AGUA SINTETICA/ }).waitFor();
+  assert.match(await dialog.innerText(), /-R\$\s+500,00/);
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await water
+    .getByRole("button", {
+      name: "Ver período analisado de Despesas Estruturais Sintéticas",
+      exact: true,
+    })
+    .click();
+  await dialog.getByRole("cell", { name: /AGUA SINTETICA/ }).waitFor();
+  assert.match(await dialog.innerText(), /-R\$\s+550,00/);
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.screenshot({
+    path: "import-layout-monitor-comparison-desktop.png",
+    fullPage: true,
+  });
+  // Invalid custom duration is rejected without replacing the displayed result.
+  await page
+    .getByLabel("Período de comparação até", { exact: true })
+    .fill("2026-05-31");
+  await page.getByRole("button", { name: "Comparar", exact: true }).click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "meses completos" })
+    .waitFor();
+  const shortcut = page.getByRole("combobox", {
+    name: "Atalho de comparação",
+    exact: true,
+  });
+  await shortcut.fill("Trimestre");
+  await page
+    .getByRole("option", { name: "Trimestre anterior", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Comparar", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Acompanhamento de", { exact: true }).inputValue(),
+    "2026-04-01",
+  );
+  // Arbitrary semester against another complete semester is accepted.
+  await page
+    .getByLabel("Acompanhamento de", { exact: true })
+    .fill("2026-01-01");
+  await page
+    .getByLabel("Acompanhamento até", { exact: true })
+    .fill("2026-06-30");
+  await page
+    .getByLabel("Período de comparação de", { exact: true })
+    .fill("2025-07-01");
+  await page
+    .getByLabel("Período de comparação até", { exact: true })
+    .fill("2025-12-31");
+  await page.getByRole("button", { name: "Comparar", exact: true }).click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Ajustamos os dois períodos" })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Acompanhamento até", { exact: true }).inputValue(),
+    "2026-06-20",
+  );
+  await page.getByRole("button", { name: "Comparar", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.screenshot({
+    path: "import-layout-monitor-comparison-mobile.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Voltar à visão mensal", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Realizado por Mês", exact: true })
+    .waitFor();
+  console.log(
+    "Comparativo: grupos exclusivos, percentuais, despesas, composição, atalhos, validação e mobile aprovados.",
+  );
+} catch (error) {
+  await page.screenshot({
+    path: "import-layout-monitor-comparison-error.png",
+    fullPage: true,
+  });
+  throw error;
+} finally {
+  await browser.close();
+}

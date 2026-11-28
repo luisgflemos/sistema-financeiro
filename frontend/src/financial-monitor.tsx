@@ -8,6 +8,14 @@ import { SortHeader, useTableSort } from "./table-sort";
 import { brl } from "./currency";
 import { brazilDate } from "./statement-import";
 import "./financial-monitor.css";
+import {
+  comparisonError,
+  alignComparisonEnd,
+  comparisonPreset,
+  percentageChange,
+  type ComparisonRange,
+  type ComparisonPreset,
+} from "./monitor-comparison";
 
 type Filters = {
   start?: string;
@@ -28,6 +36,7 @@ type Group = {
   cost_center_id: string | null;
   months: Record<string, string>;
   count: number;
+  previous?: string;
 };
 type Report = {
   start: string;
@@ -125,6 +134,12 @@ export function FinancialMonitor({
     [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0),
     [query, setQuery] = useState("");
+  const [comparison, setComparison] = useState<ComparisonRange | null>(null);
+  const [comparisonDraft, setComparisonDraft] =
+    useState<ComparisonRange | null>(null);
+  const [preset, setPreset] = useState<ComparisonPreset>("month");
+  const [comparisonMessage, setComparisonMessage] = useState("");
+  const [previousReport, setPreviousReport] = useState<Report | null>(null);
   const [expanded, setExpanded] = useState(new Set<string>()),
     [limit, setLimit] = useState(500);
   const [selection, setSelection] = useState<{
@@ -142,10 +157,41 @@ export function FinancialMonitor({
     setError("");
     setSelection(null);
     setLimit(500);
-    api<Report>(base + "?" + queryString(filters), {
-      signal: controller.signal,
-    })
-      .then(setData)
+    const params = new URLSearchParams(queryString(filters));
+    if (comparison)
+      Object.entries(comparison).forEach(([key, value]) =>
+        params.set(key, value),
+      );
+    api<Report | { current: Report; previous: Report }>(
+      base + (comparison ? "/comparison" : "") + "?" + params,
+      { signal: controller.signal },
+    )
+      .then((result) => {
+        if ("current" in result) {
+          const groups = new Map<string, Group>();
+          const key = (g: Group) =>
+            [
+              g.direction,
+              g.category_id,
+              g.subcategory_id,
+              g.cost_center_id ?? "",
+            ].join(":");
+          result.current.rows.forEach((g) => groups.set(key(g), { ...g }));
+          result.previous.rows.forEach((g) => {
+            const existing = groups.get(key(g));
+            groups.set(key(g), {
+              ...(existing ?? { ...g, months: {}, count: 0 }),
+              previous: decimal(sum([g])),
+              count: (existing?.count ?? 0) + g.count,
+            });
+          });
+          setData({ ...result.current, rows: [...groups.values()] });
+          setPreviousReport(result.previous);
+        } else {
+          setData(result);
+          setPreviousReport(null);
+        }
+      })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
       })
@@ -153,7 +199,7 @@ export function FinancialMonitor({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [base, filters, refresh]);
+  }, [base, filters, refresh, comparison]);
   useEffect(() => {
     if (!selection) return;
     const controller = new AbortController();
@@ -181,25 +227,90 @@ export function FinancialMonitor({
     }));
     setExpanded(new Set());
   }
-  function open(node: Node, month?: string) {
+  function applyComparison() {
+    if (!comparisonDraft) return;
+    const message = comparisonError(
+      comparisonDraft,
+      new Date().toLocaleDateString("sv-SE"),
+    );
+    setComparisonMessage(message);
+    if (message) return;
+    if (
+      data?.last_imported &&
+      comparisonDraft.end > data.last_imported &&
+      comparisonDraft.start <= data.last_imported
+    ) {
+      setComparisonDraft(
+        alignComparisonEnd(comparisonDraft, data.last_imported),
+      );
+      setComparisonMessage(
+        "O último movimento importado é de " +
+          brazilDate(data.last_imported) +
+          ". Ajustamos os dois períodos à mesma cobertura. Confira as datas e clique em Comparar novamente.",
+      );
+      return;
+    }
+    setComparison({ ...comparisonDraft });
+    setFilters((old) => ({
+      ...old,
+      start: comparisonDraft.start,
+      end: comparisonDraft.end,
+    }));
+    setRefresh((v) => v + 1);
+  }
+  function choosePreset(value: ComparisonPreset) {
+    setPreset(value);
+    setComparisonMessage("");
+    if (value !== "custom" && comparisonDraft)
+      setComparisonDraft(
+        comparisonPreset(
+          value,
+          comparisonDraft.end &&
+            !Number.isNaN(new Date(comparisonDraft.end).getTime())
+            ? comparisonDraft.end
+            : data!.end,
+          comparisonDraft.start || data!.start,
+        ),
+      );
+  }
+  const previousSum = (rows: Group[]) =>
+    rows.reduce((n, g) => n + cents(g.previous ?? "0.00"), 0n);
+  const expenseRows = (rows: Group[]) =>
+    rows.length > 0 && rows.every((g) => g.direction === "DEBIT");
+  const varianceClass = (rows: Group[]) => {
+    const change = sum(rows) - previousSum(rows);
+    return change > 0n
+      ? "monitor-improved"
+      : change < 0n
+        ? "monitor-worsened"
+        : "";
+  };
+  function open(node: Node, month?: string, previous = false) {
     if (!data) return;
+    const report = previous ? previousReport! : data;
     const last = month
       ? new Date(
           Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
         )
           .toISOString()
           .slice(0, 10)
-      : data.end;
+      : report.end;
     setSelection({
       title:
         node.label +
-        (month ? " · " + monthLabel(month) : " · Total do período"),
+        (month
+          ? " · " + monthLabel(month)
+          : comparison
+            ? previous
+              ? " · Período de comparação"
+              : " · Período analisado"
+            : " · Total do período"),
       scope: {
         ...filters,
         ...node.scope,
         search: query || undefined,
-        start: month && month > data.start ? month : data.start,
-        end: last < data.end ? last : data.end,
+        start: month && month > report.start ? month : report.start,
+        end: last < report.end ? last : report.end,
       },
     });
     setPage(1);
@@ -261,6 +372,28 @@ export function FinancialMonitor({
   function order(nodes: Node[]) {
     nodes.sort((a, b) => {
       const field = sorting.order.field;
+      const comparisonValue = (rows: Group[]) => {
+        const previous = previousSum(rows),
+          current = sum(rows);
+        if (field === "previous") return previous;
+        if (field === "delta") return current - previous;
+        if (field === "percentage")
+          return previous
+            ? ((current - previous) *
+                (expenseRows(rows) ? -1n : 1n) *
+                1000000n) /
+                (previous < 0n ? -previous : previous)
+            : null;
+        return current;
+      };
+      if (comparison && field !== "label") {
+        const av = comparisonValue(a.groups),
+          bv = comparisonValue(b.groups);
+        if (av === null || bv === null)
+          return av === bv ? 0 : av === null ? 1 : -1;
+        const result = av < bv ? -1 : av > bv ? 1 : 0;
+        return sorting.order.direction === "asc" ? result : -result;
+      }
       const value =
         field === "label"
           ? a.label.localeCompare(b.label, "pt-BR")
@@ -325,34 +458,78 @@ export function FinancialMonitor({
               <span>{node.label}</span>
             </div>
           </th>
-          {data!.months.map((m) => (
-            <td key={m.date}>
-              <button
-                className="monitor-cell"
-                disabled={!node.groups.some((g) => m.date in g.months)}
-                onClick={() => open(node, m.date)}
-                aria-label={
-                  "Ver lançamentos de " +
-                  node.label +
-                  " em " +
-                  monthLabel(m.date)
+          {comparison ? (
+            <>
+              <td>
+                <button
+                  className="monitor-cell"
+                  onClick={() => open(node, undefined, true)}
+                  aria-label={"Ver período de comparação de " + node.label}
+                >
+                  {money(previousSum(node.groups))}
+                </button>
+              </td>
+              <td>
+                <button
+                  className="monitor-cell"
+                  onClick={() => open(node)}
+                  aria-label={"Ver período analisado de " + node.label}
+                >
+                  {money(sum(node.groups))}
+                </button>
+              </td>
+              <td className={varianceClass(node.groups)}>
+                {money(sum(node.groups) - previousSum(node.groups))}
+              </td>
+              <td
+                className={varianceClass(node.groups)}
+                title={
+                  !previousSum(node.groups)
+                    ? "Sem valor no período de comparação para calcular o percentual."
+                    : expenseRows(node.groups)
+                      ? "Variação do gasto: positivo indica aumento; negativo indica redução."
+                      : "Variação sobre o valor absoluto do período de comparação."
                 }
               >
-                {node.groups.some((g) => m.date in g.months)
-                  ? money(sum(node.groups, m.date))
-                  : "—"}
+                {percentageChange(
+                  previousSum(node.groups),
+                  sum(node.groups),
+                  expenseRows(node.groups),
+                )}
+              </td>
+            </>
+          ) : (
+            data!.months.map((m) => (
+              <td key={m.date}>
+                <button
+                  className="monitor-cell"
+                  disabled={!node.groups.some((g) => m.date in g.months)}
+                  onClick={() => open(node, m.date)}
+                  aria-label={
+                    "Ver lançamentos de " +
+                    node.label +
+                    " em " +
+                    monthLabel(m.date)
+                  }
+                >
+                  {node.groups.some((g) => m.date in g.months)
+                    ? money(sum(node.groups, m.date))
+                    : "—"}
+                </button>
+              </td>
+            ))
+          )}
+          {!comparison && (
+            <td className="monitor-total">
+              <button
+                className="monitor-cell"
+                onClick={() => open(node)}
+                aria-label={"Ver total de " + node.label}
+              >
+                {money(sum(node.groups))}
               </button>
             </td>
-          ))}
-          <td className="monitor-total">
-            <button
-              className="monitor-cell"
-              onClick={() => open(node)}
-              aria-label={"Ver total de " + node.label}
-            >
-              {money(sum(node.groups))}
-            </button>
-          </td>
+          )}
         </tr>
         {expanded.has(node.key) &&
           node.children.map((child) => render(child, depth + 1))}
@@ -369,6 +546,33 @@ export function FinancialMonitor({
             subclassificação e centro de custos.
           </p>
         </div>
+        <button
+          className={comparison ? "primary" : ""}
+          onClick={() => {
+            if (comparison) {
+              setComparison(null);
+              setComparisonDraft(null);
+              setComparisonMessage("");
+            } else if (data) {
+              const range = comparisonPreset(
+                "month",
+                filters.end ?? data.end,
+                filters.start ?? data.start,
+              );
+              setPreset("month");
+              setComparisonDraft(range);
+              setComparison(range);
+              setFilters((old) => ({
+                ...old,
+                start: range.start,
+                end: range.end,
+              }));
+            }
+          }}
+          disabled={!data || loading}
+        >
+          {comparison ? "Voltar à visão mensal" : "Comparar períodos"}
+        </button>
       </div>
       <div className="panel monitor-filters">
         {(
@@ -405,9 +609,17 @@ export function FinancialMonitor({
           <input
             aria-label="Acompanhamento de"
             type="date"
-            value={filters.start ?? data?.start ?? ""}
-            max={filters.end ?? data?.end}
-            onChange={(e) => change("start", e.target.value)}
+            value={comparisonDraft?.start ?? filters.start ?? data?.start ?? ""}
+            max={comparisonDraft?.end ?? filters.end ?? data?.end}
+            onChange={(e) =>
+              comparisonDraft
+                ? (setPreset("custom"),
+                  setComparisonDraft({
+                    ...comparisonDraft,
+                    start: e.target.value,
+                  }))
+                : change("start", e.target.value)
+            }
           />
         </label>
         <label>
@@ -415,16 +627,97 @@ export function FinancialMonitor({
           <input
             aria-label="Acompanhamento até"
             type="date"
-            value={filters.end ?? data?.end ?? ""}
+            value={comparisonDraft?.end ?? filters.end ?? data?.end ?? ""}
             max={new Date().toLocaleDateString("sv-SE")}
-            min={filters.start ?? data?.start}
-            onChange={(e) => change("end", e.target.value)}
+            min={comparisonDraft?.start ?? filters.start ?? data?.start}
+            onChange={(e) =>
+              comparisonDraft
+                ? (setPreset("custom"),
+                  setComparisonDraft({
+                    ...comparisonDraft,
+                    end: e.target.value,
+                  }))
+                : change("end", e.target.value)
+            }
           />
         </label>
-        <button disabled={loading} onClick={() => setRefresh((v) => v + 1)}>
-          Atualizar
+        <button
+          disabled={loading}
+          onClick={() =>
+            comparisonDraft ? applyComparison() : setRefresh((v) => v + 1)
+          }
+        >
+          {comparisonDraft ? "Comparar" : "Atualizar"}
         </button>
       </div>
+      {comparisonDraft && (
+        <div className="panel monitor-comparison-controls">
+          <div className="field">
+            <label>Comparação</label>
+            <SearchSelect
+              ariaLabel="Atalho de comparação"
+              value={preset}
+              onChange={(v) => choosePreset(v as ComparisonPreset)}
+              options={[
+                { value: "month", label: "Mês anterior" },
+                { value: "quarter", label: "Trimestre anterior" },
+                { value: "year", label: "Mesmo período do ano anterior" },
+                { value: "ytd", label: "Acumulado do ano · YTD" },
+                { value: "custom", label: "Personalizado" },
+              ]}
+            />
+          </div>
+          <label>
+            Comparar de
+            <input
+              type="date"
+              aria-label="Período de comparação de"
+              value={comparisonDraft.previous_start}
+              max={comparisonDraft.previous_end}
+              onChange={(e) => {
+                setPreset("custom");
+                setComparisonDraft({
+                  ...comparisonDraft,
+                  previous_start: e.target.value,
+                });
+              }}
+            />
+          </label>
+          <label>
+            Até
+            <input
+              type="date"
+              aria-label="Período de comparação até"
+              value={comparisonDraft.previous_end}
+              max={comparisonDraft.start}
+              min={comparisonDraft.previous_start}
+              onChange={(e) => {
+                setPreset("custom");
+                setComparisonDraft({
+                  ...comparisonDraft,
+                  previous_end: e.target.value,
+                });
+              }}
+            />
+          </label>
+          <p>
+            Use meses completos equivalentes ou intervalos com a mesma
+            quantidade de dias. YTD compara o mesmo intervalo do ano anterior.
+            Confirme em <strong>Comparar</strong>.
+          </p>
+          {comparisonMessage && (
+            <p className="error" role="alert">
+              {comparisonMessage}
+            </p>
+          )}
+          {JSON.stringify(comparisonDraft) !== JSON.stringify(comparison) &&
+            !comparisonMessage && (
+              <p className="monitor-comparison-draft">
+                Datas alteradas. Clique em Comparar para atualizar a tabela.
+              </p>
+            )}
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -452,10 +745,12 @@ export function FinancialMonitor({
           <div className="panel listing monitor-panel">
             <div className="monitor-table-toolbar">
               <div>
-                <h2>Realizado por Mês</h2>
+                <h2>
+                  {comparison ? "Comparativo de Períodos" : "Realizado por Mês"}
+                </h2>
                 <small>
-                  {visible.reduce((n, g) => n + g.count, 0)} movimentos na
-                  seleção
+                  {visible.reduce((n, g) => n + g.count, 0)} movimentos{" "}
+                  {comparison ? "nos dois períodos" : "na seleção"}
                 </small>
               </div>
               <label className="monitor-search">
@@ -494,7 +789,46 @@ export function FinancialMonitor({
                 />
               </div>
             </div>
-            {data.months.some((m) => m.partial) && (
+            {comparison && previousReport && (
+              <div className="monitor-comparison-caption">
+                <p>
+                  <strong>Comparação:</strong>{" "}
+                  {brazilDate(previousReport.start)} a{" "}
+                  {brazilDate(previousReport.end)} <span>→</span>{" "}
+                  <strong>Analisado:</strong> {brazilDate(data.start)} a{" "}
+                  {brazilDate(data.end)}
+                </p>
+                <p>
+                  Variação = analisado − comparação. Despesas: % indica aumento
+                  ou redução do gasto.{" "}
+                  <span className="monitor-improved">Verde: melhora</span> ·{" "}
+                  <span className="monitor-worsened">Vermelho: piora</span>. Sem
+                  base: valor anterior zerado.
+                </p>
+                {previousReport.pending.count > 0 && (
+                  <p className="monitor-pending">
+                    Período de comparação: {previousReport.pending.count}{" "}
+                    movimentos aguardam identificação (
+                    {brl(previousReport.pending.amount)} em valores absolutos).
+                    Não compõem os totais.
+                  </p>
+                )}
+                {data.last_imported && data.end > data.last_imported && (
+                  <p className="monitor-pending">
+                    O período analisado termina após o último movimento
+                    importado ({brazilDate(data.last_imported)}). Revise as
+                    datas para comparar a mesma cobertura.
+                  </p>
+                )}
+                {previousReport.count === 0 && (
+                  <p>
+                    Não há movimentos identificados no período de comparação com
+                    estes filtros. Isso não comprova ausência de movimentação.
+                  </p>
+                )}
+              </div>
+            )}
+            {!comparison && data.months.some((m) => m.partial) && (
               <p className="monitor-partial-note">
                 * Período parcial —{" "}
                 {data.months
@@ -519,34 +853,70 @@ export function FinancialMonitor({
                         order={sorting.order}
                         onChange={sorting.change}
                       />
-                      {data.months.map((m) => (
+                      {comparison
+                        ? [
+                            ["previous", "Comparação"],
+                            ["total", "Analisado"],
+                            ["delta", "Variação R$"],
+                            ["percentage", "Variação %"],
+                          ].map(([field, label]) => (
+                            <SortHeader
+                              key={field}
+                              field={field}
+                              label={label}
+                              order={sorting.order}
+                              onChange={sorting.change}
+                            />
+                          ))
+                        : data.months.map((m) => (
+                            <SortHeader
+                              key={m.date}
+                              description={
+                                m.partial
+                                  ? partialPeriod(data, m.date)
+                                  : undefined
+                              }
+                              field={m.date}
+                              label={
+                                compactMonth(m.date) + (m.partial ? "*" : "")
+                              }
+                              order={sorting.order}
+                              onChange={sorting.change}
+                            />
+                          ))}
+                      {!comparison && (
                         <SortHeader
-                          key={m.date}
-                          description={
-                            m.partial ? partialPeriod(data, m.date) : undefined
-                          }
-                          field={m.date}
-                          label={compactMonth(m.date) + (m.partial ? "*" : "")}
+                          field="total"
+                          label="Total"
                           order={sorting.order}
                           onChange={sorting.change}
                         />
-                      ))}
-                      <SortHeader
-                        field="total"
-                        label="Total"
-                        order={sorting.order}
-                        onChange={sorting.change}
-                      />
+                      )}
                     </tr>
                   </thead>
                   <tbody>{roots.map((n) => render(n, 0))}</tbody>
                   <tfoot>
                     <tr>
                       <th scope="row">Resultado do recorte</th>
-                      {data.months.map((m) => (
-                        <td key={m.date}>{money(sum(visible, m.date))}</td>
-                      ))}
-                      <td>{money(sum(visible))}</td>
+                      {comparison ? (
+                        <>
+                          <td>{money(previousSum(visible))}</td>
+                          <td>{money(sum(visible))}</td>
+                          <td>{money(sum(visible) - previousSum(visible))}</td>
+                          <td>
+                            {percentageChange(
+                              previousSum(visible),
+                              sum(visible),
+                              expenseRows(visible),
+                            )}
+                          </td>
+                        </>
+                      ) : (
+                        data.months.map((m) => (
+                          <td key={m.date}>{money(sum(visible, m.date))}</td>
+                        ))
+                      )}
+                      {!comparison && <td>{money(sum(visible))}</td>}
                     </tr>
                   </tfoot>
                 </table>

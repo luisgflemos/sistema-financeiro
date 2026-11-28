@@ -1,11 +1,15 @@
 # ruff: noqa: F811
 import base64
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from test_cash_flow import flow_data, statements  # noqa: F401
 from test_statements import statements as statement_fixture  # noqa: F401
 from test_transactions import dimensions
+
+from app.financial_monitor import equivalent_periods
 
 
 def test_realized_matrix_details_exact_totals_and_historical_dates(flow_data):
@@ -153,3 +157,83 @@ def test_realized_credit_and_debit_reconcile_with_details(flow_data):
     assert details["total"] == 7 and details["amount"] == "-2000.00"
     revenue = client.get(base + "/financial-monitor", params={"direction": "CREDIT"}).json()
     assert revenue["count"] == 1 and revenue["totals"]["net"] == "1000.00"
+
+
+@pytest.mark.parametrize(
+    "dates,expected",
+    [
+        (("2026-02-01", "2026-02-28", "2026-01-01", "2026-01-31"), True),
+        (("2026-04-01", "2026-06-30", "2026-01-01", "2026-03-31"), True),
+        (("2026-07-01", "2026-12-31", "2025-07-01", "2025-12-31"), True),
+        (("2024-01-01", "2024-03-15", "2023-01-01", "2023-03-15"), True),
+        (("2026-06-10", "2026-06-15", "2026-05-20", "2026-05-25"), True),
+        (("2026-06-01", "2026-06-15", "2026-05-01", "2026-05-31"), False),
+        (("2026-06-15", "2026-06-01", "2026-05-01", "2026-05-15"), False),
+    ],
+)
+def test_equivalent_comparison_periods(dates, expected):
+    assert equivalent_periods(*(date.fromisoformat(d) for d in dates)) is expected
+
+
+def test_comparison_identical_scope_union_and_detail_reconciliation(flow_data):
+    client, _, base, accounts, dims, _ = flow_data
+    filters = {
+        "start": "2026-04-01",
+        "end": "2026-06-30",
+        "previous_start": "2026-01-01",
+        "previous_end": "2026-03-31",
+        "account_id": accounts[0],
+    }
+    result = client.get(base + "/financial-monitor/comparison", params=filters)
+    assert result.status_code == 200, result.text
+    previous, current = result.json()["previous"], result.json()["current"]
+    assert previous["count"] == current["count"] == 3
+    assert previous["totals"]["net"] == current["totals"]["net"] == "-1500.00"
+    for report in (previous, current):
+        details = client.get(
+            base + "/financial-monitor/details",
+            params={"start": report["start"], "end": report["end"], "account_id": accounts[0]},
+        )
+        assert details.status_code == 200, details.text
+        assert details.json()["amount"] == report["totals"]["net"]
+    # A group present only in the earlier period is retained by the comparison.
+    earlier = next(
+        r
+        for r in client.get(base + "/transactions", params={"state": "all"}).json()["rows"]
+        if r["posted_on"] == "2026-01-15"
+    )
+    new_center = client.post(
+        base + "/cost-centers", json={"name": "Só no período anterior"}
+    ).json()["id"]
+    saved = client.put(
+        base + "/transactions/" + earlier["id"] + "/identification",
+        json={**dims, "cost_center_id": new_center, "expected_version": earlier["version"]},
+    )
+    assert saved.status_code == 200, saved.text
+    changed = client.get(base + "/financial-monitor/comparison", params=filters).json()
+    assert len(changed["previous"]["rows"]) == 2 and len(changed["current"]["rows"]) == 1
+    filtered = client.get(
+        base + "/financial-monitor/comparison", params={**filters, "cost_center_id": new_center}
+    ).json()
+    assert filtered["previous"]["totals"]["net"] == "-500.00"
+    assert filtered["current"]["count"] == 0
+    assert (
+        client.get(
+            base + "/financial-monitor/comparison",
+            params={**filters, "cost_center_id": str(uuid4())},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            base + "/financial-monitor/comparison", params={**filters, "previous_end": "2026-03-15"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            base + "/financial-monitor/comparison",
+            params={**filters, "previous_start": "2026-04-01", "previous_end": "2026-06-30"},
+        ).status_code
+        == 422
+    )

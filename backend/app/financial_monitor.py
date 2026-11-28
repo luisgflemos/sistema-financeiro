@@ -124,7 +124,7 @@ def get_report(
         if not connection.in_transaction():
             connection.execution_options(isolation_level="REPEATABLE READ")
         with connection.begin_nested() if connection.in_transaction() else connection.begin():
-            names, params, base_where, where, bounds = scope(
+            return report(
                 connection,
                 organization_id,
                 start,
@@ -133,99 +133,197 @@ def get_report(
                 category_id,
                 subcategory_id,
                 cost_center_id,
+                direction,
             )
-            if direction:
-                where += " AND t.direction=:direction"
-                params["direction"] = direction
-            rows = (
-                connection.execute(
-                    text(
-                        """SELECT date_trunc('month',t.posted_on)::date AS month,
-                t.direction,i.category_id,i.subcategory_id,i.cost_center_id,
-                sum(t.amount) AS amount,count(*) AS count
-                """
-                        + BASE
-                        + " WHERE "
-                        + where
-                        + " AND "
-                        + IDENTIFIED
-                        + " GROUP BY 1,2,3,4,5 ORDER BY 2,3,4,5,1"
-                    ),
-                    params,
-                )
-                .mappings()
-                .all()
-            )
-            pending = (
-                connection.execute(
-                    text(
-                        "SELECT count(*) AS count,coalesce(sum(t.amount),0) AS amount"
-                        + BASE
-                        + " WHERE "
-                        + base_where
-                        + " AND (i.method IS NULL OR (i.movement_kind='NORMAL' AND (i.category_id IS NULL OR i.subcategory_id IS NULL)))"
-                    ),
-                    params,
-                )
-                .mappings()
-                .one()
-            )
-            groups = {}
-            credits, debits = ZERO, ZERO
-            for row in rows:
-                key = (
-                    row["direction"],
-                    str(row["category_id"]),
-                    str(row["subcategory_id"]),
-                    str(row["cost_center_id"] or ""),
-                )
-                group = groups.setdefault(
-                    key,
-                    {
-                        "direction": row["direction"],
-                        "category_id": row["category_id"],
-                        "subcategory_id": row["subcategory_id"],
-                        "cost_center_id": row["cost_center_id"],
-                        "months": {},
-                        "count": 0,
-                    },
-                )
-                amount = row["amount"] * (-1 if row["direction"] == "DEBIT" else 1)
-                group["months"][str(row["month"])] = f"{amount:.2f}"
-                group["count"] += row["count"]
-                if row["direction"] == "CREDIT":
-                    credits += row["amount"]
-                else:
-                    debits -= row["amount"]
-            months = []
-            day = params["start"].replace(day=1)
-            while day <= params["end"]:
-                last = add_month(day, 1) - timedelta(days=1)
-                months.append(
-                    {
-                        "date": day,
-                        "partial": params["start"] > day
-                        or params["end"] < last
-                        or not bounds["last"]
-                        or bounds["last"] < last,
-                    }
-                )
-                day = add_month(day, 1)
-            return {
-                "start": params["start"],
-                "end": params["end"],
-                "last_imported": bounds["last"],
-                "months": months,
-                "rows": list(groups.values()),
-                "catalogs": names,
-                "count": sum(r["count"] for r in rows),
-                "totals": {
-                    "credit": f"{credits:.2f}",
-                    "debit": f"{debits:.2f}",
-                    "net": f"{credits + debits:.2f}",
-                },
-                "pending": {"count": pending["count"], "amount": f"{pending['amount']:.2f}"},
+
+
+def report(
+    connection,
+    organization_id,
+    start,
+    end,
+    account_id,
+    category_id,
+    subcategory_id,
+    cost_center_id,
+    direction,
+):
+    names, params, base_where, where, bounds = scope(
+        connection,
+        organization_id,
+        start,
+        end,
+        account_id,
+        category_id,
+        subcategory_id,
+        cost_center_id,
+    )
+    if direction:
+        where += " AND t.direction=:direction"
+        params["direction"] = direction
+    rows = (
+        connection.execute(
+            text(
+                """SELECT date_trunc('month',t.posted_on)::date AS month,
+        t.direction,i.category_id,i.subcategory_id,i.cost_center_id,
+        sum(t.amount) AS amount,count(*) AS count
+        """
+                + BASE
+                + " WHERE "
+                + where
+                + " AND "
+                + IDENTIFIED
+                + " GROUP BY 1,2,3,4,5 ORDER BY 2,3,4,5,1"
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    pending = (
+        connection.execute(
+            text(
+                "SELECT count(*) AS count,coalesce(sum(t.amount),0) AS amount"
+                + BASE
+                + " WHERE "
+                + base_where
+                + " AND (i.method IS NULL OR (i.movement_kind='NORMAL' AND (i.category_id IS NULL OR i.subcategory_id IS NULL)))"
+            ),
+            params,
+        )
+        .mappings()
+        .one()
+    )
+    groups = {}
+    credits, debits = ZERO, ZERO
+    for row in rows:
+        key = (
+            row["direction"],
+            str(row["category_id"]),
+            str(row["subcategory_id"]),
+            str(row["cost_center_id"] or ""),
+        )
+        group = groups.setdefault(
+            key,
+            {
+                "direction": row["direction"],
+                "category_id": row["category_id"],
+                "subcategory_id": row["subcategory_id"],
+                "cost_center_id": row["cost_center_id"],
+                "months": {},
+                "count": 0,
+            },
+        )
+        amount = row["amount"] * (-1 if row["direction"] == "DEBIT" else 1)
+        group["months"][str(row["month"])] = f"{amount:.2f}"
+        group["count"] += row["count"]
+        if row["direction"] == "CREDIT":
+            credits += row["amount"]
+        else:
+            debits -= row["amount"]
+    months = []
+    day = params["start"].replace(day=1)
+    while day <= params["end"]:
+        last = add_month(day, 1) - timedelta(days=1)
+        months.append(
+            {
+                "date": day,
+                "partial": params["start"] > day
+                or params["end"] < last
+                or not bounds["last"]
+                or bounds["last"] < last,
             }
+        )
+        day = add_month(day, 1)
+    return {
+        "start": params["start"],
+        "end": params["end"],
+        "last_imported": bounds["last"],
+        "months": months,
+        "rows": list(groups.values()),
+        "catalogs": names,
+        "count": sum(r["count"] for r in rows),
+        "totals": {
+            "credit": f"{credits:.2f}",
+            "debit": f"{debits:.2f}",
+            "net": f"{credits + debits:.2f}",
+        },
+        "pending": {"count": pending["count"], "amount": f"{pending['amount']:.2f}"},
+    }
+
+
+def equivalent_periods(start: date, end: date, previous_start: date, previous_end: date):
+    if start > end or previous_start > previous_end:
+        return False
+
+    def full_months(a, b):
+        if a.day != 1 or (b + timedelta(days=1)).day != 1:
+            return None
+        return (b.year - a.year) * 12 + b.month - a.month + 1
+
+    months, previous_months = full_months(start, end), full_months(previous_start, previous_end)
+    calendar_years = (
+        (start.month, start.day) == (previous_start.month, previous_start.day)
+        and (end.month, end.day) == (previous_end.month, previous_end.day)
+        and start.year - previous_start.year == end.year - previous_end.year
+    )
+    return (
+        (months is not None and months == previous_months)
+        or calendar_years
+        or (end - start).days == (previous_end - previous_start).days
+    )
+
+
+@router.get("/comparison")
+def compare_periods(
+    organization_id: UUID,
+    request: Request,
+    start: date,
+    end: date,
+    previous_start: date,
+    previous_end: date,
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
+    subcategory_id: UUID | None = None,
+    cost_center_id: UUID | None = None,
+    direction: Literal["CREDIT", "DEBIT"] | None = None,
+):
+    if not equivalent_periods(start, end, previous_start, previous_end):
+        raise HTTPException(
+            422,
+            "Escolha a mesma quantidade de meses completos, o mesmo intervalo de calendário em outro ano ou a mesma quantidade de dias.",
+        )
+    if previous_end >= start:
+        raise HTTPException(
+            422, "O período de comparação deve terminar antes do período analisado."
+        )
+    with request.app.state.database.connect() as connection:
+        if not connection.in_transaction():
+            connection.execution_options(isolation_level="REPEATABLE READ")
+        with connection.begin_nested() if connection.in_transaction() else connection.begin():
+            previous = report(
+                connection,
+                organization_id,
+                previous_start,
+                previous_end,
+                account_id,
+                category_id,
+                subcategory_id,
+                cost_center_id,
+                direction,
+            )
+            current = report(
+                connection,
+                organization_id,
+                start,
+                end,
+                account_id,
+                category_id,
+                subcategory_id,
+                cost_center_id,
+                direction,
+            )
+            return {"previous": previous, "current": current}
 
 
 @router.get("/details")
