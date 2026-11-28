@@ -17,6 +17,24 @@ def statements(statement_fixture):  # noqa: F811
     return statement_fixture
 
 
+def count(connection, base, table):
+    org = base.split("/")[2]
+    if table == "bank_transactions":
+        query = "SELECT count(*) FROM bank_transactions t JOIN bank_accounts a ON a.id=t.account_id WHERE a.organization_id=:org"
+    else:
+        query = f"SELECT count(*) FROM {table} WHERE organization_id=:org"
+        if table == "audit_events":
+            query += " AND entity_type='fin_knowledge'"
+    return connection.scalar(text(query), {"org": org})
+
+
+def memory_enabled(connection, base):
+    return connection.scalar(
+        text("SELECT enabled FROM fin_knowledge WHERE organization_id=:org"),
+        {"org": base.split("/")[2]},
+    )
+
+
 def teaching(values, criteria=None, kind="RULE", title="Critério sintético"):
     return {
         "title": title,
@@ -173,7 +191,7 @@ def test_chat_prepares_memory_confirmation_persistence_isolation_and_audit(state
     assert response.status_code == 200, response.text
     action = response.json()["action_proposal"]
     assert action["payload"]["teachings"][0]["suggestion"]["category_id"] == values["category_id"]
-    assert connection.scalar(text("SELECT count(*) FROM fin_knowledge")) == 0
+    assert count(connection, base, "fin_knowledge") == 0
     preview = client.post(base + "/assistant/knowledge/preview", json=action["payload"]).json()
     assert preview["summaries"][0]["suggested"]["category_id"] == "Classificação sintética REVENUE"
     body = {
@@ -184,13 +202,8 @@ def test_chat_prepares_memory_confirmation_persistence_isolation_and_audit(state
     stored = client.post(base + "/assistant/knowledge/confirm", json=body)
     assert stored.status_code == 200, stored.text
     assert client.post(base + "/assistant/knowledge/confirm", json=body).json()["repeated"]
-    assert connection.scalar(text("SELECT count(*) FROM fin_knowledge")) == 1
-    assert (
-        connection.scalar(
-            text("SELECT count(*) FROM audit_events WHERE entity_type='fin_knowledge'")
-        )
-        == 1
-    )
+    assert count(connection, base, "fin_knowledge") == 1
+    assert count(connection, base, "audit_events") == 1
     rows = client.get(base + "/assistant/knowledge").json()["rows"]
     assert rows[0]["enabled"]
     other = client.post("/organizations", json={"name": "Outra memória sintética"}).json()["id"]
@@ -226,7 +239,7 @@ def test_memory_drives_partial_suggestions_without_provider_and_disabled_rule_is
     update = result.json()["updated_suggestions"][0]
     assert update["suggestion"]["category_id"] == values["category_id"]
     assert update["confidence"] != "HIGH" and update["suggestion"]["knowledge_sources"]
-    assert connection.scalar(text("SELECT count(*) FROM transaction_identifications")) == 0
+    assert count(connection, base, "transaction_identifications") == 0
     item = client.get(base + "/assistant/knowledge").json()["rows"][0]
     assert (
         client.post(
@@ -300,7 +313,7 @@ def test_chat_can_prepare_disabling_and_reactivation_without_writing_before_conf
         return result.json()["action_proposal"]["payload"]
 
     proposal = ask(False)
-    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+    assert memory_enabled(connection, base) is True
     body = {"enabled": proposal["enabled"], "expected_version": proposal["expected_version"]}
     assert (
         client.post(
@@ -308,11 +321,11 @@ def test_chat_can_prepare_disabling_and_reactivation_without_writing_before_conf
         ).status_code
         == 200
     )
-    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+    assert memory_enabled(connection, base) is True
     endpoint = base + "/assistant/knowledge/" + proposal["id"] + "/state"
     assert client.post(endpoint, json=body).status_code == 200
     assert client.post(endpoint, json=body).json()["repeated"]
-    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is False
+    assert memory_enabled(connection, base) is False
     reactivated = ask(True)
     assert (
         client.post(
@@ -320,7 +333,7 @@ def test_chat_can_prepare_disabling_and_reactivation_without_writing_before_conf
         ).status_code
         == 200
     )
-    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+    assert memory_enabled(connection, base) is True
 
 
 def test_entry_command_previews_and_reuses_planning_with_duplicate_and_retry_guards(
@@ -345,13 +358,13 @@ def test_entry_command_previews_and_reuses_planning_with_duplicate_and_retry_gua
         data["dates"] == ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]
         and data["total"] == "2000.00"
     )
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 0
+    assert count(connection, base, "planned_entries") == 0
     body = {"entry": entry, "expected_revision": data["expected_revision"]}
     confirmed = client.post(base + "/assistant/commands/entries/confirm", json=body)
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["created"] == 4
     assert client.post(base + "/assistant/commands/entries/confirm", json=body).json()["repeated"]
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 4
+    assert count(connection, base, "planned_entries") == 4
     another = {**entry, "request_key": str(uuid4())}
     review = client.post(base + "/assistant/commands/entries/preview", json=another).json()
     assert len(review["duplicates"]) == 4
@@ -359,13 +372,13 @@ def test_entry_command_previews_and_reuses_planning_with_duplicate_and_retry_gua
     assert (
         client.post(base + "/assistant/commands/entries/confirm", json=duplicate).status_code == 422
     )
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 4
+    assert count(connection, base, "planned_entries") == 4
     stale = client.post(
         base + "/assistant/commands/entries/confirm",
         json={"entry": another, "expected_revision": "0" * 64, "confirm_duplicates": True},
     )
     assert stale.status_code == 409
-    assert connection.scalar(text("SELECT count(*) FROM bank_transactions")) == 0
+    assert count(connection, base, "bank_transactions") == 0
     # Names from a chat command resolve through the same active catalogs.
     monkeypatch.setattr(
         assistant,
@@ -398,4 +411,4 @@ def test_entry_command_previews_and_reuses_planning_with_duplicate_and_retry_gua
     )
     assert result.status_code == 200, result.text
     assert result.json()["action_proposal"]["payload"]["occurrences"] == 4
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 4
+    assert count(connection, base, "planned_entries") == 4
