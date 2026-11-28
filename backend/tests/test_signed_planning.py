@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from test_planning import new_plan, statements  # noqa: F401
+from test_statements import statements as statement_fixture  # noqa: F401
 
 
 def test_planning_net_summary_keeps_original_magnitudes_and_respects_filter(statements):  # noqa: F811
