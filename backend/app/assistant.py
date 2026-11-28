@@ -548,4 +548,3 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             else:
                 answer += "\nNão foi preparada uma alteração válida; use Revisar Projeção para ajustar manualmente."
     return {"answer": answer, "cash_proposal": proposal}
-
