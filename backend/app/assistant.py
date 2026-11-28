@@ -47,12 +47,19 @@ class Message(BaseModel):
     content: str = Field(min_length=1, max_length=3000)
 
 
+class DraftContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["TEACH", "CREATE_ENTRIES", "KNOWLEDGE_STATE"]
+    payload: dict
+
+
 class Conversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     messages: list[Message] = Field(min_length=1, max_length=12)
     cash_flow: CashFilters | None = None
     transaction_id: UUID | None = None
     screen: str = Field(default="Transações", max_length=100)
+    draft_context: DraftContext | None = None
 
 
 def redact(value):
@@ -307,6 +314,10 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         raise HTTPException(422, "Envie uma pergunta para o assistente.")
     if sum(len(item.content) for item in payload.messages) > 18000:
         raise HTTPException(422, "Inicie uma nova conversa para continuar.")
+    if payload.draft_context and len(payload.draft_context.model_dump_json()) > 30000:
+        raise HTTPException(
+            422, "A proposta está extensa. Revise um grupo menor de ensinamentos por vez."
+        )
     with request.app.state.database.connect() as connection:
         name = connection.scalar(
             text("SELECT name FROM organizations WHERE id=:org"),
@@ -655,6 +666,9 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 flow["start"], flow["as_of"] + timedelta(days=1)
             )
         context["capabilities"] = ["TEACH", "CREATE_ENTRIES", "KNOWLEDGE_STATE"]
+        context["unconfirmed_proposal"] = (
+            payload.draft_context.model_dump(mode="json") if payload.draft_context else None
+        )
         context["catalogs"]["bank_accounts"] = action_catalogs(connection, organization_id)[
             "bank_accounts"
         ]

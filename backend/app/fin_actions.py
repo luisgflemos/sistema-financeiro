@@ -348,6 +348,7 @@ CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorre
 "cost_center":"nome ou null","party":null,"account":null,"notes":null}.
 Pergunte somente os dados que faltam. Não invente valor, data inicial, quantidade, classificações ou centro.
 today é a data atual do sistema; use-a para interpretar datas relativas que o usuário definir claramente.
+unconfirmed_proposal é a proposta anterior em revisão, ainda não gravada. Use-a para entender pedidos como "troque o valor" ou "aumente a janela"; devolva a proposta completa corrigida para nova confirmação.
 Classificações podem ser resolvidas por nomes citados ou padrão inequívoco do histórico disponível, sempre mostrando a proposta. Se houver ambiguidade, pergunte.
 Conta e cliente são opcionais. Não confunda previsão com movimento bancário realizado.
 Retorne no máximo uma action por resposta. Não prepare comando financeiro para uma pergunta meramente conceitual.

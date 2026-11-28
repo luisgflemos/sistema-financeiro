@@ -218,6 +218,15 @@ def test_chat_prepares_memory_confirmation_persistence_isolation_and_audit(state
         json={"messages": [{"role": "user", "content": "Explique a orientação"}]},
     )
     assert captured["active_teachings"][0]["title"] == "Receita por descrição sintética"
+    client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [{"role": "user", "content": "Ajuste a proposta"}],
+            "draft_context": {"kind": "TEACH", "payload": action["payload"]},
+        },
+    )
+    assert captured["unconfirmed_proposal"]["kind"] == "TEACH"
+    assert count(connection, base, "fin_knowledge") == 1
 
 
 def test_memory_drives_partial_suggestions_without_provider_and_disabled_rule_is_not_served(

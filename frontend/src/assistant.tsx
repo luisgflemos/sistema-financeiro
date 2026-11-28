@@ -217,6 +217,9 @@ export function Assistant({
           messages: recent,
           transaction_id: context?.id ?? null,
           screen: context?.cash_flow ? "Fluxo de Caixa" : screen,
+          draft_context: actionProposal
+            ? { kind: actionProposal.kind, payload: actionProposal.payload }
+            : null,
           cash_flow:
             screen === "Fluxo de Caixa" || context?.cash_flow
               ? (context?.cash_flow ?? cashFilters ?? {})
@@ -233,6 +236,8 @@ export function Assistant({
         setError((problem as Error).message);
         setMessages(messages);
         setQuestion(text);
+        setActionProposal(actionProposal);
+        setCashProposal(cashProposal);
       }
     } finally {
       if (!request.signal.aborted) setBusy(false);

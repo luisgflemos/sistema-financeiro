@@ -70,17 +70,19 @@ let action = {
 };
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const chatRequests = [];
 try {
   // Apenas a interpretação do modelo é simulada. Prévia, confirmação, auditoria e gravação usam a API real.
-  await page.route("**/api" + base + "/assistant/chat", (route) =>
-    route.fulfill({
+  await page.route("**/api" + base + "/assistant/chat", (route) => {
+    chatRequests.push(route.request().postDataJSON());
+    return route.fulfill({
       json: {
         answer: "Confira a proposta sintética. Nada foi gravado.",
         action_proposal: action,
         cash_proposal: null,
       },
-    }),
-  );
+    });
+  });
   await page.goto("http://127.0.0.1:5173");
   await page.evaluate(
     (id) => localStorage.setItem("autovisao.organization", id),
@@ -119,6 +121,25 @@ try {
     path: "import-layout-fin-teaching-preview.png",
     fullPage: true,
   });
+  await dialog
+    .getByRole("button", { name: "Ajustar pelo chat", exact: true })
+    .click();
+  await chat
+    .getByLabel("Sua mensagem", { exact: true })
+    .fill("Revise a proposta sintética mantendo as duas regras.");
+  await chat.getByRole("button", { name: "Enviar", exact: true }).click();
+  await chat
+    .getByRole("button", { name: "Guardar 2 ensinamentos", exact: true })
+    .waitFor();
+  assert.equal(chatRequests.at(-1).draft_context.kind, "TEACH");
+  assert.equal(chatRequests.at(-1).draft_context.payload.teachings.length, 2);
+  await chat
+    .getByRole("button", { name: "Guardar 2 ensinamentos", exact: true })
+    .click();
+  dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: "Confirmar ensinamento", exact: true })
+    .waitFor();
   await dialog
     .getByRole("button", { name: "Confirmar ensinamento", exact: true })
     .click();
