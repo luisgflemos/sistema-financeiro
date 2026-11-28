@@ -881,3 +881,7 @@
 .cash-pivot {
   width: 100%;
 }
+.cash-chart-controls button[aria-pressed="true"]:hover {
+  background: #0c203b;
+  color: white;
+}
