@@ -16,6 +16,7 @@ from app.bank_balances import account_data, build_ledger, serialize
 from app.bank_balances import data as bank_data
 from app.cash_forecast import ZERO, add_month, cents, learn, month
 from app.cash_policy import revised_projection
+from app.cash_summary import summarize
 from app.catalog import lock_organization
 from app.history_context import load_history
 from app.planning import SUMMARY, NewEntry, audit, occurrence_date, present, validate_fields
@@ -454,6 +455,7 @@ def report(connection, org, filters, proposed_rule=None):
         "daily": rows,
         "monthly": list(monthly.values()),
         "patterns": public_budgets,
+        "synthetic_patterns": summarize(public_budgets),
         "items": items,
         "overdue": overdue,
         "open_entries": [
@@ -547,6 +549,7 @@ class ProjectionRule(BaseModel):
     until_on: date
     operation: Literal["EXCLUDE", "PERCENT", "AMOUNT", "FIXED", "VARIABLE", "RESET"]
     value: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
+    distribution: Literal["per_group", "total"] = "per_group"
     reason: str = Field(min_length=3, max_length=1000)
 
 
@@ -855,7 +858,7 @@ def convert(organization_id: UUID, payload: Conversion, request: Request):
         pattern = next(
             (
                 p
-                for p in current["patterns"]
+                for p in current["patterns"] + current["synthetic_patterns"]
                 if p["key"] == payload.key and p["period"] == payload.period
             ),
             None,

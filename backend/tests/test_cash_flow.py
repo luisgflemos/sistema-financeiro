@@ -831,3 +831,100 @@ def test_fin_proposes_validated_projection_rule_without_writing(flow_data, monke
         },
     )
     assert invalid.status_code == 200 and invalid.json()["cash_proposal"] is None
+
+
+def test_total_rule_covers_registered_once_and_distributes_cents_across_groups():
+    from app.cash_policy import revised_projection
+
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 1), {"a": date(2026, 1, 1)})
+    patterns.append(
+        {
+            **patterns[0],
+            "key": "other",
+            "dimensions": {**patterns[0]["dimensions"], "account_id": "b"},
+        }
+    )
+    entry = {
+        "id": "e",
+        "due_on": date(2026, 7, 15),
+        "outstanding": "800.00",
+        "direction": "DEBIT",
+        "category_id": "c",
+        "subcategory_id": "s",
+        "account_id": None,
+        "cost_center_id": None,
+    }
+    rule = {
+        "keys": [p["key"] for p in patterns],
+        "from_on": "2026-07-02",
+        "until_on": "2026-07-31",
+        "operation": "AMOUNT",
+        "value": "1000.01",
+        "distribution": "total",
+        "reason": "Orçamento total sintético",
+    }
+    budgets, items = revised_projection(
+        patterns, rows, [entry], date(2026, 7, 1), date(2026, 7, 31), {}, "base", [rule]
+    )
+    assert sum(b["registered"] for b in budgets) == Decimal("800")
+    assert sum(i["amount"] for i in items) == Decimal("200.01")
+    percent = {**rule, "operation": "PERCENT", "value": "-33.33"}
+    _, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 1), date(2026, 7, 31), {}, "base", [percent]
+    )
+    assert sum(i["amount"] for i in items) == Decimal("666.70")
+
+
+def test_synthetic_conversion_keeps_dimensions_open_and_covers_only_consolidated(flow_data):
+    client, connection, base, accounts, dims, filters = flow_data
+    # A second historical cost center shares the same classification/subclassification.
+    second = client.post(base + "/cost-centers", json={"name": "Segunda unidade sintética"}).json()[
+        "id"
+    ]
+    connection.execute(
+        text("""INSERT INTO bank_transactions(account_id,import_file_id,source_row,posted_on,raw_description,raw_payload,currency,amount,direction,fingerprint)
+        SELECT t.account_id,t.import_file_id,t.source_row+100,t.posted_on,t.raw_description || ' SEGUNDA',t.raw_payload,t.currency,t.amount,t.direction,t.fingerprint || 'B'
+        FROM bank_transactions t JOIN bank_accounts a ON a.id=t.account_id WHERE a.organization_id=:org"""),
+        {"org": base.split("/")[-1]},
+    )
+    # Identify copies through the public API; originals remain untouched.
+    for row in client.get(base + "/transactions").json()["rows"]:
+        if row["raw_description"].endswith(" SEGUNDA"):
+            result = client.put(
+                base + "/transactions/" + row["id"] + "/identification",
+                json={**dims, "cost_center_id": second},
+            )
+            assert result.status_code == 200, result.text
+    scope = {k: v for k, v in filters.items() if k != "account_id"}
+    data = client.get(base + "/cash-flow", params=scope).json()
+    analytic = [p for p in data["patterns"] if p["period"] == "2026-07-01"]
+    synthetic = next(p for p in data["synthetic_patterns"] if p["period"] == "2026-07-01")
+    assert len(analytic) == synthetic["member_count"] == 2
+    assert Decimal(synthetic["projected"]) == sum(Decimal(p["projected"]) for p in analytic)
+    assert synthetic["account_id"] is None and synthetic["cost_center_id"] is None
+    payload = {
+        "filters": scope,
+        "key": synthetic["key"],
+        "period": synthetic["period"],
+        "expected_revision": synthetic["revision"],
+        "due_on": "2026-07-15",
+        "amount": "1000",
+        "frequency": "MONTHLY",
+        "occurrences": 2,
+        "request_key": str(uuid4()),
+    }
+    saved = client.post(base + "/cash-flow/convert", json=payload)
+    assert saved.status_code == 201, saved.text
+    assert client.post(base + "/cash-flow/convert", json=payload).json()["repeated"]
+    after = client.get(base + "/cash-flow", params=scope).json()
+    assert after["totals"]["forecast_debit"] == "0.00"
+    assert after["totals"]["registered_debit"] == "2000.00"
+    planned = client.get(base + "/planned-entries").json()["rows"]
+    assert len(planned) == 2 and all(
+        p["account_id"] is None and p["cost_center_id"] is None for p in planned
+    )
+    stale = client.post(base + "/cash-flow/convert", json={**payload, "request_key": str(uuid4())})
+    assert stale.status_code == 409
+    per_account = client.get(base + "/cash-flow", params=filters).json()
+    assert per_account["totals"]["forecast_debit"] == "2000.00"

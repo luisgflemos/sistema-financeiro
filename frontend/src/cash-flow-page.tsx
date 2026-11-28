@@ -7,7 +7,14 @@ import { SortHeader, useTableSort } from "./table-sort";
 import { MoneyInput, moneyDecimal } from "./money-input";
 import { brl, brazilDate } from "./statement-import";
 import { askAssistant } from "./assistant";
-import { Pencil, Sparkles, Plus, RotateCcw, Ban } from "lucide-react";
+import {
+  Pencil,
+  Sparkles,
+  Plus,
+  RotateCcw,
+  Ban,
+  SlidersHorizontal,
+} from "lucide-react";
 import "./cash-flow.css";
 import { BalanceChart } from "./cash-balance-chart";
 import { CashAgenda, CashPreparation } from "./cash-agenda";
@@ -66,6 +73,11 @@ export type Item = {
   party_name?: string;
 };
 type Pattern = {
+  synthetic?: boolean;
+  member_keys?: string[];
+  member_count?: number;
+  category_id: string;
+  subcategory_id: string;
   suggested_on: string;
   frequent: boolean;
   key: string;
@@ -110,6 +122,7 @@ export type Report = {
   daily: Line[];
   monthly: Line[];
   patterns: Pattern[];
+  synthetic_patterns: Pattern[];
   items: Item[];
   overdue: Item[];
   open_entries: Item[];
@@ -140,6 +153,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   );
   const [detailPage, setDetailPage] = useState(1);
   const [patternPage, setPatternPage] = useState(1);
+  const [suggestionView, setSuggestionView] = useState("analytic");
   const [patternKind, setPatternKind] = useState("DEBIT");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [editing, setEditing] = useState<{
@@ -211,6 +225,31 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
     setFormError("");
     setRequestKey(crypto.randomUUID());
   }
+  function revise(p: Pattern, operation: string) {
+    if (!data) return;
+    const nextDay = new Date(
+      new Date(data.as_of + "T12:00:00Z").getTime() + 86400000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    const monthEnd = new Date(
+      Date.UTC(Number(p.period.slice(0, 4)), Number(p.period.slice(5, 7)), 0),
+    )
+      .toISOString()
+      .slice(0, 10);
+    openCashRule(p.member_keys ?? [p.key], {
+      operation,
+      distribution: p.synthetic ? "total" : "per_group",
+      from_on: [nextDay, data.start, p.period].sort().slice(-1)[0],
+      until_on: [monthEnd, data.end].sort()[0],
+      reason:
+        operation === "RESET"
+          ? "Restaurar a previsão original do Fin"
+          : operation === "EXCLUDE"
+            ? "Desconsiderar estimativa neste período"
+            : "",
+    });
+  }
   async function save() {
     if (!editing || busy || !data) return;
     setBusy(true);
@@ -261,9 +300,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
       setBusy(false);
     }
   }
-  const patterns = (data?.patterns ?? []).filter(
-    (p) => !patternKind || p.direction === patternKind,
-  );
+  const patterns = (
+    (suggestionView === "synthetic"
+      ? data?.synthetic_patterns
+      : data?.patterns) ?? []
+  ).filter((p) => !patternKind || p.direction === patternKind);
   patterns.sort((a, b) => {
     const f = patternsSort.order.field as keyof Pattern;
     const result = [
@@ -509,20 +550,56 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                   estimativa cria obrigações automaticamente.
                 </small>
               </div>
-              <div className="cash-suggestion-kind">
-                <SearchSelect
-                  ariaLabel="Tipo de sugestão"
-                  value={patternKind}
-                  onChange={(v) => {
-                    setPatternKind(v);
-                    setPatternPage(1);
-                  }}
-                  options={[
-                    { value: "DEBIT", label: "Despesas recorrentes" },
-                    { value: "CREDIT", label: "Receitas" },
-                    { value: "", label: "Receitas e despesas" },
-                  ]}
-                />
+              <div className="cash-suggestion-controls">
+                <div
+                  className="cash-view-toggle"
+                  role="group"
+                  aria-label="Nível das sugestões"
+                >
+                  {[
+                    [
+                      "analytic",
+                      "Analítico",
+                      "Detalha as sugestões por conta bancária e centro de custos.",
+                    ],
+                    [
+                      "synthetic",
+                      "Sintético",
+                      "Consolida as sugestões por classificação e subclassificação, sem alterar o total projetado.",
+                    ],
+                  ].map(([value, label, explanation]) => (
+                    <span className="cash-view-option" key={value}>
+                      <button
+                        aria-pressed={suggestionView === value}
+                        onClick={() => {
+                          setSuggestionView(value);
+                          setPatternPage(1);
+                        }}
+                        aria-describedby={`suggestion-${value}`}
+                      >
+                        {label}
+                      </button>
+                      <span id={`suggestion-${value}`} role="tooltip">
+                        {explanation}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+                <div className="cash-suggestion-kind">
+                  <SearchSelect
+                    ariaLabel="Tipo de sugestão"
+                    value={patternKind}
+                    onChange={(v) => {
+                      setPatternKind(v);
+                      setPatternPage(1);
+                    }}
+                    options={[
+                      { value: "DEBIT", label: "Despesas recorrentes" },
+                      { value: "CREDIT", label: "Receitas" },
+                      { value: "", label: "Receitas e despesas" },
+                    ]}
+                  />
+                </div>
               </div>
             </div>
             {!patterns.length ? (
@@ -581,16 +658,22 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                           <td>
                             <strong>{p.subcategory_name}</strong>
                             <small>
-                              {p.category_name} · {p.cost_center_name}
+                              {p.category_name}
+                              {!p.synthetic && " · " + p.cost_center_name}
                             </small>
                             <small>
-                              {p.account_name} ·{" "}
+                              {p.synthetic
+                                ? `${p.member_count} grupos consolidados`
+                                : p.account_name}{" "}
+                              ·{" "}
                               {p.direction === "CREDIT" ? "Receita" : "Despesa"}
                             </small>
                             <small>
                               {p.nature === "fixed"
                                 ? "Hipótese de despesa fixa · sem sazonalidade"
-                                : "Comportamento variável"}
+                                : p.nature === "mixed"
+                                  ? "Premissas distintas · ver Analítico"
+                                  : "Comportamento variável"}
                             </small>
                             {p.excluded && (
                               <small className="amount-debit">
@@ -633,20 +716,21 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                       p.subcategory_name +
                                       " · " +
                                       monthName(p.period),
-                                    cash_flow: { ...filters, focus_key: p.key },
+                                    cash_flow: p.synthetic
+                                      ? {
+                                          ...filters,
+                                          focus_category: p.category_id,
+                                          focus_subcategory: p.subcategory_id,
+                                          focus_direction: p.direction,
+                                        }
+                                      : { ...filters, focus_key: p.key },
                                   })
                                 }
                               />
                               <ActionButton
-                                label="Ajustar estimativa"
-                                icon={Pencil}
-                                onClick={() =>
-                                  p.has_rule
-                                    ? openCashRule([p.key], {
-                                        operation: "AMOUNT",
-                                      })
-                                    : edit(p, "ADJUST")
-                                }
+                                label="Revisar Projeção"
+                                icon={SlidersHorizontal}
+                                onClick={() => revise(p, "AMOUNT")}
                               />
                               <ActionButton
                                 label={
@@ -656,29 +740,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                 }
                                 icon={p.excluded || p.manual ? RotateCcw : Ban}
                                 onClick={() =>
-                                  p.has_rule
-                                    ? openCashRule([p.key], {
-                                        operation:
-                                          p.excluded || p.manual
-                                            ? "RESET"
-                                            : "EXCLUDE",
-                                        reason:
-                                          p.excluded || p.manual
-                                            ? "Restaurar a previsão original do Fin"
-                                            : "Desconsiderar estimativa neste período",
-                                      })
-                                    : edit(
-                                        p,
-                                        p.excluded || p.manual
-                                          ? "RESET"
-                                          : "EXCLUDE",
-                                      )
+                                  revise(
+                                    p,
+                                    p.excluded || p.manual
+                                      ? "RESET"
+                                      : "EXCLUDE",
+                                  )
                                 }
-                              />
-                              <ActionButton
-                                label="Revisar premissas"
-                                icon={Pencil}
-                                onClick={() => openCashRule([p.key])}
                               />
                               <ActionButton
                                 label="Criar lançamento"
@@ -890,6 +958,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               {monthName(editing.pattern.period)}
             </p>
             <p>{editing.pattern.reason}</p>
+            {editing.pattern.synthetic && (
+              <p className="cash-view-warning">
+                O lançamento consolidado será criado sem conta bancária e sem
+                centro de custos. Você poderá definir esses campos em
+                Lançamentos.
+              </p>
+            )}
             <fieldset disabled={busy}>
               <div className="fields">
                 {(editing.action === "ADJUST" ||

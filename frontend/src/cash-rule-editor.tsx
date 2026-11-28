@@ -14,6 +14,7 @@ export type CashRule = {
   operation: string;
   value: string | null;
   reason: string;
+  distribution?: "per_group" | "total";
 };
 type Impact = {
   revision: string;
@@ -80,6 +81,7 @@ export function CashRuleEditor({
         operation: "EXCLUDE",
         value: null,
         reason: "",
+        distribution: "per_group",
         ...draft,
       });
       setImpact(null);
@@ -244,8 +246,34 @@ export function CashRuleEditor({
               </label>
             )}
             {(rule.operation === "AMOUNT" || rule.operation === "FIXED") && (
+              <div className="field cash-wide">
+                <label>Aplicar orçamento</label>
+                <SearchSelect
+                  ariaLabel="Aplicar orçamento"
+                  value={rule.distribution ?? "per_group"}
+                  onChange={(distribution) =>
+                    change({
+                      distribution: distribution as "total" | "per_group",
+                    })
+                  }
+                  options={[
+                    {
+                      value: "total",
+                      label: "Um valor total para os grupos selecionados",
+                    },
+                    {
+                      value: "per_group",
+                      label: "O mesmo valor para cada grupo",
+                    },
+                  ]}
+                />
+              </div>
+            )}
+            {(rule.operation === "AMOUNT" || rule.operation === "FIXED") && (
               <label>
-                Orçamento Mensal por Grupo
+                {rule.distribution === "total"
+                  ? "Orçamento Mensal Total"
+                  : "Orçamento Mensal por Grupo"}
                 {rule.operation === "FIXED" ? " (opcional)" : ""}
                 <MoneyInput
                   value={rule.value ?? ""}
@@ -256,7 +284,9 @@ export function CashRuleEditor({
                 <small>
                   {rule.operation === "FIXED"
                     ? "Em branco: usa a mediana histórica de cada grupo, sem tendência ou sazonalidade."
-                    : "Cada grupo selecionado recebe este orçamento; realizado e cadastro são abatidos."}
+                    : rule.distribution === "total"
+                      ? "Valor único consolidado, distribuído entre os grupos. Realizado e cadastro são abatidos uma única vez."
+                      : "Cada grupo selecionado recebe este orçamento; realizado e cadastro são abatidos."}
                 </small>
               </label>
             )}

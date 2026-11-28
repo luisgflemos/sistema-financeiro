@@ -885,3 +885,52 @@
   background: #0c203b;
   color: white;
 }
+
+.cash-suggestion-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cash-view-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #d8e2ec;
+  border-radius: 9px;
+  background: #f1f5f9;
+}
+.cash-view-option {
+  position: relative;
+}
+.cash-view-option button {
+  border: 0;
+  padding: 8px 12px;
+  min-height: 36px;
+  background: transparent;
+}
+.cash-view-option button[aria-pressed="true"] {
+  background: #0c213d;
+  color: white;
+  border-radius: 6px;
+}
+.cash-view-option [role="tooltip"] {
+  display: none;
+  position: absolute;
+  z-index: 12;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: white;
+  background: #0c213d;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 4px 16px #0c213d33;
+  pointer-events: none;
+}
+.cash-view-option:hover [role="tooltip"],
+.cash-view-option:focus-within [role="tooltip"] {
+  display: block;
+}

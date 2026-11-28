@@ -97,32 +97,62 @@ try {
     .getByRole("row")
     .filter({ hasText: "jul." })
     .filter({ hasText: "Água Sintética" });
+  await page.getByRole("button", { name: "Sintético", exact: true }).focus();
+  await page
+    .getByRole("tooltip")
+    .filter({ hasText: "Consolida as sugestões" })
+    .waitFor();
+  await page.getByRole("button", { name: "Sintético", exact: true }).click();
+  await july.getByText("1 grupos consolidados").waitFor();
+  assert.equal(
+    await july
+      .getByRole("button", { name: "Revisar Projeção", exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await july
+      .getByRole("button", { name: "Ajustar estimativa", exact: true })
+      .count(),
+    0,
+  );
+  await page.screenshot({
+    path: "import-layout-cash-synthetic.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Analítico", exact: true }).click();
   await july
-    .getByRole("button", { name: "Ajustar estimativa", exact: true })
+    .getByRole("button", { name: "Revisar Projeção", exact: true })
     .click();
   let dialog = page.getByRole("dialog");
   await dialog
     .getByRole("textbox", {
-      name: "Orçamento estimado do mês (antes das coberturas)",
+      name: "Orçamento Mensal por Grupo",
       exact: true,
     })
     .fill("600,00");
   await dialog
-    .getByRole("textbox", { name: "Justificativa", exact: true })
+    .getByRole("textbox", { name: "Motivo", exact: true })
     .fill("Revisão sintética de teste");
   await dialog
-    .getByRole("button", { name: "Confirmar revisão", exact: true })
+    .getByRole("button", { name: "Ver Impacto", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Confirmar Alteração", exact: true })
     .click();
   await dialog.waitFor({ state: "hidden" });
   await page
-    .getByText("Estimativa revisada. Movimentos e compromissos preservados.", {
-      exact: true,
-    })
+    .getByText(
+      "Premissa confirmada. Somente as estimativas foram recalculadas.",
+      {
+        exact: true,
+      },
+    )
     .waitFor();
   await july.getByText("Revisado pelo operador", { exact: true }).waitFor();
   report = await api(base + "/cash-flow");
   assert.equal(
-    report.patterns.find((p) => p.period === "2026-07-01").target,
+    report.patterns.find((p) => p.period === "2026-07-01").projected,
     "600.00",
   );
   await july
@@ -130,10 +160,13 @@ try {
     .click();
   dialog = page.getByRole("dialog");
   await dialog
-    .getByRole("textbox", { name: "Justificativa", exact: true })
+    .getByRole("textbox", { name: "Motivo", exact: true })
     .fill("Restaurar cenário sintético");
   await dialog
-    .getByRole("button", { name: "Confirmar revisão", exact: true })
+    .getByRole("button", { name: "Ver Impacto", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Confirmar Alteração", exact: true })
     .click();
   await dialog.waitFor({ state: "hidden" });
   await july

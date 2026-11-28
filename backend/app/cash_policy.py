@@ -52,8 +52,43 @@ def revised_projection(patterns, history, entries, as_of, until, decisions, scen
             nominal, _ = project(modified, [], [], as_of, until, {}, scenario)
             nominal = {(b["key"], b["period"]): b["target"] for b in nominal}
             amounts = {}
+            if rule.get("distribution") == "total":
+                monthly = defaultdict(list)
+                for b in budgets:
+                    if b["key"] in keys:
+                        monthly[b["period"]].append(b)
+                for period, members in monthly.items():
+                    identifiers = [b["key"] for b in members]
+                    weights = [nominal[(b["key"], period)] for b in members]
+                    if not sum(weights, ZERO):
+                        weights = [Decimal(1)] * len(members)
+                    target = (
+                        Decimal(str(rule["value"]))
+                        if rule.get("value") is not None
+                        else sum(weights, ZERO)
+                    )
+                    shares = dict(distribute(target, identifiers, weights))
+                    covered = sum((b["actual"] + b["registered"] for b in members), ZERO)
+                    capacity = [
+                        max(ZERO, shares.get(b["key"], ZERO) - b["actual"] - b["registered"])
+                        for b in members
+                    ]
+                    residual = dict(
+                        distribute(
+                            max(ZERO, target - covered),
+                            identifiers,
+                            capacity if sum(capacity, ZERO) else weights,
+                        )
+                    )
+                    for b in members:
+                        amounts[(b["key"], period)] = {
+                            "action": "ADJUST",
+                            "amount": residual.get(b["key"], ZERO),
+                        }
             for b in budgets:
                 if b["key"] not in keys:
+                    continue
+                if rule.get("distribution") == "total":
                     continue
                 target = (
                     Decimal(str(rule["value"]))
@@ -70,16 +105,22 @@ def revised_projection(patterns, history, entries, as_of, until, decisions, scen
             grouped = defaultdict(list)
             for key, item in slots.items():
                 if key[0] in keys and first <= key[1] <= last:
-                    grouped[(key[0], item["period"])].append(item)
+                    grouped[
+                        (None if rule.get("distribution") == "total" else key[0], item["period"])
+                    ].append(item)
             for items in grouped.values():
                 total = sum((i["amount"] for i in items), ZERO)
                 target = cents(total * (1 + Decimal(str(rule["value"])) / 100))
                 values = dict(
-                    distribute(target, [i["date"] for i in items], [i["amount"] for i in items])
+                    distribute(
+                        target,
+                        [(i["pattern_key"], i["date"]) for i in items],
+                        [i["amount"] for i in items],
+                    )
                 )
                 for item in items:
                     item.update(
-                        amount=values.get(item["date"], ZERO),
+                        amount=values.get((item["pattern_key"], item["date"]), ZERO),
                         manual=True,
                         excluded_by_user=False,
                         intervention=rule["reason"],
