@@ -366,8 +366,8 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             value={filters.scenario ?? "base"}
             onChange={(v) => change("scenario", v)}
             options={[
-              { value: "base", label: "Base" },
-              { value: "conservative", label: "Conservador" },
+              { value: "base", label: "Realista" },
+              { value: "conservative", label: "Pessimista" },
               { value: "optimistic", label: "Otimista" },
             ]}
           />

@@ -80,13 +80,13 @@ try {
   assert.ok(Number(report.totals.forecast_debit) > 0);
   await page
     .getByRole("combobox", { name: "Cenário", exact: true })
-    .fill("Conservador");
-  await page.getByRole("option", { name: "Conservador", exact: true }).click();
+    .fill("Pessimista");
+  await page.getByRole("option", { name: "Pessimista", exact: true }).click();
   await page.locator("details.cash-suggestions > summary").waitFor();
   await page
     .getByRole("combobox", { name: "Cenário", exact: true })
-    .fill("Base");
-  await page.getByRole("option", { name: "Base", exact: true }).click();
+    .fill("Realista");
+  await page.getByRole("option", { name: "Realista", exact: true }).click();
   await page.locator("details.cash-suggestions > summary").waitFor();
   await page.screenshot({
     path: "import-layout-cash-flow-desktop.png",
