@@ -709,8 +709,8 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
       {detail && (
         <Modal title={detail.title} onClose={() => setDetail(null)}>
           <p>
-            Valores realizados vêm do extrato. Movimentos neutros não entram no
-            fluxo.
+            Cadastrados são títulos em aberto; estimativas são sugestões do Fin.
+            Reprogramar uma data não altera o vencimento original nem dá baixa.
           </p>
           <div className="table-scroll">
             <table>
@@ -731,6 +731,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                       onChange={detailSort.change}
                     />
                   ))}
+                  <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -769,6 +770,42 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                       >
                         {i.direction === "DEBIT" ? "− " : "+ "}
                         {val(i.amount)}
+                      </td>
+                      <td>
+                        <div className="actions">
+                          {i.layer === "registered" && (
+                            <ActionButton
+                              label="Reprogramar data prevista"
+                              icon={Pencil}
+                              onClick={() => {
+                                setDetail(null);
+                                window.dispatchEvent(
+                                  new CustomEvent("finare:prepare-cash-date", {
+                                    detail: i.id,
+                                  }),
+                                );
+                              }}
+                            />
+                          )}
+                          <ActionButton
+                            label="Questionar Fin sobre esta previsão"
+                            icon={Sparkles}
+                            onClick={() => {
+                              setDetail(null);
+                              askAssistant({
+                                label: i.description,
+                                cash_flow: {
+                                  ...filters,
+                                  focus_key: i.pattern_key,
+                                  focus_category: i.category_name,
+                                  focus_subcategory: i.subcategory_name,
+                                  focus_center: i.cost_center_name,
+                                  focus_direction: i.direction,
+                                },
+                              });
+                            }}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ))}

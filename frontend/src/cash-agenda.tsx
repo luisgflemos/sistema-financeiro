@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Sparkles, Eye, Plus, Minus } from "lucide-react";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -57,7 +57,26 @@ export function CashPreparation({
   const [page, setPage] = useState(1),
     [onlyPending, setOnlyPending] = useState(true);
   const [requestKey, setRequestKey] = useState("");
+  const prepSort = useTableSort("date");
   const all = data.open_entries;
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (!all.some((i) => i.id === id)) return;
+      setOpen(true);
+      setSelected(new Set([id]));
+      setDates({});
+      setQuery(all.find((i) => i.id === id)!.description);
+      setOnlyPending(false);
+      setReason("");
+      setError("");
+      setPage(1);
+      setRequestKey(crypto.randomUUID());
+    };
+    window.addEventListener("finare:prepare-cash-date", listener);
+    return () =>
+      window.removeEventListener("finare:prepare-cash-date", listener);
+  }, [all]);
   const visible = all
     .filter(
       (i) =>
@@ -66,11 +85,16 @@ export function CashPreparation({
           [i.description, i.party_name, i.cost_center_name].join(" "),
         ).includes(normalized(query)),
     )
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.description.localeCompare(b.description, "pt-BR"),
-    );
+    .sort((a, b) => {
+      const f = prepSort.order.field as keyof Item;
+      const av = f === "date" ? dates[a.id] || a.date : a[f],
+        bv = f === "date" ? dates[b.id] || b.date : b[f];
+      const cmp =
+        f === "amount"
+          ? Number(cents(a.amount) - cents(b.amount))
+          : String(av).localeCompare(String(bv), "pt-BR");
+      return prepSort.order.direction === "desc" ? -cmp : cmp;
+    });
   const total = (side: string) =>
     data.overdue
       .filter((i) => i.direction === side)
@@ -216,10 +240,24 @@ export function CashPreparation({
                       }
                     />
                   </th>
-                  <th>Título / Centro de Custos</th>
-                  <th>Vencimento</th>
-                  <th>Em Aberto</th>
-                  <th>Data Prevista</th>
+                  {[
+                    ["description", "Título"],
+                    ["cost_center_name", "Centro de Custos"],
+                    ["due_on", "Vencimento"],
+                    ["amount", "Em Aberto"],
+                    ["date", "Data Prevista"],
+                  ].map(([field, label]) => (
+                    <SortHeader
+                      key={field}
+                      field={field}
+                      label={label}
+                      order={prepSort.order}
+                      onChange={(f) => {
+                        prepSort.change(f);
+                        setPage(1);
+                      }}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -248,6 +286,7 @@ export function CashPreparation({
                         {i.cost_center_name}
                       </small>
                     </td>
+                    <td>{i.cost_center_name}</td>
                     <td>{brazilDate(i.due_on!)}</td>
                     <td
                       className={
@@ -365,6 +404,7 @@ export function CashAgenda({
   );
   const [query, setQuery] = useState("");
   const sorting = useTableSort("label");
+  const monthSort = useTableSort("date");
   const [limit, setLimit] = useState(500);
   const items = data.items.filter(
     (i) =>
@@ -575,6 +615,15 @@ export function CashAgenda({
   const allKeys = (nodes: Node[]): string[] =>
     nodes.flatMap((n) => [n.key, ...allKeys(n.children)]);
   const selectedDaily = data.daily.filter((r) => r.date > data.as_of);
+  const months = [...data.monthly].sort((a, b) => {
+    const f = monthSort.order.field as keyof typeof a;
+    const av = a[f],
+      bv = b[f];
+    const cmp = ["minimum", "maximum", "balance"].includes(f)
+      ? Number(av ?? 0) - Number(bv ?? 0)
+      : String(av).localeCompare(String(bv));
+    return monthSort.order.direction === "desc" ? -cmp : cmp;
+  });
   return (
     <>
       <section className="panel listing cash-agenda">
@@ -742,16 +791,26 @@ export function CashAgenda({
           <table>
             <thead>
               <tr>
-                <th>Mês</th>
-                <th>Saldo Mínimo</th>
-                <th>Dia do Mínimo</th>
-                <th>Saldo Máximo</th>
-                <th>Dia do Máximo</th>
-                <th>Fechamento Projetado</th>
+                {[
+                  ["date", "Mês"],
+                  ["minimum", "Saldo Mínimo"],
+                  ["minimum_on", "Dia do Mínimo"],
+                  ["maximum", "Saldo Máximo"],
+                  ["maximum_on", "Dia do Máximo"],
+                  ["balance", "Fechamento Projetado"],
+                ].map(([field, label]) => (
+                  <SortHeader
+                    key={field}
+                    field={field}
+                    label={label}
+                    order={monthSort.order}
+                    onChange={monthSort.change}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody>
-              {data.monthly.map((m) => (
+              {months.map((m) => (
                 <tr key={m.date}>
                   <td>{periodLabel(m.date.slice(0, 7))}</td>
                   <td className={Number(m.minimum) < 0 ? "amount-debit" : ""}>

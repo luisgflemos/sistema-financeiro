@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -353,6 +354,25 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 )
             ]
             context["cash_flow"] = {
+                "focus": {
+                    k: v
+                    for k, v in payload.cash_flow.model_dump().items()
+                    if k.startswith("focus_") and v
+                },
+                "focus_totals": {
+                    f"{layer}_{side.lower()}": str(
+                        sum(
+                            (
+                                i["amount"]
+                                for i in scoped_items
+                                if i["layer"] == layer and i["direction"] == side
+                            ),
+                            Decimal("0.00"),
+                        )
+                    )
+                    for layer in ("registered", "forecast")
+                    for side in ("CREDIT", "DEBIT")
+                },
                 **{
                     k: flow[k]
                     for k in (
@@ -400,7 +420,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 ],
                 "incomplete": flow["incomplete"],
                 "patterns_shown": min(80, len(patterns)),
-                "policy": "Cálculos usam toda a base; detalhe textual limitado a 80 grupos/mês. Não inventar detalhes ausentes. Nenhuma ação de gravação disponível no chat.",
+                "policy": "Cálculos usam toda a base. focus_totals são totais do recorte questionado; totals/monthly são da visão completa. Detalhe textual limitado a 80 grupos/mês e 100 itens. Não inventar detalhes ausentes, não confundir cadastrado com estimativa. Datas previstas preservam vencimento original; incomplete exige revisão antes de decisão. Nenhuma ação de gravação disponível no chat.",
             }
         context["scope"] = (
             "Toda a base bancária desta organização foi analisada localmente. Aprendizado usa confirmações OPERATOR/AI_CONFIRMED, sem realimentação de sugestões não confirmadas ou padrões automáticos. Exemplos textuais limitados a 20; contagens e distribuições usam a base completa. O chat não grava alterações."
