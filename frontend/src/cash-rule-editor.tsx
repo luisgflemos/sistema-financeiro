@@ -15,9 +15,14 @@ export type CashRule = {
   value: string | null;
   reason: string;
   distribution?: "per_group" | "total";
+  targets?: { key: string; period: string }[];
+  scheduled_on?: string;
 };
 type Impact = {
   revision: string;
+  scheduled_count?: number;
+  scheduled_credit?: string;
+  scheduled_debit?: string;
   before_closing: string | null;
   after_closing: string | null;
   before_credit: string;
@@ -59,7 +64,7 @@ export function CashRuleEditor({
   data: Report;
   filters: Filters;
   base: string;
-  onSaved: () => void;
+  onSaved: (message?: string) => void;
 }) {
   const [rule, setRule] = useState<CashRule | null>(null),
     [impact, setImpact] = useState<Impact | null>(null);
@@ -91,14 +96,22 @@ export function CashRuleEditor({
     return () => window.removeEventListener("finare:cash-rule", listener);
   }, [data, filters]);
   if (!rule) return null;
+  const schedule = rule.operation === "SCHEDULE";
+  const selected = data.patterns.filter(
+    (p) =>
+      rule.keys.includes(p.key) &&
+      (!rule.targets?.length ||
+        rule.targets.some((t) => t.key === p.key && t.period === p.period)),
+  );
   const groups = [
     ...new Map(
-      data.patterns
-        .filter((p) => rule.keys.includes(p.key))
-        .map((p) => [p.key, p]),
+      selected.map((p) => [schedule ? p.key + p.period : p.key, p]),
     ).values(),
   ];
-  const invalid = groups.length !== rule.keys.length || !groups.length;
+  const invalid = schedule
+    ? !rule.targets?.length || selected.length !== rule.targets.length
+    : new Set(groups.map((p) => p.key)).size !== rule.keys.length ||
+      !groups.length;
   const months = [...(impact?.monthly ?? [])].sort((a, b) => {
     const f = sorting.order.field as keyof typeof a;
     const cmp =
@@ -145,7 +158,11 @@ export function CashRuleEditor({
         }),
       });
       setRule(null);
-      onSaved();
+      onSaved(
+        schedule
+          ? "Data aplicada às sugestões. Nenhum lançamento foi criado."
+          : undefined,
+      );
     } catch (e) {
       setError((e as Error).message);
       if ((e as Error).message.includes("fluxo mudou")) {
@@ -158,14 +175,27 @@ export function CashRuleEditor({
   }
   return (
     <Modal
-      title="Revisar Premissas da Projeção"
+      title={
+        schedule ? "Definir Data em Lote" : "Revisar Premissas da Projeção"
+      }
       busy={busy}
       onClose={() => setRule(null)}
     >
       <div className="cash-rule-editor">
         <p>
-          Altera somente as <strong>estimativas</strong>. Títulos cadastrados e
-          movimentos bancários permanecem preservados.
+          {schedule ? (
+            <>
+              Programa as{" "}
+              <strong>{selected.length} sugestões fora do fluxo</strong> dos
+              filtros atuais, incluindo todas as páginas. Ajusta somente a
+              projeção; não cria lançamentos ou altera movimentos bancários.
+            </>
+          ) : (
+            <>
+              Altera somente as <strong>estimativas</strong>. Títulos
+              cadastrados e movimentos bancários permanecem preservados.
+            </>
+          )}
         </p>
         <details>
           <summary>
@@ -173,9 +203,16 @@ export function CashRuleEditor({
           </summary>
           <ul>
             {groups.map((p) => (
-              <li key={p.key}>
+              <li key={p.key + p.period}>
                 {p.category_name} → {p.subcategory_name} · {p.cost_center_name}{" "}
                 · {p.account_name}
+                {schedule && (
+                  <>
+                    {" "}
+                    · {brazilDate(p.period)} ·{" "}
+                    {brl(p.date_pending, p.direction)}
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -194,41 +231,68 @@ export function CashRuleEditor({
         )}
         <fieldset disabled={busy}>
           <div className="fields">
-            <div className="field cash-wide">
-              <label>Alteração</label>
-              <SearchSelect
-                ariaLabel="Alteração da projeção"
-                value={rule.operation}
-                onChange={(operation) => change({ operation, value: null })}
-                options={Object.entries(ruleLabels)
-                  .filter(
-                    ([key]) =>
-                      key !== "FIXED" ||
-                      groups.every((p) => p.direction === "DEBIT"),
-                  )
-                  .map(([value, label]) => ({ value, label }))}
-              />
-            </div>
-            <label>
-              A Partir de
-              <input
-                type="date"
-                value={rule.from_on}
-                min={tomorrow(data.as_of)}
-                max={data.end}
-                onChange={(e) => change({ from_on: e.target.value })}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                type="date"
-                value={rule.until_on}
-                min={rule.from_on}
-                max={data.end}
-                onChange={(e) => change({ until_on: e.target.value })}
-              />
-            </label>
+            {schedule ? (
+              <label className="cash-wide">
+                Data para as sugestões
+                <input
+                  type="date"
+                  aria-label="Data única das sugestões"
+                  min={
+                    filters.start && filters.start > data.as_of
+                      ? filters.start
+                      : tomorrow(data.as_of)
+                  }
+                  max={data.end}
+                  value={rule.scheduled_on ?? ""}
+                  onChange={(e) =>
+                    change({
+                      scheduled_on: e.target.value,
+                      from_on: e.target.value,
+                      until_on: e.target.value,
+                    })
+                  }
+                />
+              </label>
+            ) : (
+              <>
+                {" "}
+                <div className="field cash-wide">
+                  <label>Alteração</label>
+                  <SearchSelect
+                    ariaLabel="Alteração da projeção"
+                    value={rule.operation}
+                    onChange={(operation) => change({ operation, value: null })}
+                    options={Object.entries(ruleLabels)
+                      .filter(
+                        ([key]) =>
+                          key !== "FIXED" ||
+                          groups.every((p) => p.direction === "DEBIT"),
+                      )
+                      .map(([value, label]) => ({ value, label }))}
+                  />
+                </div>
+                <label>
+                  A Partir de
+                  <input
+                    type="date"
+                    value={rule.from_on}
+                    min={tomorrow(data.as_of)}
+                    max={data.end}
+                    onChange={(e) => change({ from_on: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Até
+                  <input
+                    type="date"
+                    value={rule.until_on}
+                    min={rule.from_on}
+                    max={data.end}
+                    onChange={(e) => change({ until_on: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
             {rule.operation === "PERCENT" && (
               <label>
                 Percentual (%)
@@ -311,8 +375,9 @@ export function CashRuleEditor({
           </div>
         </fieldset>
         <p className="cash-view-warning">
-          Em parte de um mês, o ajuste segue as datas de realização da
-          estimativa. Reduções não apagam compromissos já cadastrados.
+          {schedule
+            ? "A data vale apenas para as sugestões selecionadas. As demais previsões e os títulos cadastrados são preservados. Você pode desfazer pela opção Usar Projeção do Fin."
+            : "Em parte de um mês, o ajuste segue as datas de realização da estimativa. Reduções não apagam compromissos já cadastrados."}
         </p>
         {error && (
           <p className="error" role="alert">
@@ -322,6 +387,16 @@ export function CashRuleEditor({
         {impact && (
           <div className="cash-rule-impact">
             <h3>Impacto Antes de Confirmar</h3>
+            {schedule && (
+              <p>
+                <strong>
+                  {impact.scheduled_count} sugestões para{" "}
+                  {brazilDate(rule.scheduled_on!)}
+                </strong>{" "}
+                · Receitas: {brl(impact.scheduled_credit ?? "0")} · Despesas:{" "}
+                {brl(impact.scheduled_debit ?? "0", "DEBIT")}
+              </p>
+            )}
             <div className="cash-impact-cards">
               <div>
                 <small>Entradas estimadas</small>

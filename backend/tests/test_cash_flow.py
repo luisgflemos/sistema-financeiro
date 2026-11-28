@@ -958,3 +958,143 @@ def test_default_horizon_current_month_plus_three_complete_months(flow_data, as_
     assert result.json()["end"] == expected
     explicit = client.get(base + "/cash-flow", params={"as_of": "2026-06-15", "end": "2026-08-20"})
     assert explicit.status_code == 200 and explicit.json()["end"] == "2026-08-20"
+
+
+def test_schedule_pending_keeps_amounts_distinct_on_same_day_and_restore():
+    from app.cash_policy import revised_projection
+
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 20), {"a": date(2026, 1, 1)})
+    key = patterns[0]["key"]
+    schedule = {
+        "operation": "SCHEDULE",
+        "keys": [key],
+        "targets": [{"key": key, "period": "2026-07-01"}],
+        "scheduled_on": "2026-08-15",
+        "from_on": "2026-08-15",
+        "until_on": "2026-08-15",
+        "reason": "Data única sintética",
+    }
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 20), date(2026, 8, 31), {}, "base", [schedule]
+    )
+    assert len(items) == 2 and all(i["date"] == date(2026, 8, 15) for i in items)
+    assert sum(i["amount"] for i in items) == Decimal("1000.00")
+    july = next(b for b in budgets if b["period"] == date(2026, 7, 1))
+    assert (
+        july["date_pending"] == 0 and july["manual"] and july["scheduled_on"] == date(2026, 8, 15)
+    )
+    # Date survives a month boundary while it remains in the future.
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 8, 1), date(2026, 8, 31), {}, "base", [schedule]
+    )
+    assert sum(i["amount"] for i in items) == Decimal("1000.00")
+    reset = {**schedule, "operation": "RESET", "scheduled_on": None}
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 20), date(2026, 8, 31), {}, "base", [schedule, reset]
+    )
+    assert sum(i["amount"] for i in items) == Decimal("500.00")
+    assert next(b for b in budgets if b["period"] == date(2026, 7, 1))["date_pending"] == Decimal(
+        "500.00"
+    )
+    adjusted = {**schedule, "operation": "AMOUNT", "scheduled_on": None, "value": "600"}
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 20), date(2026, 8, 31), {}, "base", [schedule, adjusted]
+    )
+    assert sum(i["amount"] for i in items) == Decimal("1100.00")
+
+
+def test_excluding_undated_estimate_removes_only_that_pending_amount():
+    from app.cash_policy import revised_projection
+
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 20), {"a": date(2026, 1, 1)})
+    rule = {
+        "operation": "EXCLUDE",
+        "keys": [patterns[0]["key"]],
+        "from_on": "2026-07-21",
+        "until_on": "2026-07-31",
+        "reason": "Desconsiderar previsão sintética",
+    }
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 20), date(2026, 8, 31), {}, "base", [rule]
+    )
+    july = next(b for b in budgets if b["period"] == date(2026, 7, 1))
+    assert july["date_pending"] == 0 and july["excluded_by_user"]
+    assert sum(i["amount"] for i in items) == Decimal("500.00")
+
+
+def test_schedule_preview_commit_no_entries_idempotency_and_stale_validation(flow_data):
+    client, _, base, accounts, dims, _ = flow_data
+    filters = {"as_of": "2026-07-20", "end": "2026-08-31", "account_id": accounts[0]}
+    fields = {k: v for k, v in dims.items() if k != "movement_kind"}
+    assert (
+        client.post(
+            base + "/planned-entries",
+            json={
+                **fields,
+                "description": "Compromisso preservado",
+                "due_on": "2026-07-25",
+                "direction": "DEBIT",
+                "expected_amount": "100",
+                "account_id": accounts[0],
+                "request_key": str(uuid4()),
+            },
+        ).status_code
+        == 201
+    )
+    before = client.get(base + "/cash-flow", params=filters).json()
+    july = next(p for p in before["patterns"] if p["period"] == "2026-07-01")
+    assert july["date_pending"] == "400.00"
+    rule = {
+        "operation": "SCHEDULE",
+        "keys": [july["key"]],
+        "targets": [{"key": july["key"], "period": july["period"]}],
+        "scheduled_on": "2026-08-15",
+        "from_on": "2026-08-15",
+        "until_on": "2026-08-15",
+        "reason": "Programação de teste",
+    }
+    preview = client.post(
+        base + "/cash-flow/rules/preview", json={"filters": filters, "rule": rule}
+    )
+    assert preview.status_code == 200, preview.text
+    impact = preview.json()
+    assert impact["scheduled_count"] == 1 and impact["scheduled_debit"] == "400.00"
+    assert impact["before_debit"] == "500.00" and impact["after_debit"] == "900.00"
+    assert (
+        client.get(base + "/cash-flow", params=filters).json()["totals"]["forecast_debit"]
+        == "500.00"
+    )
+    payload = {
+        "filters": filters,
+        "rule": rule,
+        "expected_revision": impact["revision"],
+        "request_key": str(uuid4()),
+    }
+    commit = client.post(base + "/cash-flow/rules", json=payload)
+    assert commit.status_code == 201, commit.text
+    assert client.post(base + "/cash-flow/rules", json=payload).json()["repeated"]
+    assert client.get(base + "/planned-entries").json()["total"] == 1
+    after = client.get(base + "/cash-flow", params=filters).json()
+    assert (
+        after["totals"]["forecast_debit"] == "900.00"
+        and after["totals"]["registered_debit"] == "100.00"
+    )
+    assert (
+        next(p for p in after["patterns"] if p["period"] == july["period"])["date_pending"]
+        == "0.00"
+    )
+    assert (
+        client.post(
+            base + "/cash-flow/rules", json={**payload, "request_key": str(uuid4())}
+        ).status_code
+        == 409
+    )
+    invalid = {**rule, "targets": [{"key": july["key"], "period": "2026-08-01"}]}
+    assert (
+        client.post(
+            base + "/cash-flow/rules/preview", json={"filters": filters, "rule": invalid}
+        ).status_code
+        == 409
+    )

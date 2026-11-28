@@ -1,0 +1,7 @@
+# Data única para sugestões fora do fluxo
+
+As sugestões podem ser filtradas por situação. Fora do fluxo identifica especificamente valores sem data futura porque o dia habitual passou; desconsideradas ficam em filtro próprio.
+A programação em lote abrange as sugestões analíticas sem data dos filtros atuais, em todas as páginas, sem duplicar a visão sintética. A prévia informa quantidade, valores por natureza e impacto mensal antes de confirmar. Não cria títulos, movimentações ou baixas.
+A data deve ser futura em relação à data-base bancária e pertencer ao horizonte visível. Chaves e períodos de origem são validados na organização; token de revisão vincula dados, escopo, data e motivo. Confirmações são idempotentes, auditadas e isoladas por cenário.
+O motor altera apenas a distribuição temporal, mantendo cobertura pelo realizado e pelos compromissos. Itens de meses diferentes na mesma data permanecem distintos para não sobrescrever valores. Programações que cruzam o mês continuam visíveis enquanto sua data está à frente do saldo bancário de partida. Como estimativas, continuam recalculadas; não se tornam obrigações registradas.
+A programação recebe o destaque de revisão do usuário e pode ser desfeita com Usar Projeção do Fin. Essa restauração considera o período de origem, inclusive se a data programada estiver no mês seguinte. Valores excluídos não são programados implicitamente.

@@ -1051,3 +1051,34 @@
 .cash-suggestion-table td details summary {
   text-align: center;
 }
+
+.cash-suggestions .cash-section-heading {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.cash-suggestions .cash-suggestion-controls {
+  width: 100%;
+}
+.cash-suggestion-controls .cash-view-toggle {
+  margin-right: auto;
+}
+.cash-suggestion-controls .cash-suggestion-kind {
+  min-width: 180px;
+  max-width: 240px;
+  flex: 1;
+}
+.cash-bulk-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #087c44;
+  background: #effaf3;
+  border-color: #8bc8a7;
+  white-space: nowrap;
+}
+.cash-programmed-date {
+  display: block;
+  margin-top: 5px;
+  color: #7c3aed;
+  font-size: 0.72rem;
+}

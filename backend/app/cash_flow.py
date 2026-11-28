@@ -389,9 +389,8 @@ def report(connection, org, filters, proposed_rule=None):
                 "reason": why,
                 "nature": b.get("nature", "variable"),
                 "fixed_base": b.get("fixed_base", b["base"]),
-                "date_pending": b["remaining"]
-                if b["unscheduled"] and not b["manual"] and not b["excluded"]
-                else ZERO,
+                "date_pending": b["date_pending"],
+                "scheduled_on": b.get("scheduled_on"),
                 "frequent": b["frequent"],
                 "suggested_on": date(
                     b["period"].year,
@@ -476,7 +475,7 @@ def report(connection, org, filters, proposed_rule=None):
             for e in entries
             if matches(e, filters)
         ],
-        "incomplete": bool(overdue or any(b["unscheduled"] for b in public_budgets)),
+        "incomplete": bool(overdue or any(b["date_pending"] > 0 for b in public_budgets)),
         "catalogs": names,
         "rule_revision": hashlib.sha256(
             json.dumps(
@@ -545,14 +544,22 @@ class CashDateRow(BaseModel):
     expected_on: date
 
 
+class ProjectionTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=64, max_length=64)
+    period: date
+
+
 class ProjectionRule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     keys: list[str] = Field(min_length=1, max_length=2000)
     from_on: date
     until_on: date
-    operation: Literal["EXCLUDE", "PERCENT", "AMOUNT", "FIXED", "VARIABLE", "RESET"]
+    operation: Literal["EXCLUDE", "PERCENT", "AMOUNT", "FIXED", "VARIABLE", "RESET", "SCHEDULE"]
     value: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
     distribution: Literal["per_group", "total"] = "per_group"
+    targets: list[ProjectionTarget] = Field(default_factory=list, max_length=2000)
+    scheduled_on: date | None = None
     reason: str = Field(min_length=3, max_length=1000)
 
 
@@ -582,13 +589,36 @@ def validate_projection_rule(current, rule):
         )
     if len(rule.reason.strip()) < 3:
         raise HTTPException(422, "Informe o motivo da alteração.")
+    if rule.targets:
+        available = {(p["key"], p["period"]): p for p in current["patterns"]}
+        chosen = [(t.key, t.period) for t in rule.targets]
+        if (
+            len(set(chosen)) != len(chosen)
+            or set(rule.keys) != {t.key for t in rule.targets}
+            or not set(chosen) <= set(available)
+        ):
+            raise HTTPException(422, "Escolha sugestões disponíveis neste recorte.")
+    if rule.operation == "SCHEDULE":
+        if (
+            not rule.targets
+            or rule.scheduled_on is None
+            or rule.from_on != rule.scheduled_on
+            or rule.until_on != rule.scheduled_on
+        ):
+            raise HTTPException(422, "Informe uma data única e as sugestões que aguardam data.")
+        if any(available[(t.key, t.period)]["date_pending"] <= 0 for t in rule.targets):
+            raise HTTPException(
+                409, "O fluxo mudou. Selecione novamente as sugestões fora do fluxo."
+            )
+    elif rule.scheduled_on is not None:
+        raise HTTPException(422, "Data única é exclusiva da programação de sugestões.")
     if rule.operation == "PERCENT" and (rule.value is None or not -100 <= rule.value <= 1000):
         raise HTTPException(422, "Informe um percentual entre -100% e 1.000%.")
     if rule.operation == "AMOUNT" and rule.value is None:
         raise HTTPException(422, "Informe o orçamento mensal por grupo.")
     if rule.operation in ("AMOUNT", "FIXED") and rule.value is not None and rule.value < 0:
         raise HTTPException(422, "O valor mensal não pode ser negativo.")
-    if rule.operation in ("EXCLUDE", "VARIABLE", "RESET") and rule.value is not None:
+    if rule.operation in ("EXCLUDE", "VARIABLE", "RESET", "SCHEDULE") and rule.value is not None:
         raise HTTPException(422, "Esta operação não recebe um valor.")
     if rule.operation == "FIXED" and any(
         p["direction"] != "DEBIT" for p in current["patterns"] if p["key"] in rule.keys
@@ -641,6 +671,16 @@ def preview_rule(organization_id: UUID, payload: RulePreview, request: Request):
             connection, organization_id, payload.filters, payload.rule.model_dump(mode="json")
         )
         impact = rule_impact(before, after)
+        if payload.rule.operation == "SCHEDULE":
+            selected = {(t.key, t.period) for t in payload.rule.targets}
+            amounts = [p for p in before["patterns"] if (p["key"], p["period"]) in selected]
+            impact["scheduled_count"] = len(amounts)
+            impact["scheduled_credit"] = sum(
+                (p["date_pending"] for p in amounts if p["direction"] == "CREDIT"), ZERO
+            )
+            impact["scheduled_debit"] = sum(
+                (p["date_pending"] for p in amounts if p["direction"] == "DEBIT"), ZERO
+            )
         impact["revision"] = rule_token(before, payload)
         return serialize(impact)
 

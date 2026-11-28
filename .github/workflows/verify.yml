@@ -48,6 +48,7 @@ jobs:
           node tests/financial-monitor-smoke.mjs
           node tests/cash-flow-smoke.mjs
           node tests/cash-rules-smoke.mjs
+          node tests/cash-schedule-smoke.mjs
           node tests/cash-suggestions-layout-smoke.mjs
           node tests/ai-fields-smoke.mjs
           node tests/transaction-exclusion-smoke.mjs

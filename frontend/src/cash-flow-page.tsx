@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Ban,
   SlidersHorizontal,
+  CalendarDays,
 } from "lucide-react";
 import "./cash-flow.css";
 import { BalanceChart } from "./cash-balance-chart";
@@ -79,6 +80,7 @@ type Pattern = {
   category_id: string;
   subcategory_id: string;
   date_pending: string;
+  scheduled_on?: string | null;
   suggested_on: string;
   frequent: boolean;
   key: string;
@@ -157,6 +159,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   const [patternPage, setPatternPage] = useState(1);
   const [suggestionView, setSuggestionView] = useState("analytic");
   const [patternKind, setPatternKind] = useState("DEBIT");
+  const [flowStatus, setFlowStatus] = useState("all");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [editing, setEditing] = useState<{
     pattern: Pattern;
@@ -211,7 +214,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
   }
   function edit(pattern: Pattern, action: string) {
     setEditing({ pattern, action });
-    setAmount(action === "CONVERT" ? pattern.remaining : pattern.target);
+    setAmount(
+      action === "CONVERT"
+        ? Number(pattern.date_pending) > 0
+          ? pattern.date_pending
+          : pattern.remaining
+        : pattern.target,
+    );
     setReason("");
     setDue(pattern.suggested_on);
     setFrequency(
@@ -243,7 +252,18 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
       operation,
       distribution: p.synthetic ? "total" : "per_group",
       from_on: [nextDay, data.start, p.period].sort().slice(-1)[0],
-      until_on: [monthEnd, data.end].sort()[0],
+      until_on:
+        p.scheduled_on && p.period < data.as_of.slice(0, 7) + "-01"
+          ? data.end
+          : [monthEnd, data.end].sort()[0],
+      ...(p.scheduled_on
+        ? {
+            targets: (p.member_keys ?? [p.key]).map((key) => ({
+              key,
+              period: p.period,
+            })),
+          }
+        : {}),
       reason:
         operation === "RESET"
           ? "Restaurar a previsão original do Fin"
@@ -306,7 +326,40 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
     (suggestionView === "synthetic"
       ? data?.synthetic_patterns
       : data?.patterns) ?? []
-  ).filter((p) => !patternKind || p.direction === patternKind);
+  ).filter(
+    (p) =>
+      (!patternKind || p.direction === patternKind) &&
+      (flowStatus === "all" ||
+        (flowStatus === "outside" && Number(p.date_pending) > 0) ||
+        (flowStatus === "included" && Number(p.projected) > 0) ||
+        (flowStatus === "excluded" && p.excluded)),
+  );
+  const outside = (
+    flowStatus === "included" || flowStatus === "excluded"
+      ? []
+      : (data?.patterns ?? [])
+  ).filter(
+    (p) =>
+      (!patternKind || p.direction === patternKind) &&
+      Number(p.date_pending) > 0,
+  );
+  function scheduleOutside() {
+    if (!data || !outside.length) return;
+    const tomorrow = new Date(
+      new Date(data.as_of + "T12:00:00Z").getTime() + 86400000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    const date = [tomorrow, data.start].sort().slice(-1)[0];
+    openCashRule([...new Set(outside.map((p) => p.key))], {
+      operation: "SCHEDULE",
+      targets: outside.map((p) => ({ key: p.key, period: p.period })),
+      scheduled_on: date,
+      from_on: date,
+      until_on: date,
+      reason: "Programação das sugestões fora do fluxo",
+    });
+  }
   patterns.sort((a, b) => {
     const f = patternsSort.order.field as keyof Pattern;
     const result = [
@@ -440,10 +493,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             data={data}
             filters={filters}
             base={base}
-            onSaved={() => {
+            onSaved={(message) => {
               setRefresh((v) => v + 1);
               setNotice(
-                "Premissa confirmada. Somente as estimativas foram recalculadas.",
+                message ??
+                  "Premissa confirmada. Somente as estimativas foram recalculadas.",
               );
             }}
           />
@@ -511,12 +565,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             base={base}
             onSaved={() => setRefresh((v) => v + 1)}
           />
-          {data.patterns.some((p) => p.unscheduled) && (
+          {data.patterns.some((p) => Number(p.date_pending) > 0) && (
             <p className="cash-overdue">
               <strong>Estimativas sem data</strong>
-              {data.patterns.filter((p) => p.unscheduled).length} grupos
-              precisam de revisão nas Sugestões do Fin abaixo; seus valores
-              ainda não compõem o saldo.
+              {
+                data.patterns.filter((p) => Number(p.date_pending) > 0).length
+              }{" "}
+              grupos precisam de revisão nas Sugestões do Fin abaixo; seus
+              valores ainda não compõem o saldo.
             </p>
           )}
           {data.open_entries.some((i) => i.date > data.end) && (
@@ -589,6 +645,31 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                 </div>
                 <div className="cash-suggestion-kind">
                   <SearchSelect
+                    ariaLabel="Situação das sugestões"
+                    value={flowStatus}
+                    onChange={(v) => {
+                      setFlowStatus(v);
+                      setPatternPage(1);
+                    }}
+                    options={[
+                      { value: "all", label: "Todas as sugestões" },
+                      { value: "outside", label: "Fora do fluxo · Sem data" },
+                      { value: "included", label: "Incluídas no fluxo" },
+                      { value: "excluded", label: "Desconsideradas" },
+                    ]}
+                  />
+                </div>
+                <button
+                  className="cash-bulk-date"
+                  disabled={!outside.length}
+                  onClick={scheduleOutside}
+                >
+                  <CalendarDays size={16} aria-hidden="true" />
+                  Definir data em lote
+                  {outside.length > 0 && <span>({outside.length})</span>}
+                </button>
+                <div className="cash-suggestion-kind">
+                  <SearchSelect
                     ariaLabel="Tipo de sugestão"
                     value={patternKind}
                     onChange={(v) => {
@@ -606,8 +687,9 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             </div>
             {!patterns.length ? (
               <p className="empty">
-                Nenhum padrão nesta seleção com pelo menos três meses de
-                observações suficientes para projetar.
+                {flowStatus === "outside"
+                  ? "Nenhuma sugestão aguarda uma nova data nesta seleção."
+                  : "Nenhuma sugestão nesta seleção."}
               </p>
             ) : (
               <div className="table-scroll">
@@ -714,6 +796,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                 Desconsiderado pelo operador
                               </span>
                             )}
+                            {p.scheduled_on && (
+                              <small className="cash-programmed-date">
+                                {p.synthetic
+                                  ? "Há valores programados para "
+                                  : "Programado para "}
+                                {brazilDate(p.scheduled_on)}
+                              </small>
+                            )}
                             {p.manual && (
                               <small>
                                 Original Fin:{" "}
@@ -768,7 +858,9 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                 label="Criar lançamento"
                                 icon={Plus}
                                 disabled={
-                                  p.excluded || Number(p.remaining) <= 0
+                                  p.excluded ||
+                                  (Number(p.remaining) <= 0 &&
+                                    Number(p.date_pending) <= 0)
                                 }
                                 onClick={() => edit(p, "CONVERT")}
                               />

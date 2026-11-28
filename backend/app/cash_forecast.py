@@ -159,7 +159,18 @@ def learn(history, as_of, account_starts, labels=None):
     return patterns
 
 
-def project(patterns, history, entries, as_of, until, decisions, scenario="base"):
+def project(
+    patterns,
+    history,
+    entries,
+    as_of,
+    until,
+    decisions,
+    scenario="base",
+    scheduled_dates=None,
+    extra_periods=None,
+):
+    scheduled_dates = scheduled_dates or {}
     realized = defaultdict(lambda: ZERO)
     for row in history:
         if row["posted_on"] <= as_of and row.get("movement_kind") == "NORMAL":
@@ -167,7 +178,14 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
     budgets = []
     for pattern in patterns:
         dims = pattern["dimensions"]
-        for period in months(as_of + timedelta(days=1), until):
+        periods = set(months(as_of + timedelta(days=1), until))
+        periods.update(period for key, period in (extra_periods or ()) if key == pattern["key"])
+        periods.update(
+            period
+            for (key, period), due in scheduled_dates.items()
+            if key == pattern["key"] and as_of < due <= until
+        )
+        for period in sorted(periods):
             annual = pattern["annual"].get(period.month, [])
             all_annual = [v for values in pattern["annual"].values() for v in values]
             seasonal = ONE
@@ -264,6 +282,17 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
             # Despesa habitual já esperada no passado não vira vencimento inventado amanhã.
             days = [due] if due >= first else []
             weights = [ONE] if days else []
+        forced = scheduled_dates.get((budget["key"], period))
+        budget["scheduled_on"] = None
+        if (
+            not days
+            and forced
+            and as_of < forced <= until
+            and budget["remaining"] > 0
+            and not budget["excluded"]
+        ):
+            days, weights = [forced], [ONE]
+            budget["scheduled_on"] = forced
         budget["unscheduled"] = not days and budget["remaining"] > 0 and not budget["excluded"]
         allocation = [] if budget["excluded"] else distribute(budget["remaining"], days, weights)
         for due, amount in allocation:
@@ -277,6 +306,7 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
                         "period": period,
                         **budget["dimensions"],
                         "confidence": budget["confidence"],
+                        "scheduled": bool(budget["scheduled_on"]),
                     }
                 )
         budget["projected"] = sum((amount for due, amount in allocation if due <= until), ZERO)

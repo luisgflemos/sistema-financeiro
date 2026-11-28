@@ -26,6 +26,9 @@ def summarize(patterns):
                 "key": key,
                 "revision": revision,
                 "synthetic": True,
+                "scheduled_on": min(
+                    (r["scheduled_on"] for r in members if r.get("scheduled_on")), default=None
+                ),
                 "member_keys": [r["key"] for r in members],
                 "member_count": len(members),
                 **{
