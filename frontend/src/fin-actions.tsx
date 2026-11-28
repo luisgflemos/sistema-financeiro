@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { ActionButton } from "./action-button";
+import { Pencil, Ban, RotateCcw } from "lucide-react";
 import { Modal } from "./modal";
 import { brl } from "./currency";
 import { brazilDate } from "./statement-import";
@@ -434,18 +436,18 @@ export function FinKnowledge({
                 <span>
                   {row.enabled ? "Ativo" : "Desativado"} · Versão {row.version}
                 </span>
-                <button
+                <ActionButton
+                  icon={Pencil}
+                  label="Revisar pelo chat"
                   disabled={busy}
                   onClick={() => onRevise(row.summary.title)}
-                >
-                  Revisar pelo chat
-                </button>
-                <button
+                />
+                <ActionButton
+                  icon={row.enabled ? Ban : RotateCcw}
+                  label={row.enabled ? "Desativar" : "Reativar"}
                   disabled={busy}
                   onClick={() => setPending(pending === row.id ? null : row.id)}
-                >
-                  {row.enabled ? "Desativar" : "Reativar"}
-                </button>
+                />
               </div>
               {pending === row.id && (
                 <div className="fin-state-confirm">

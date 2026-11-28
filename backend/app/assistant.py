@@ -3,10 +3,11 @@
 import json
 import os
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -313,7 +314,12 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         )
         if name is None:
             raise HTTPException(404, "Organização não encontrada.")
-        context = {"organization": name, "screen": payload.screen, "transaction": None}
+        context = {
+            "organization": name,
+            "screen": payload.screen,
+            "transaction": None,
+            "today": datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
+        }
         target = {"raw_description": payload.messages[-1].content}
         if payload.transaction_id:
             row = transaction(connection, organization_id, payload.transaction_id)

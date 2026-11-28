@@ -21,6 +21,10 @@
 .fin-teaching-card .badge {
   display: inline-block;
   margin-bottom: 0.4rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 .fin-rule-badge {
   background: #dbeafe;

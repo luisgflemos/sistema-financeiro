@@ -347,6 +347,8 @@ CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorre
 "frequency":"ONCE|WEEKLY|MONTHLY|YEARLY","occurrences":12,"category":"nome","subcategory":"nome",
 "cost_center":"nome ou null","party":null,"account":null,"notes":null}.
 Pergunte somente os dados que faltam. Não invente valor, data inicial, quantidade, classificações ou centro.
+today é a data atual do sistema; use-a para interpretar datas relativas que o usuário definir claramente.
+Classificações podem ser resolvidas por nomes citados ou padrão inequívoco do histórico disponível, sempre mostrando a proposta. Se houver ambiguidade, pergunte.
 Conta e cliente são opcionais. Não confunda previsão com movimento bancário realizado.
 Retorne no máximo uma action por resposta. Não prepare comando financeiro para uma pergunta meramente conceitual.
 Se tratar de várias ações distintas, faça em sequência; não invente comandos de excluir/baixar/atualizar em massa.

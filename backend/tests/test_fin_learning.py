@@ -265,6 +265,64 @@ def test_memory_revision_prevents_overwriting_other_teachings(statements):
     assert stale.status_code == 409
 
 
+def test_chat_can_prepare_disabling_and_reactivation_without_writing_before_confirmation(
+    statements, monkeypatch
+):
+    client, connection, base, _ = statements
+    values = dimensions(client, base)
+    save(client, base, [teaching({"category_id": values["category_id"]})])
+
+    def ask(enabled):
+        monkeypatch.setattr(
+            assistant,
+            "generate_answer",
+            lambda *_: json.dumps(
+                {
+                    "answer": "Revise a mudança.",
+                    "action": {
+                        "kind": "KNOWLEDGE_STATE",
+                        "payload_json": json.dumps(
+                            {"title": "Critério sintético", "enabled": enabled}
+                        ),
+                    },
+                }
+            ),
+        )
+        result = client.post(
+            base + "/assistant/chat",
+            json={
+                "messages": [
+                    {"role": "user", "content": "Altere o estado do ensinamento sintético"}
+                ]
+            },
+        )
+        assert result.status_code == 200, result.text
+        return result.json()["action_proposal"]["payload"]
+
+    proposal = ask(False)
+    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+    body = {"enabled": proposal["enabled"], "expected_version": proposal["expected_version"]}
+    assert (
+        client.post(
+            base + "/assistant/knowledge/" + proposal["id"] + "/state-preview", json=body
+        ).status_code
+        == 200
+    )
+    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+    endpoint = base + "/assistant/knowledge/" + proposal["id"] + "/state"
+    assert client.post(endpoint, json=body).status_code == 200
+    assert client.post(endpoint, json=body).json()["repeated"]
+    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is False
+    reactivated = ask(True)
+    assert (
+        client.post(
+            endpoint, json={"enabled": True, "expected_version": reactivated["expected_version"]}
+        ).status_code
+        == 200
+    )
+    assert connection.scalar(text("SELECT enabled FROM fin_knowledge")) is True
+
+
 def test_entry_command_previews_and_reuses_planning_with_duplicate_and_retry_guards(
     statements, monkeypatch
 ):
