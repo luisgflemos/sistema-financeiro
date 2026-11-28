@@ -69,7 +69,7 @@ def test_realized_uses_latest_identification_excludes_neutral_and_planned_and_sh
         },
     )
     assert created.status_code == 201, created.text
-    movement = client.get(base + "/transactions").json()["rows"][0]
+    movement = client.get(base + "/transactions", params={"state": "all"}).json()["rows"][0]
     neutral = client.put(
         base + "/transactions/" + movement["id"] + "/identification",
         json={"movement_kind": "AUTOMATIC_PROCESS", "expected_version": movement["version"]},
@@ -97,7 +97,7 @@ def test_realized_uses_latest_identification_excludes_neutral_and_planned_and_sh
     new_center = client.post(base + "/cost-centers", json={"name": "Unidade Água"}).json()["id"]
     remaining = next(
         r
-        for r in client.get(base + "/transactions").json()["rows"]
+        for r in client.get(base + "/transactions", params={"state": "all"}).json()["rows"]
         if r["method"] and r["movement_kind"] == "NORMAL"
     )
     changed = client.put(

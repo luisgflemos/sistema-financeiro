@@ -111,10 +111,10 @@ def get_report(
     cost_center_id: UUID | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
 ):
-    with request.app.state.database.connect().execution_options(
-        isolation_level="REPEATABLE READ"
-    ) as connection:
-        with connection.begin():
+    with request.app.state.database.connect() as connection:
+        if not connection.in_transaction():
+            connection.execution_options(isolation_level="REPEATABLE READ")
+        with connection.begin_nested() if connection.in_transaction() else connection.begin():
             names, params, base_where, where, bounds = scope(
                 connection,
                 organization_id,
@@ -234,10 +234,10 @@ def get_details(
     unassigned_center: bool = False,
     page: int = Query(default=1, ge=1),
 ):
-    with request.app.state.database.connect().execution_options(
-        isolation_level="REPEATABLE READ"
-    ) as connection:
-        with connection.begin():
+    with request.app.state.database.connect() as connection:
+        if not connection.in_transaction():
+            connection.execution_options(isolation_level="REPEATABLE READ")
+        with connection.begin_nested() if connection.in_transaction() else connection.begin():
             _, params, _, where, _ = scope(
                 connection,
                 organization_id,
