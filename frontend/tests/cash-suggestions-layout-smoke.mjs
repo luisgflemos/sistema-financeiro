@@ -94,14 +94,12 @@ try {
       .waitFor();
     const august = table.getByRole("row").filter({ hasText: "ago." });
     assert.equal(await august.locator(".cash-date-pending").count(), 0);
-    const cells = await july
-      .locator("td")
-      .evaluateAll((cells) =>
-        cells.map((c) => ({
-          width: c.getBoundingClientRect().width,
-          align: getComputedStyle(c).textAlign,
-        })),
-      );
+    const cells = await july.locator("td").evaluateAll((cells) =>
+      cells.map((c) => ({
+        width: c.getBoundingClientRect().width,
+        align: getComputedStyle(c).textAlign,
+      })),
+    );
     assert.ok(cells[1].width > cells[2].width * 2);
     assert.ok(cells.slice(2, 6).every((c) => c.align === "center"));
     await page.screenshot({
