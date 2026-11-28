@@ -621,7 +621,7 @@ export function FinancialMonitor({
           </p>
         </div>
         <button
-          className={comparison ? "primary" : ""}
+          className="primary"
           onClick={() => {
             if (comparison) {
               setComparison(null);
