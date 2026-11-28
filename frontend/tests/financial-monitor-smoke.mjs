@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+async function api(path, body, method = "POST") {
+  const r = await fetch(
+    "http://127.0.0.1:8000" + path,
+    body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : undefined,
+  );
+  assert.ok(r.ok, await r.clone().text());
+  return r.json();
+}
+const org = await api("/organizations", { name: "Fluxo sintético" });
+const base = "/organizations/" + org.id;
+const account = await api(base + "/bank-accounts", {
+  label: "Conta sintética",
+  bank_code: "033",
+  branch: "0001",
+  account_number: "12345",
+  account_digit: "6",
+  currency: "BRL",
+  active: true,
+});
+const category = await api(base + "/categories", {
+  name: "Despesas Estruturais Sintéticas",
+  kind: "EXPENSE",
+});
+const sub = await api(base + "/subcategories", {
+  name: "Água Sintética",
+  category_id: category.id,
+});
+const center = await api(base + "/cost-centers", { name: "Unidade Sintética" });
+let csv =
+  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n";
+for (let m = 6; m >= 1; m--)
+  csv += `15/${String(m).padStart(2, "0")}/2026;AGUA SINTETICA;${m};-500;${10000 - m * 500}\n`;
+const files = [
+  {
+    file_name: "fluxo-sintetico.csv",
+    content: Buffer.from(csv).toString("base64"),
+  },
+];
+const preview = await api(base + "/statements/preview", { files });
+await api(base + "/statements/commit", { files, token: preview.token });
+for (const t of (await api(base + "/transactions")).rows)
+  await api(
+    base + "/transactions/" + t.id + "/identification",
+    {
+      category_id: category.id,
+      subcategory_id: sub.id,
+      cost_center_id: center.id,
+      movement_kind: "NORMAL",
+    },
+    "PUT",
+  );
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+try {
+  await page.goto("http://127.0.0.1:5173");
+  await page.evaluate(
+    (id) => localStorage.setItem("autovisao.organization", id),
+    org.id,
+  );
+  await page.reload();
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Gerencial", exact: true }).click();
+  await nav
+    .getByRole("button", { name: "Acompanhamento Financeiro", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Realizado por Mês", exact: true })
+    .waitFor();
+  assert.equal(
+    await page.getByRole("combobox", { name: "Cenário", exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByLabel("Acompanhamento de", { exact: true }).inputValue(),
+    "2026-01-15",
+  );
+  const table = page.locator(".monitor-pivot");
+  await table
+    .getByRole("button", {
+      name: "Expandir Despesas Estruturais Sintéticas",
+      exact: true,
+    })
+    .click();
+  await table
+    .getByRole("button", { name: "Expandir Água Sintética", exact: true })
+    .click();
+  const centerRow = table
+    .getByRole("row")
+    .filter({ hasText: "Unidade Sintética" });
+  await centerRow
+    .getByRole("button", {
+      name: /Ver lançamentos de Unidade Sintética em fev/,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("AGUA SINTETICA", { exact: true }).waitFor();
+  assert.match(await dialog.innerText(), /-R\$\s+500,00/);
+  await page.screenshot({
+    path: "import-layout-financial-monitor-details.png",
+    fullPage: true,
+  });
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  assert.match(await table.locator("tfoot").innerText(), /-R\$\s+3.000,00/);
+  await page.screenshot({
+    path: "import-layout-financial-monitor-desktop.png",
+    fullPage: true,
+  });
+  assert.equal(
+    await table
+      .locator("thead th")
+      .first()
+      .evaluate((e) => getComputedStyle(e).position),
+    "sticky",
+  );
+  await page
+    .getByRole("combobox", { name: "Classificação", exact: true })
+    .fill("Despesas Estruturais");
+  await page
+    .getByRole("option", {
+      name: "Despesas Estruturais Sintéticas",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("heading", { name: "Realizado por Mês", exact: true })
+    .waitFor();
+  await page
+    .getByRole("combobox", { name: "Subclassificação", exact: true })
+    .fill("Água");
+  await page
+    .getByRole("option", { name: "Água Sintética", exact: true })
+    .click();
+  await page
+    .getByLabel("Acompanhamento de", { exact: true })
+    .fill("2026-02-01");
+  await page
+    .getByLabel("Acompanhamento até", { exact: true })
+    .fill("2026-02-28");
+  await page.getByText("1 movimentos na seleção", { exact: true }).waitFor();
+  assert.match(await table.locator("tfoot").innerText(), /-R\$\s+500,00/);
+  await page
+    .getByRole("button", { name: "Expandir tudo", exact: true })
+    .click();
+  await page
+    .getByLabel("Pesquisar grupo de contas", { exact: true })
+    .fill("agua");
+  await page
+    .getByRole("button", { name: "Ver total de Água Sintética", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText("AGUA SINTETICA", { exact: true })
+    .waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Fechar", exact: true })
+    .click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.screenshot({
+    path: "import-layout-financial-monitor-mobile.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("combobox", { name: "Tipo de movimento realizado", exact: true })
+    .fill("Receitas");
+  await page.getByRole("option", { name: "Receitas", exact: true }).click();
+  await page
+    .getByText("Nenhum movimento identificado nesta seleção.", { exact: true })
+    .waitFor();
+  console.log(
+    "Acompanhamento: hierarquia, período histórico, filtros dependentes, sinais, composição e layout aprovados.",
+  );
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,225 @@
+.monitor-filters {
+  display: grid;
+  grid-template-columns:
+    repeat(4, minmax(120px, 1fr)) repeat(2, minmax(140px, 0.7fr))
+    auto;
+  gap: 0.65rem;
+  align-items: end;
+  padding: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.monitor-filters label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+.monitor-coverage {
+  font-size: 0.75rem;
+  color: #52647e;
+  margin: 0.5rem 0;
+}
+.monitor-pending {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #f1ca77;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #854d0e;
+  font-size: 0.8rem;
+}
+.monitor-table-toolbar {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.7rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.monitor-table-toolbar h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.monitor-table-toolbar small {
+  font-size: 0.72rem;
+  color: #52647e;
+}
+.monitor-table-toolbar > .search-select {
+  width: 210px;
+  flex-shrink: 0;
+}
+.monitor-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 150px;
+  position: relative;
+}
+.monitor-search svg {
+  position: absolute;
+  left: 10px;
+  color: #52647e;
+}
+.monitor-search input {
+  width: 100%;
+  padding-left: 34px;
+}
+.monitor-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+  min-height: 180px;
+  isolation: isolate;
+}
+.monitor-pivot {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  width: max-content;
+  font-variant-numeric: tabular-nums;
+}
+.monitor-pivot th,
+.monitor-pivot td {
+  min-width: 145px;
+  max-width: 220px;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.monitor-pivot th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 340px;
+  max-width: 420px;
+  white-space: normal;
+  text-align: left;
+  background: #fff;
+  z-index: 2;
+  border-right: 1px solid var(--line);
+}
+.monitor-pivot thead th {
+  position: sticky;
+  top: 0;
+  background: #f1f5f9;
+  z-index: 3;
+  font-size: 0.8rem;
+}
+.monitor-pivot thead th:first-child {
+  z-index: 4;
+  background: #f1f5f9;
+}
+.monitor-pivot .sortable-header-button {
+  white-space: normal;
+  justify-content: flex-end;
+  line-height: 1.35;
+}
+.monitor-pivot th:first-child .sortable-header-button {
+  justify-content: flex-start;
+}
+.monitor-classification th,
+.monitor-classification td {
+  background: #edf4fc;
+  font-weight: 700;
+}
+.monitor-pivot .monitor-classification th:first-child {
+  background: #edf4fc;
+}
+.monitor-tree {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+.monitor-toggle {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  min-width: 25px;
+  height: 25px;
+  min-height: 25px;
+  padding: 0;
+  border-radius: 5px;
+}
+.monitor-spacer {
+  width: 25px;
+  min-width: 25px;
+}
+.monitor-cell {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0;
+  min-height: 30px;
+  text-align: right;
+  color: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.monitor-cell:hover:not(:disabled) {
+  color: #087c44;
+  background: #eaf8ef;
+  text-decoration: underline;
+}
+.monitor-cell:disabled {
+  opacity: 1;
+  color: #94a3b8;
+}
+.monitor-pivot .monitor-total {
+  font-weight: 700;
+  background: #f7fafc;
+  border-left: 1px solid var(--line);
+}
+.monitor-pivot tfoot th,
+.monitor-pivot tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: #0c213d;
+  color: #fff;
+  font-weight: 700;
+  z-index: 3;
+}
+.monitor-pivot tfoot th:first-child {
+  background: #0c213d;
+  z-index: 4;
+}
+.monitor-more {
+  padding: 0.6rem 0.8rem;
+}
+.financial-monitor .monitor-panel {
+  overflow: hidden;
+}
+@media (max-width: 1200px) {
+  .monitor-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .monitor-table-toolbar {
+    flex-wrap: wrap;
+  }
+  .monitor-table-toolbar > div:first-child {
+    min-width: 170px;
+  }
+  .monitor-pivot th:first-child {
+    min-width: 290px;
+  }
+}
+@media (max-width: 650px) {
+  .monitor-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor-scroll {
+    max-height: 65vh;
+  }
+  .monitor-pivot th:first-child {
+    min-width: 210px;
+    max-width: 210px;
+  }
+  .monitor-table-toolbar > .search-select {
+    width: 100%;
+    flex-shrink: 1;
+  }
+  .monitor-search {
+    flex-basis: 100%;
+  }
+  .monitor-table-toolbar > .actions {
+    margin-left: auto;
+  }
+}

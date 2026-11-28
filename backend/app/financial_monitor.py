@@ -1,0 +1,311 @@
+"""Histórico gerencial realizado, sem previsões e sem mutações."""
+
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from sqlalchemy import text
+
+from app.cash_flow import catalogs
+from app.cash_forecast import add_month
+from app.transactions import LATEST
+
+router = APIRouter(prefix="/organizations/{organization_id}/financial-monitor", tags=["Gerencial"])
+ZERO = Decimal("0.00")
+BASE = (
+    """ FROM active_bank_transactions t
+    JOIN bank_accounts a ON a.id=t.account_id
+    JOIN import_files f ON f.id=t.import_file_id
+"""
+    + LATEST
+)
+IDENTIFIED = "i.method IS NOT NULL AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL AND i.subcategory_id IS NOT NULL"
+
+
+def scope(connection, org, start, end, account_id, category_id, subcategory_id, cost_center_id):
+    if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
+        raise HTTPException(404, "Organização não encontrada.")
+    names = catalogs(connection, org)
+    names["bank_accounts"] = [
+        dict(r)
+        for r in connection.execute(
+            text(
+                "SELECT id,label AS name,active FROM bank_accounts WHERE organization_id=:org AND currency='BRL' ORDER BY label"
+            ),
+            {"org": org},
+        ).mappings()
+    ]
+    for value, table in (
+        (account_id, "bank_accounts"),
+        (category_id, "categories"),
+        (subcategory_id, "subcategories"),
+        (cost_center_id, "cost_centers"),
+    ):
+        if value and not any(str(r["id"]) == str(value) for r in names[table]):
+            raise HTTPException(422, "Selecione filtros desta organização.")
+    if (
+        category_id
+        and subcategory_id
+        and not any(
+            str(r["id"]) == str(subcategory_id) and str(r["category_id"]) == str(category_id)
+            for r in names["subcategories"]
+        )
+    ):
+        raise HTTPException(422, "A subclassificação deve pertencer à classificação escolhida.")
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    params = {
+        "org": org,
+        "today": today,
+        "account": account_id,
+        "category": category_id,
+        "sub": subcategory_id,
+        "center": cost_center_id,
+    }
+    account_where = " a.organization_id=:org AND t.currency='BRL' AND t.posted_on<=:today"
+    if account_id:
+        account_where += " AND t.account_id=:account"
+    bounds = (
+        connection.execute(
+            text(
+                "SELECT min(t.posted_on) AS first, max(t.posted_on) AS last"
+                + BASE
+                + " WHERE"
+                + account_where
+            ),
+            params,
+        )
+        .mappings()
+        .one()
+    )
+    start = start or bounds["first"] or today.replace(day=1)
+    end = end or bounds["last"] or today
+    if start > end or end > today:
+        raise HTTPException(422, "Escolha um período histórico válido, até a data de hoje.")
+    if (end.year - start.year) * 12 + end.month - start.month > 239:
+        raise HTTPException(422, "Consulte até 20 anos por vez.")
+    params.update(start=start, end=end)
+    base_where = account_where + " AND t.posted_on BETWEEN :start AND :end"
+    where = base_where
+    for value, clause in (
+        (category_id, "i.category_id=:category"),
+        (subcategory_id, "i.subcategory_id=:sub"),
+        (cost_center_id, "i.cost_center_id=:center"),
+    ):
+        if value:
+            where += " AND " + clause
+    return names, params, base_where, where, bounds
+
+
+@router.get("")
+def get_report(
+    organization_id: UUID,
+    request: Request,
+    start: date | None = None,
+    end: date | None = None,
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
+    subcategory_id: UUID | None = None,
+    cost_center_id: UUID | None = None,
+    direction: Literal["CREDIT", "DEBIT"] | None = None,
+):
+    with request.app.state.database.connect().execution_options(
+        isolation_level="REPEATABLE READ"
+    ) as connection:
+        with connection.begin():
+            names, params, base_where, where, bounds = scope(
+                connection,
+                organization_id,
+                start,
+                end,
+                account_id,
+                category_id,
+                subcategory_id,
+                cost_center_id,
+            )
+            if direction:
+                where += " AND t.direction=:direction"
+                params["direction"] = direction
+            rows = (
+                connection.execute(
+                    text(
+                        """SELECT date_trunc('month',t.posted_on)::date AS month,
+                t.direction,i.category_id,i.subcategory_id,i.cost_center_id,
+                sum(t.amount) AS amount,count(*) AS count
+                """
+                        + BASE
+                        + " WHERE "
+                        + where
+                        + " AND "
+                        + IDENTIFIED
+                        + " GROUP BY 1,2,3,4,5 ORDER BY 2,3,4,5,1"
+                    ),
+                    params,
+                )
+                .mappings()
+                .all()
+            )
+            pending = (
+                connection.execute(
+                    text(
+                        "SELECT count(*) AS count,coalesce(sum(t.amount),0) AS amount"
+                        + BASE
+                        + " WHERE "
+                        + base_where
+                        + " AND (i.method IS NULL OR (i.movement_kind='NORMAL' AND (i.category_id IS NULL OR i.subcategory_id IS NULL)))"
+                    ),
+                    params,
+                )
+                .mappings()
+                .one()
+            )
+            groups = {}
+            credits, debits = ZERO, ZERO
+            for row in rows:
+                key = (
+                    row["direction"],
+                    str(row["category_id"]),
+                    str(row["subcategory_id"]),
+                    str(row["cost_center_id"] or ""),
+                )
+                group = groups.setdefault(
+                    key,
+                    {
+                        "direction": row["direction"],
+                        "category_id": row["category_id"],
+                        "subcategory_id": row["subcategory_id"],
+                        "cost_center_id": row["cost_center_id"],
+                        "months": {},
+                        "count": 0,
+                    },
+                )
+                amount = row["amount"] * (-1 if row["direction"] == "DEBIT" else 1)
+                group["months"][str(row["month"])] = f"{amount:.2f}"
+                group["count"] += row["count"]
+                if row["direction"] == "CREDIT":
+                    credits += row["amount"]
+                else:
+                    debits -= row["amount"]
+            months = []
+            day = params["start"].replace(day=1)
+            while day <= params["end"]:
+                last = add_month(day, 1) - timedelta(days=1)
+                months.append(
+                    {
+                        "date": day,
+                        "partial": params["start"] > day
+                        or params["end"] < last
+                        or not bounds["last"]
+                        or bounds["last"] < last,
+                    }
+                )
+                day = add_month(day, 1)
+            return {
+                "start": params["start"],
+                "end": params["end"],
+                "last_imported": bounds["last"],
+                "months": months,
+                "rows": list(groups.values()),
+                "catalogs": names,
+                "count": sum(r["count"] for r in rows),
+                "totals": {
+                    "credit": f"{credits:.2f}",
+                    "debit": f"{debits:.2f}",
+                    "net": f"{credits + debits:.2f}",
+                },
+                "pending": {"count": pending["count"], "amount": f"{pending['amount']:.2f}"},
+            }
+
+
+@router.get("/details")
+def get_details(
+    organization_id: UUID,
+    request: Request,
+    start: date,
+    end: date,
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
+    subcategory_id: UUID | None = None,
+    cost_center_id: UUID | None = None,
+    direction: Literal["CREDIT", "DEBIT"] | None = None,
+    search: str = Query(default="", max_length=200),
+    unassigned_center: bool = False,
+    page: int = Query(default=1, ge=1),
+):
+    with request.app.state.database.connect().execution_options(
+        isolation_level="REPEATABLE READ"
+    ) as connection:
+        with connection.begin():
+            _, params, _, where, _ = scope(
+                connection,
+                organization_id,
+                start,
+                end,
+                account_id,
+                category_id,
+                subcategory_id,
+                cost_center_id,
+            )
+            where += " AND " + IDENTIFIED
+            if direction:
+                where += " AND t.direction=:direction"
+                params["direction"] = direction
+            detail_base = BASE
+            if search:
+                import unicodedata
+
+                value = "".join(
+                    c for c in unicodedata.normalize("NFD", search) if not unicodedata.combining(c)
+                ).lower()
+                params["search"] = (
+                    "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                )
+                detail_base += " JOIN categories c ON c.id=i.category_id JOIN subcategories s ON s.id=i.subcategory_id LEFT JOIN cost_centers cc ON cc.id=i.cost_center_id"
+                where += " AND lower(translate(concat_ws(' ',c.name,s.name,coalesce(cc.name,'Sem centro de custos')),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇáàâãäéèêëíìîïóòôõöúùûüç','AAAAAEEEEIIIIOOOOOUUUUCaaaaaeeeeiiiiooooouuuuc')) LIKE :search"
+            if unassigned_center:
+                where += " AND i.cost_center_id IS NULL"
+            total = (
+                connection.execute(
+                    text(
+                        "SELECT count(*) AS count,coalesce(sum(CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END),0) AS amount"
+                        + detail_base
+                        + " WHERE "
+                        + where
+                    ),
+                    params,
+                )
+                .mappings()
+                .one()
+            )
+            rows = (
+                connection.execute(
+                    text(
+                        """SELECT t.id,t.posted_on,t.raw_description,t.direction,
+                t.amount,a.label AS account_name,f.file_name,t.source_row,i.notes,
+                CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END AS signed_amount
+                """
+                        + detail_base
+                        + " WHERE "
+                        + where
+                        + " ORDER BY t.posted_on DESC,t.id LIMIT 100 OFFSET :offset"
+                    ),
+                    {**params, "offset": (page - 1) * 100},
+                )
+                .mappings()
+                .all()
+            )
+            return {
+                "rows": [
+                    {
+                        **r,
+                        "amount": f"{r['amount']:.2f}",
+                        "signed_amount": f"{r['signed_amount']:.2f}",
+                    }
+                    for r in rows
+                ],
+                "total": total["count"],
+                "amount": f"{total['amount']:.2f}",
+                "page": page,
+            }

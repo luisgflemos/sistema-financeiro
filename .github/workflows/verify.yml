@@ -45,6 +45,7 @@ jobs:
           node tests/bank-balances-smoke.mjs
           node tests/currency-signs.mjs
           node tests/global-signs-smoke.mjs
+          node tests/financial-monitor-smoke.mjs
           node tests/cash-flow-smoke.mjs
           node tests/cash-rules-smoke.mjs
           node tests/cash-suggestions-layout-smoke.mjs

@@ -12,6 +12,7 @@ import { api } from "./api";
 import { Modal } from "./modal";
 import { Brand } from "./brand";
 import { CashFlowPage } from "./cash-flow-page";
+import { FinancialMonitor } from "./financial-monitor";
 import { CatalogWorkspace } from "./catalog-workspace";
 import { catalogIds, catalogs } from "./catalogs";
 import { TransactionsWorkspace } from "./transactions-workspace";
@@ -93,7 +94,7 @@ function App({ onLogout }: { onLogout?: () => void }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [catalog, setCatalog] = useState<
-    CatalogId | "transactions" | "cash-flow"
+    CatalogId | "transactions" | "cash-flow" | "financial-monitor"
   >("bank-accounts");
   const [lastCatalog, setLastCatalog] = useState<CatalogId>("bank-accounts");
   const [openMenu, setOpenMenu] = useState<
@@ -251,6 +252,18 @@ function App({ onLogout }: { onLogout?: () => void }) {
             <div id="managerial-sidebar-menu" className="side-submenu">
               <button
                 type="button"
+                aria-current={
+                  catalog === "financial-monitor" ? "page" : undefined
+                }
+                onClick={() => {
+                  setCatalog("financial-monitor");
+                  setCreating(false);
+                }}
+              >
+                Acompanhamento Financeiro
+              </button>
+              <button
+                type="button"
                 aria-current={catalog === "cash-flow" ? "page" : undefined}
                 onClick={() => {
                   setCatalog("cash-flow");
@@ -266,7 +279,7 @@ function App({ onLogout }: { onLogout?: () => void }) {
       <main>
         <header className="toolbar">
           <span className="toolbar-title">
-            {catalog === "cash-flow"
+            {catalog === "cash-flow" || catalog === "financial-monitor"
               ? "Gerencial"
               : catalog === "transactions"
                 ? "Transações"
@@ -337,6 +350,11 @@ function App({ onLogout }: { onLogout?: () => void }) {
                 Nova organização
               </button>
             </>
+          ) : catalog === "financial-monitor" ? (
+            <FinancialMonitor
+              key={organizationId}
+              organizationId={organizationId}
+            />
           ) : catalog === "cash-flow" ? (
             <CashFlowPage
               key={organizationId}
@@ -362,11 +380,13 @@ function App({ onLogout }: { onLogout?: () => void }) {
           key={organizationId}
           organizationId={organizationId}
           screen={
-            catalog === "cash-flow"
-              ? "Fluxo de Caixa"
-              : catalog === "transactions"
-                ? "Transações"
-                : catalogs[catalog].label
+            catalog === "financial-monitor"
+              ? "Acompanhamento Financeiro"
+              : catalog === "cash-flow"
+                ? "Fluxo de Caixa"
+                : catalog === "transactions"
+                  ? "Transações"
+                  : catalogs[catalog].label
           }
         />
       )}
