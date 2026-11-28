@@ -81,6 +81,28 @@ const monthLabel = (value: string) =>
     month: "short",
     year: "numeric",
   });
+const compactMonth = (value: string) =>
+  new Date(value + "T12:00:00")
+    .toLocaleDateString("pt-BR", { month: "short" })
+    .replace(".", "") +
+  "/" +
+  value.slice(2, 4);
+const partialPeriod = (report: Report, month: string) => {
+  const last = new Date(
+    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
+  )
+    .toISOString()
+    .slice(0, 10);
+  const start = report.start > month ? report.start : month;
+  const end = [last, report.end, report.last_imported ?? report.end].sort()[0];
+  return (
+    compactMonth(month) +
+    ": dados de " +
+    brazilDate(start) +
+    " a " +
+    brazilDate(end)
+  );
+};
 const normalized = (text: string) =>
   text
     .normalize("NFD")
@@ -472,6 +494,16 @@ export function FinancialMonitor({
                 />
               </div>
             </div>
+            {data.months.some((m) => m.partial) && (
+              <p className="monitor-partial-note">
+                * Período parcial —{" "}
+                {data.months
+                  .filter((m) => m.partial)
+                  .map((m) => partialPeriod(data, m.date))
+                  .join("; ")}
+                .
+              </p>
+            )}
             {!visible.length ? (
               <p className="empty">
                 Nenhum movimento identificado nesta seleção.
@@ -483,24 +515,25 @@ export function FinancialMonitor({
                     <tr>
                       <SortHeader
                         field="label"
-                        label="Classificação / Subclassificação / Centro de Custos"
+                        label="Grupo de Contas"
                         order={sorting.order}
                         onChange={sorting.change}
                       />
                       {data.months.map((m) => (
                         <SortHeader
                           key={m.date}
-                          field={m.date}
-                          label={
-                            monthLabel(m.date) + (m.partial ? " · Parcial" : "")
+                          description={
+                            m.partial ? partialPeriod(data, m.date) : undefined
                           }
+                          field={m.date}
+                          label={compactMonth(m.date) + (m.partial ? "*" : "")}
                           order={sorting.order}
                           onChange={sorting.change}
                         />
                       ))}
                       <SortHeader
                         field="total"
-                        label="Total do Período"
+                        label="Total"
                         order={sorting.order}
                         onChange={sorting.change}
                       />

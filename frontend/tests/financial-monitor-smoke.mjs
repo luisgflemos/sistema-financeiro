@@ -83,6 +83,32 @@ try {
     "2026-01-15",
   );
   const table = page.locator(".monitor-pivot");
+  assert.equal(
+    await table.locator("thead th").first().innerText(),
+    "Grupo de Contas",
+  );
+  const partialHeader = table
+    .locator("thead button")
+    .filter({ hasText: "jan/26*" });
+  assert.match(await partialHeader.getAttribute("title"), /15\/01\/2026/);
+  assert.match(
+    await page.locator(".monitor-partial-note").innerText(),
+    /jan\/26/,
+  );
+  assert.equal(
+    await table
+      .locator("tbody td")
+      .first()
+      .evaluate((e) => getComputedStyle(e).textAlign),
+    "center",
+  );
+  assert.equal(
+    await table
+      .locator(".monitor-cell")
+      .first()
+      .evaluate((e) => getComputedStyle(e).textAlign),
+    "center",
+  );
   await table
     .getByRole("button", {
       name: "Expandir Despesas Estruturais Sintéticas",

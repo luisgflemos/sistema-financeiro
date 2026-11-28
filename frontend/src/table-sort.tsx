@@ -54,11 +54,13 @@ export function useTableSort(field: string, direction: "asc" | "desc" = "asc") {
 export function SortHeader({
   field,
   label,
+  description,
   order,
   onChange,
 }: {
   field: string;
   label: string;
+  description?: string;
   order: TableOrder;
   onChange: (field: string) => void;
 }) {
@@ -85,8 +87,8 @@ export function SortHeader({
         type="button"
         className="sortable-header-button"
         data-active={active}
-        aria-label={`Ordenar por ${label}: ${next}`}
-        title={`Ordenar por ${label} (${next})`}
+        aria-label={`Ordenar por ${label}: ${next}${description ? ". " + description : ""}`}
+        title={description ?? `Ordenar por ${label} (${next})`}
         onClick={() => onChange(field)}
       >
         {label}

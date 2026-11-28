@@ -82,14 +82,14 @@
   max-width: 220px;
   padding: 0.5rem 0.65rem;
   border-bottom: 1px solid var(--line);
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
 }
 .monitor-pivot th:first-child {
   position: sticky;
   left: 0;
-  min-width: 340px;
-  max-width: 420px;
+  min-width: 260px;
+  max-width: 280px;
   white-space: normal;
   text-align: left;
   background: #fff;
@@ -109,7 +109,7 @@
 }
 .monitor-pivot .sortable-header-button {
   white-space: normal;
-  justify-content: flex-end;
+  justify-content: center;
   line-height: 1.35;
 }
 .monitor-pivot th:first-child .sortable-header-button {
@@ -149,7 +149,7 @@
   background: transparent;
   padding: 0.3rem 0;
   min-height: 30px;
-  text-align: right;
+  text-align: center;
   color: inherit;
   font-weight: inherit;
   white-space: nowrap;
@@ -198,7 +198,7 @@
     min-width: 170px;
   }
   .monitor-pivot th:first-child {
-    min-width: 290px;
+    min-width: 240px;
   }
 }
 @media (max-width: 650px) {
@@ -226,4 +226,16 @@
 
 .financial-monitor .monitor-table-toolbar .monitor-search input {
   padding-left: 34px;
+}
+
+.monitor-tree > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.monitor-partial-note {
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.72rem;
+  color: #52647e;
+  border-bottom: 1px solid var(--line);
 }
