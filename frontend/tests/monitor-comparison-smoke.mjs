@@ -52,10 +52,11 @@ const revenueSub = await api(base + "/subcategories", {
 const center = await api(base + "/cost-centers", { name: "Unidade Sintética" });
 let csv =
   "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n";
-for (let m = 6; m >= 1; m--)
-  csv += `15/${String(m).padStart(2, "0")}/2026;AGUA SINTETICA;${m};${m === 6 ? "-550" : "-500"};${10000 - m * 500}\n`;
-csv +=
-  "20/06/2026;RECEITA NOVA;novo;200;7100\n18/05/2026;DESPESA ANTIGA;antigo;-100;7000\n";
+for (let m = 6; m >= 1; m--) {
+  if (m === 6) csv += "20/06/2026;RECEITA NOVA;novo;200;7050\n";
+  if (m === 5) csv += "18/05/2026;DESPESA ANTIGA;antigo;-100;7400\n";
+  csv += `15/${String(m).padStart(2, "0")}/2026;AGUA SINTETICA;${m};${m === 6 ? "-550" : "-500"};${m === 6 ? 6850 : 10000 - m * 500}\n`;
+}
 const files = [
   {
     file_name: "fluxo-sintetico.csv",
