@@ -39,8 +39,7 @@ export const ruleLabels: Record<string, string> = {
   PERCENT: "Acréscimo ou Redução Percentual",
   AMOUNT: "Definir Valor Mensal",
   FIXED: "Tratar como Despesa Fixa",
-  VARIABLE: "Usar Comportamento Variável",
-  RESET: "Restaurar Previsão Original do Fin",
+  RESET: "Usar Projeção do Fin",
 };
 export function openCashRule(keys: string[], extra: Partial<CashRule> = {}) {
   window.dispatchEvent(
@@ -185,6 +184,12 @@ export function CashRuleEditor({
           <p className="error">
             O recorte mudou ou algum grupo não está disponível. Volte à agenda e
             selecione novamente.
+          </p>
+        )}
+        {rule.operation === "RESET" && (
+          <p className="cash-view-warning">
+            Desfaz os ajustes manuais no período selecionado e retoma a sugestão
+            original do Fin, conforme os padrões históricos.
           </p>
         )}
         <fieldset disabled={busy}>
@@ -394,7 +399,7 @@ export function CashRuleEditor({
             </div>
             <small>
               Vigência: {brazilDate(rule.from_on)} a {brazilDate(rule.until_on)}
-              . Restaurar recupera a estimativa original atual do Fin.
+              . Usar Projeção do Fin recupera a sugestão original atual.
             </small>
           </div>
         )}

@@ -157,11 +157,11 @@ def generate_answer(messages, context):
                         """
 No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposal":null}.
 Se o usuário pedir claramente uma intervenção na projeção, pode preparar proposal:
-{"refs":["G1"],"from_on":"AAAA-MM-DD","until_on":"AAAA-MM-DD","operation":"EXCLUDE|PERCENT|AMOUNT|FIXED|VARIABLE|RESET","value":null,"reason":"motivo"}.
+{"refs":["G1"],"from_on":"AAAA-MM-DD","until_on":"AAAA-MM-DD","operation":"EXCLUDE|PERCENT|AMOUNT|FIXED|RESET","value":null,"reason":"motivo"}.
 Use exclusivamente refs de projection_groups; selecione todos os grupos explicitamente pedidos.
 Refs C/S/N cobrem classificações/subclassificações/naturezas inteiras; use-as para pedidos de todos os grupos. G contém só detalhes de até 200 grupos; nunca use essa amostra como se fosse toda a base. Não exiba refs na resposta legível.
 EXCLUDE desconsidera estimativas; RESET restaura original; PERCENT aceita valor negativo para redução, positivo para acréscimo; AMOUNT é orçamento mensal POR GRUPO.
-FIXED sem value usa mediana histórica por grupo, sem sazonalidade/tendência; VARIABLE usa histórico variável.
+FIXED sem value usa mediana histórica por grupo, sem sazonalidade/tendência. Para usar a projeção do Fin, proponha RESET: desfaz ajustes manuais e retoma o comportamento original escolhido pelo motor. Não proponha VARIABLE.
 Nunca invente percentual ou valor. Em ambiguidades, pergunte e deixe proposal null.
 Datas devem estar no horizonte e depois de as_of; corte significa EXCLUDE a partir da data pedida até end.
 Se não informou período, use editable_from até end do horizonte visível. Não trate pergunta explicativa como autorização de alteração.
@@ -548,3 +548,4 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             else:
                 answer += "\nNão foi preparada uma alteração válida; use Revisar Projeção para ajustar manualmente."
     return {"answer": answer, "cash_proposal": proposal}
+
