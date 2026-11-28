@@ -472,14 +472,18 @@ def test_cash_date_preparation_preserves_due_and_covers_projection(flow_data):
     assert not after["overdue"]
     assert after["totals"]["registered_credit"] == "100.00"
     assert after["totals"]["registered_debit"] == "100.00"
-    assert after["totals"]["forecast_debit"] == "900.00"
-    assert after["closing"] == "6100.00"
+    # An old overdue debt is additional to this month's habitual expenses.
+    assert after["totals"]["forecast_debit"] == "1000.00"
+    assert after["closing"] == "6000.00"
     assert all(
         i["due_on"] == "2026-06-20" and i["date"] == "2026-07-10" for i in after["open_entries"]
     )
     assert (
         connection.scalar(
-            text("SELECT count(*) FROM audit_events WHERE entity_type='cash_entry_dates'")
+            text(
+                "SELECT count(*) FROM audit_events WHERE entity_type='cash_entry_dates' AND organization_id=:org"
+            ),
+            {"org": base.split("/")[-1]},
         )
         == 2
     )
@@ -533,3 +537,26 @@ def test_cash_dates_validate_batch_atomically_and_reappear_when_expired(flow_dat
     assert client.post(base + "/cash-flow/dates", json=payload).status_code == 201
     later = client.get(base + "/cash-flow", params={**filters, "as_of": "2026-07-11"}).json()
     assert len(later["overdue"]) == 2 and later["incomplete"]
+
+
+def test_rescheduling_keeps_original_budget_coverage_not_new_month():
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 1), {"a": date(2026, 1, 1)})
+    entry = {
+        "id": "e",
+        "due_on": date(2026, 8, 5),
+        "original_due_on": date(2026, 7, 15),
+        "outstanding": "500.00",
+        "direction": "DEBIT",
+        "category_id": "c",
+        "subcategory_id": "s",
+        "account_id": "a",
+        "cost_center_id": "cc",
+    }
+    budgets, items = project(patterns, rows, [entry], date(2026, 7, 1), date(2026, 8, 31), {})
+    assert budgets[0]["registered"] == 500 and budgets[1]["registered"] == 0
+    assert [(i["date"], i["amount"]) for i in items] == [(date(2026, 8, 15), Decimal(500))]
+    # June's old debt moved to July does not suppress the new July water bill.
+    old = {**entry, "due_on": date(2026, 7, 5), "original_due_on": date(2026, 6, 15)}
+    _, items = project(patterns, rows, [old], date(2026, 7, 1), date(2026, 8, 31), {})
+    assert sum(i["amount"] for i in items) == 1000

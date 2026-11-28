@@ -127,7 +127,23 @@ def report(connection, org, filters):
         e["original_due_on"] = original
         e["due_on"] = scheduled["expected_on"] if scheduled else original
         e["cash_revision"] = hashlib.sha256(
-            f"{e['id']}:{original}:{e['outstanding']}:{scheduled['id'] if scheduled else ''}".encode()
+            (
+                f"{e['id']}:{original}:{e['outstanding']}:{scheduled['id'] if scheduled else ''}"
+                + str(
+                    tuple(
+                        e.get(k)
+                        for k in (
+                            "description",
+                            "direction",
+                            "category_id",
+                            "subcategory_id",
+                            "cost_center_id",
+                            "account_id",
+                            "party_id",
+                        )
+                    )
+                )
+            ).encode()
         ).hexdigest()
     # Recorte como era conhecido na data-base: não usar movimentos futuros no treinamento.
     learned = [r for r in history if r["posted_on"] <= as_of]

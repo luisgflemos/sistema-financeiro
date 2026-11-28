@@ -396,7 +396,7 @@ export function CashAgenda({
   filters: Filters;
   onDetail: (title: string, items: Item[]) => void;
 }) {
-  const [mode, setMode] = useState("weekly"),
+  const [mode, setMode] = useState("monthly"),
     [group, setGroup] = useState("category"),
     [origin, setOrigin] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(

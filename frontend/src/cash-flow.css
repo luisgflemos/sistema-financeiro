@@ -444,3 +444,65 @@
     min-width: 7rem;
   }
 }
+.cash-tree-toggle {
+  min-height: 1.6rem;
+  line-height: 1;
+  aspect-ratio: 1;
+  padding: 0;
+}
+.cash-tree-label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cash-pivot th:first-child {
+  min-width: 15rem;
+  max-width: 18rem;
+}
+.cash-pivot td:last-child,
+.cash-pivot thead th:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: white;
+  min-width: 5.2rem;
+}
+.cash-pivot td.actions {
+  display: table-cell;
+  white-space: nowrap;
+}
+.cash-pivot .cash-root td:last-child {
+  background: #eef4fa;
+}
+.cash-pivot thead th:last-child {
+  background: #f1f5f9;
+}
+.cash-pivot tfoot td:last-child {
+  background: #0c203b;
+}
+.form-modal:has(.cash-prep-table) {
+  width: min(66rem, calc(100vw - 2rem));
+  max-width: 66rem;
+}
+.form-modal:has(.cash-prep-table) > label {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.7rem 0;
+}
+.cash-prep-controls label:last-child {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cash-prep-controls input[type="checkbox"] {
+  width: auto;
+}
+@media (max-width: 600px) {
+  .cash-pivot th:first-child {
+    min-width: 11rem;
+    max-width: 12rem;
+  }
+  .cash-pivot td:last-child,
+  .cash-pivot thead th:last-child {
+    position: static;
+  }
+}

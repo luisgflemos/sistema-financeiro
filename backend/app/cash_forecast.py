@@ -184,7 +184,7 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
         for budget in budgets:
             dims = budget["dimensions"]
             if (
-                month(entry["due_on"]) != budget["period"]
+                month(entry.get("original_due_on", entry["due_on"])) != budget["period"]
                 or entry["direction"] != dims["direction"]
             ):
                 continue
