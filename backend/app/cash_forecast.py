@@ -3,6 +3,8 @@
 import calendar
 import hashlib
 import json
+import re
+import unicodedata
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -63,7 +65,7 @@ def distribute(amount, days, weights):
     return [(d, Decimal(v) / 100) for d, v in zip(days, values, strict=True) if v]
 
 
-def learn(history, as_of, account_starts):
+def learn(history, as_of, account_starts, labels=None):
     groups = defaultdict(list)
     for row in history:
         if (
@@ -112,11 +114,36 @@ def learn(history, as_of, account_starts):
             annual[m.month].append(
                 sum((r["amount"] for r in rows if month(r["posted_on"]) == m), ZERO)
             )
+        positive = [v for v in values if v > 0][-3:]
+        fixed_base = sorted(positive)[len(positive) // 2]
+        label = (
+            unicodedata.normalize("NFKD", (labels or {}).get(key[3], ""))
+            .encode("ascii", "ignore")
+            .decode()
+            .lower()
+        )
+        named_fixed = bool(
+            re.search(
+                r"\b(consultoria|salarios?|alugue[l]|contabilidade|pro labore|condominio)\b", label
+            )
+        )
+        fixed = key[1] == "DEBIT" and (named_fixed or deviation <= Decimal(".15"))
         patterns.append(
             {
                 "key": pattern_key(key),
                 "dimensions": dict(zip(DIMS, key, strict=True)),
                 "base": cents(base),
+                "fixed_base": cents(fixed_base),
+                "nature": "fixed" if fixed else "variable",
+                "nature_reason": "Hipótese de despesa fixa pelo nome da subclassificação; revise a premissa."
+                if named_fixed
+                else "Hipótese fixa pela estabilidade dos totais mensais observados."
+                if fixed
+                else "Comportamento variável; despesa sem sazonalidade automática.",
+                "month_days": {
+                    d: sum((r["amount"] for r in recent_rows if r["posted_on"].day == d), ZERO)
+                    for d in sorted(set(days))
+                },
                 "trend": trend,
                 "confidence": confidence,
                 "observed_months": observed,
@@ -144,7 +171,13 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
             annual = pattern["annual"].get(period.month, [])
             all_annual = [v for values in pattern["annual"].values() for v in values]
             seasonal = ONE
-            if len(annual) >= 2 and sum(all_annual, ZERO) > 0:
+            fixed = pattern.get("nature") == "fixed"
+            if (
+                dims["direction"] == "CREDIT"
+                and not fixed
+                and len(annual) >= 2
+                and sum(all_annual, ZERO) > 0
+            ):
                 seasonal = clamp(
                     (sum(annual, ZERO) / len(annual)) / (sum(all_annual, ZERO) / len(all_annual)),
                     ".50",
@@ -153,10 +186,14 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
                 seasonal = ONE + (seasonal - ONE) / 2
             spread = clamp(pattern["deviation"] / 100, ".05", ".30")
             scenario_factor = ONE
-            if scenario != "base":
+            if scenario != "base" and not fixed:
                 favorable = (scenario == "optimistic") == (dims["direction"] == "CREDIT")
                 scenario_factor = ONE + (spread if favorable else -spread)
-            target = cents(pattern["base"] * pattern["trend"] * seasonal * scenario_factor)
+            target = cents(
+                pattern.get("fixed_base", pattern["base"])
+                if fixed
+                else pattern["base"] * pattern["trend"] * seasonal * scenario_factor
+            )
             decision = decisions.get((pattern["key"], period))
             if decision and decision["action"] == "ADJUST":
                 target = decision["amount"]
@@ -181,6 +218,7 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
     # Cada compromisso cobre uma única vez a estimativa compatível, inclusive sem conta/centro.
     for entry in sorted(entries, key=lambda e: (str(e["due_on"]), str(e["id"]))):
         remaining = Decimal(entry["outstanding"])
+        eligible = []
         for budget in budgets:
             dims = budget["dimensions"]
             if (
@@ -193,19 +231,30 @@ def project(patterns, history, entries, as_of, until, decisions, scenario="base"
                 for k in ("account_id", "category_id", "subcategory_id", "cost_center_id")
             ):
                 continue
+            eligible.append(budget)
             cover = min(remaining, budget["remaining"])
             budget["registered"] += cover
             budget["remaining"] -= cover
             remaining -= cover
             if remaining <= 0:
                 break
+        if remaining > 0 and eligible:
+            eligible[0]["registered"] += remaining
     items = []
     for budget in budgets:
         period = budget["period"]
         # Distribuir o mês inteiro antes do recorte da janela, sem concentrar valores no último dia.
         first = max(period, as_of + timedelta(days=1))
         last = add_month(period, 1) - timedelta(days=1)
-        if budget["frequent"]:
+        if budget.get("nature") == "fixed":
+            calendar_weights = defaultdict(lambda: ZERO)
+            for day, weight in budget.get("month_days", {budget["typical_day"]: ONE}).items():
+                due = date(period.year, period.month, min(int(day), last.day))
+                if due >= first:
+                    calendar_weights[due] += weight
+            days = sorted(calendar_weights)
+            weights = [calendar_weights[d] for d in days]
+        elif budget["frequent"]:
             days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
             weights = [budget["weekdays"][d.weekday()] for d in days]
             if not sum(weights, ZERO):

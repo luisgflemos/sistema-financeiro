@@ -1,5 +1,13 @@
 import { Fragment, useEffect, useState } from "react";
-import { Sparkles, Eye, Plus, Minus } from "lucide-react";
+import {
+  Sparkles,
+  Eye,
+  Plus,
+  Minus,
+  SlidersHorizontal,
+  RotateCcw,
+} from "lucide-react";
+import { openCashRule } from "./cash-rule-editor";
 import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
@@ -486,6 +494,14 @@ export function CashAgenda({
           (!layer || i.layer === layer),
       )
       .reduce((s, i) => s + cents(i.amount), 0n);
+  const originalSum = (rows: Item[], period?: string) =>
+    rows
+      .filter(
+        (i) =>
+          i.layer === "forecast" &&
+          (!period || bucket(i.date, mode) === period),
+      )
+      .reduce((s, i) => s + cents(i.original_amount ?? i.amount), 0n);
   const net = (rows: Item[], p?: string) =>
     sum(
       rows.filter((i) => i.direction === "CREDIT"),
@@ -521,9 +537,28 @@ export function CashAgenda({
     if (shown++ >= limit) return null;
     const reg = sum(node.items, undefined, "registered"),
       fin = sum(node.items, undefined, "forecast");
+    const keys = [
+      ...new Set(
+        node.items
+          .map((i) => i.pattern_key)
+          .filter((k): k is string => Boolean(k)),
+      ),
+    ];
+    const manual = node.items.some((i) => i.manual),
+      excluded =
+        node.items.length > 0 && node.items.every((i) => i.excluded_by_user);
     return (
       <Fragment key={node.key}>
-        <tr className={depth === 0 ? "cash-root" : ""}>
+        <tr
+          className={
+            (depth === 0 ? "cash-root " : "") +
+            (excluded
+              ? "cash-user-excluded"
+              : manual
+                ? "cash-user-revised"
+                : "")
+          }
+        >
           <th scope="row">
             <div
               className="cash-tree-label"
@@ -571,15 +606,35 @@ export function CashAgenda({
             {reg > 0n && (
               <span className="cash-tag registered">Cadastrado</span>
             )}
-            {fin > 0n && (
+            {fin > 0n && !manual && (
               <span className="cash-tag forecast">Estimativa Fin</span>
+            )}
+            {manual && (
+              <span
+                className={"cash-tag " + (excluded ? "excluded" : "revised")}
+              >
+                {excluded ? "Desconsiderada" : "Revisada pelo Usuário"}
+              </span>
             )}
           </td>
           {periods.map((p) => (
-            <td key={p}>
+            <td
+              key={p}
+              className={
+                node.items
+                  .filter((i) => bucket(i.date, mode) === p)
+                  .some((i) => i.manual)
+                  ? node.items
+                      .filter((i) => bucket(i.date, mode) === p)
+                      .every((i) => i.excluded_by_user)
+                    ? "cash-user-excluded"
+                    : "cash-user-revised"
+                  : ""
+              }
+            >
               <button
                 className="cash-cell"
-                disabled={!sum(node.items, p)}
+                disabled={!sum(node.items, p) && !originalSum(node.items, p)}
                 onClick={() =>
                   onDetail(
                     node.label + " · " + periodLabel(p),
@@ -587,7 +642,19 @@ export function CashAgenda({
                   )
                 }
               >
-                {sum(node.items, p) ? money(sum(node.items, p)) : "—"}
+                {sum(node.items, p) || originalSum(node.items, p)
+                  ? money(sum(node.items, p))
+                  : "—"}
+                {manual &&
+                  originalSum(node.items, p) !==
+                    sum(
+                      node.items.filter((i) => i.layer === "forecast"),
+                      p,
+                    ) && (
+                    <small className="cash-original">
+                      Fin: {money(originalSum(node.items, p))}
+                    </small>
+                  )}
               </button>
             </td>
           ))}
@@ -605,6 +672,24 @@ export function CashAgenda({
               icon={Sparkles}
               onClick={() => ask(node)}
             />
+            <ActionButton
+              label={"Revisar projeção de " + node.label}
+              icon={SlidersHorizontal}
+              disabled={!keys.length}
+              onClick={() => openCashRule(keys)}
+            />
+            {manual && (
+              <ActionButton
+                label={"Restaurar previsão de " + node.label}
+                icon={RotateCcw}
+                onClick={() =>
+                  openCashRule(keys, {
+                    operation: "RESET",
+                    reason: "Restaurar previsão original do Fin",
+                  })
+                }
+              />
+            )}
           </td>
         </tr>
         {expanded.has(node.key) &&
@@ -631,8 +716,12 @@ export function CashAgenda({
           <div>
             <h2>Agenda de Caixa</h2>
             <small>
-              Âmbar: cadastrado · Azul: estimativa do Fin · Clique no valor para
-              abrir a composição
+              Âmbar: cadastrado · Azul: Fin original · Roxo: revisão do usuário
+              · Cinza: desconsiderada
+            </small>
+            <small className="cash-range-note">
+              Período: {brazilDate(data.start)} a {brazilDate(data.end)}. Meses
+              incompletos exibem somente as datas deste intervalo.
             </small>
           </div>
           <div className="actions">

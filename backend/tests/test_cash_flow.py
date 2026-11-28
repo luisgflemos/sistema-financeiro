@@ -412,8 +412,8 @@ def test_scenarios_change_only_estimates_and_keep_decisions_isolated(flow_data):
     optimistic = client.get(
         base + "/cash-flow", params={**filters, "scenario": "optimistic"}
     ).json()
-    assert conservative["totals"]["forecast_debit"] == "1050.00"
-    assert optimistic["totals"]["forecast_debit"] == "950.00"
+    assert conservative["totals"]["forecast_debit"] == "1000.00"
+    assert optimistic["totals"]["forecast_debit"] == "1000.00"
     assert baseline["anchor"] == conservative["anchor"] == optimistic["anchor"] == "7000.00"
     p = baseline["patterns"][0]
     saved = client.post(
@@ -434,7 +434,7 @@ def test_scenarios_change_only_estimates_and_keep_decisions_isolated(flow_data):
         client.get(base + "/cash-flow", params={**filters, "scenario": "conservative"}).json()[
             "patterns"
         ][0]["target"]
-        == "525.00"
+        == "500.00"
     )
 
 
@@ -572,3 +572,256 @@ def test_rescheduling_keeps_original_budget_coverage_not_new_month():
     old = {**entry, "due_on": date(2026, 7, 5), "original_due_on": date(2026, 6, 15)}
     _, items = project(patterns, rows, [old], date(2026, 7, 1), date(2026, 8, 31), {})
     assert sum(i["amount"] for i in items) == 1000
+
+
+def test_fixed_expenses_ignore_trend_seasonality_and_scenarios():
+    rows = historical(amounts=["300", "600", "1500", "800", "1200", "900"])
+    patterns = learn(rows, date(2026, 7, 1), {"a": date(2026, 1, 1)}, {"s": "Consultoria"})
+    assert patterns[0]["nature"] == "fixed" and patterns[0]["fixed_base"] == 900
+    patterns[0]["annual"] = {7: [Decimal(100), Decimal(100)], 8: [Decimal(5000), Decimal(5000)]}
+    for scenario in ("base", "conservative", "optimistic"):
+        budgets, _ = project(patterns, rows, [], date(2026, 7, 1), date(2026, 8, 31), {}, scenario)
+        assert all(
+            b["target"] == 900 and b["seasonal"] == 1 and b["scenario_factor"] == 1 for b in budgets
+        )
+    variable = [{**patterns[0], "nature": "variable"}]
+    budgets, _ = project(
+        variable, rows, [], date(2026, 7, 1), date(2026, 8, 31), {}, "conservative"
+    )
+    assert all(b["seasonal"] == 1 for b in budgets)
+    assert budgets[0]["scenario_factor"] > 1
+
+
+def test_projection_interventions_keep_original_cut_dates_and_restore():
+    from app.cash_policy import revised_projection
+
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 1), {"a": date(2026, 1, 1)})
+    rule = {
+        "keys": [patterns[0]["key"]],
+        "from_on": "2026-07-02",
+        "until_on": "2026-08-31",
+        "operation": "PERCENT",
+        "value": "-10",
+        "reason": "Redução sintética",
+    }
+    cut = {**rule, "from_on": "2026-08-01", "operation": "EXCLUDE", "value": None}
+    budgets, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 1), date(2026, 8, 31), {}, "base", [rule, cut]
+    )
+    assert sum(i["amount"] for i in items) == 450
+    assert sum(i["original_amount"] for i in items) == 1000
+    assert any(i["excluded_by_user"] and i["amount"] == 0 for i in items)
+    assert budgets[1]["excluded"] and budgets[1]["original_projected"] == 500
+    reset = {**cut, "operation": "RESET"}
+    _, items = revised_projection(
+        patterns, rows, [], date(2026, 7, 1), date(2026, 8, 31), {}, "base", [rule, cut, reset]
+    )
+    assert sum(i["amount"] for i in items) == 950
+    assert next(i for i in items if i["date"].month == 8)["manual"] is False
+
+
+def test_manual_monthly_budget_subtracts_full_registered_commitment():
+    from app.cash_policy import revised_projection
+
+    rows = historical()
+    patterns = learn(rows, date(2026, 7, 1), {"a": date(2026, 1, 1)})
+    entry = {
+        "id": "e",
+        "due_on": date(2026, 7, 15),
+        "outstanding": "800.00",
+        "direction": "DEBIT",
+        "category_id": "c",
+        "subcategory_id": "s",
+        "account_id": "a",
+        "cost_center_id": "cc",
+    }
+    rule = {
+        "keys": [patterns[0]["key"]],
+        "from_on": "2026-07-02",
+        "until_on": "2026-07-31",
+        "operation": "AMOUNT",
+        "value": "1000.00",
+        "reason": "Orçamento sintético",
+    }
+    budgets, items = revised_projection(
+        patterns, rows, [entry], date(2026, 7, 1), date(2026, 7, 31), {}, "base", [rule]
+    )
+    assert budgets[0]["registered"] == 800
+    assert sum(i["amount"] for i in items) == 200
+
+
+def test_projection_rule_preview_confirm_audit_idempotency_and_restore(flow_data):
+    client, connection, base, _, _, filters = flow_data
+    before = client.get(base + "/cash-flow", params=filters).json()
+    rule = {
+        "keys": [before["patterns"][0]["key"]],
+        "from_on": "2026-07-02",
+        "until_on": "2026-07-31",
+        "operation": "EXCLUDE",
+        "value": None,
+        "reason": "Sem ocorrência neste período",
+    }
+    preview = client.post(
+        base + "/cash-flow/rules/preview", json={"filters": filters, "rule": rule}
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["before_debit"] == "1000.00" and preview.json()["after_debit"] == "500.00"
+    assert (
+        client.get(base + "/cash-flow", params=filters).json()["totals"]["forecast_debit"]
+        == "1000.00"
+    )
+    commit = {
+        "filters": filters,
+        "rule": rule,
+        "expected_revision": preview.json()["revision"],
+        "request_key": str(uuid4()),
+    }
+    saved = client.post(base + "/cash-flow/rules", json=commit)
+    assert saved.status_code == 201, saved.text
+    assert client.post(base + "/cash-flow/rules", json=commit).json()["repeated"]
+    assert (
+        client.post(
+            base + "/cash-flow/rules", json={**commit, "request_key": str(uuid4())}
+        ).status_code
+        == 409
+    )
+    after = client.get(base + "/cash-flow", params=filters).json()
+    assert after["closing"] == "6500.00" and any(i.get("excluded_by_user") for i in after["items"])
+    assert (
+        client.get(base + "/cash-flow", params={**filters, "scenario": "conservative"}).json()[
+            "totals"
+        ]["forecast_debit"]
+        == "1000.00"
+    )
+    assert (
+        connection.scalar(
+            text(
+                "SELECT count(*) FROM audit_events WHERE organization_id=:org AND entity_type='cash_projection_rules'"
+            ),
+            {"org": base.split("/")[-1]},
+        )
+        == 1
+    )
+    reset = {**rule, "operation": "RESET", "reason": "Retomar original"}
+    preview = client.post(
+        base + "/cash-flow/rules/preview", json={"filters": filters, "rule": reset}
+    ).json()
+    assert (
+        client.post(
+            base + "/cash-flow/rules",
+            json={
+                **commit,
+                "rule": reset,
+                "expected_revision": preview["revision"],
+                "request_key": str(uuid4()),
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.get(base + "/cash-flow", params=filters).json()["totals"]["forecast_debit"]
+        == "1000.00"
+    )
+
+
+def test_projection_rules_validate_org_dates_percent_and_stale_data(flow_data):
+    client, _, base, accounts, dims, filters = flow_data
+    before = client.get(base + "/cash-flow", params=filters).json()
+    rule = {
+        "keys": [before["patterns"][0]["key"]],
+        "from_on": "2026-07-02",
+        "until_on": "2026-08-31",
+        "operation": "PERCENT",
+        "value": "-10",
+        "reason": "Revisão sintética",
+    }
+    for change in ({"keys": ["x" * 64]}, {"from_on": "2026-06-30"}, {"value": "-101"}):
+        assert (
+            client.post(
+                base + "/cash-flow/rules/preview",
+                json={"filters": filters, "rule": {**rule, **change}},
+            ).status_code
+            == 422
+        )
+    preview = client.post(
+        base + "/cash-flow/rules/preview", json={"filters": filters, "rule": rule}
+    ).json()
+    fields = {k: v for k, v in dims.items() if k != "movement_kind"}
+    assert (
+        client.post(
+            base + "/planned-entries",
+            json={
+                **fields,
+                "description": "Novo compromisso sintético",
+                "due_on": "2026-07-10",
+                "direction": "DEBIT",
+                "expected_amount": "100.00",
+                "account_id": accounts[0],
+                "request_key": str(uuid4()),
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            base + "/cash-flow/rules",
+            json={
+                "filters": filters,
+                "rule": rule,
+                "expected_revision": preview["revision"],
+                "request_key": str(uuid4()),
+            },
+        ).status_code
+        == 409
+    )
+
+
+def test_fin_proposes_validated_projection_rule_without_writing(flow_data, monkeypatch):
+    import json
+
+    from app import assistant
+
+    client, _, base, _, _, filters = flow_data
+
+    def answer(messages, context):
+        assert context["projection_groups"][0]["ref"] == "G1"
+        return json.dumps(
+            {
+                "answer": "Preparei uma proposta para revisão.",
+                "proposal": {
+                    "refs": ["G1"],
+                    "from_on": "2026-07-02",
+                    "until_on": "2026-08-31",
+                    "operation": "PERCENT",
+                    "value": "-10",
+                    "reason": "Redução solicitada pelo usuário",
+                },
+            }
+        )
+
+    monkeypatch.setattr(assistant, "generate_answer", answer)
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [{"role": "user", "content": "Reduza a projeção em 10%"}],
+            "screen": "Fluxo de Caixa",
+            "cash_flow": filters,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["cash_proposal"]["operation"] == "PERCENT"
+    assert client.get(base + "/cash-flow", params=filters).json()["rules"] == []
+    monkeypatch.setattr(
+        assistant,
+        "generate_answer",
+        lambda *args: json.dumps({"answer": "Proposta", "proposal": {"refs": ["G999"]}}),
+    )
+    invalid = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [{"role": "user", "content": "Retire uma projeção"}],
+            "cash_flow": filters,
+        },
+    )
+    assert invalid.status_code == 200 and invalid.json()["cash_proposal"] is None

@@ -506,3 +506,116 @@
     position: static;
   }
 }
+.cash-tag.revised {
+  color: #6b21a8;
+  background: #f3e8ff;
+  border: 1px solid #c084fc;
+}
+.cash-tag.excluded {
+  color: #475569;
+  background: #e2e8f0;
+  border: 1px solid #94a3b8;
+}
+.cash-flow td.cash-user-revised,
+.cash-pivot tr.cash-user-revised > th {
+  color: #7e22ce;
+  background: #faf5ff;
+}
+.cash-flow td.cash-user-excluded,
+.cash-pivot tr.cash-user-excluded > th {
+  color: #64748b;
+  background: #f1f5f9;
+}
+.cash-original {
+  display: block;
+  font-weight: 400;
+  font-size: 0.65rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+.cash-user-excluded .cash-original {
+  text-decoration: line-through;
+}
+.cash-range-note {
+  display: block;
+  margin-top: 0.2rem;
+}
+.cash-pivot td:last-child,
+.cash-pivot thead th:last-child {
+  min-width: 8.8rem;
+}
+.cash-rule-editor {
+  display: grid;
+  gap: 0.65rem;
+}
+.cash-rule-editor p {
+  margin: 0.2rem 0;
+  font-size: 0.85rem;
+}
+.cash-rule-editor .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.cash-rule-editor .cash-wide {
+  grid-column: 1/-1;
+}
+.cash-rule-editor small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-top: 0.2rem;
+}
+.cash-rule-editor details {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  padding: 0.5rem;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+}
+.cash-rule-editor li {
+  margin: 0.3rem 0;
+}
+.cash-impact-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.cash-impact-cards > div {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid #d8b4fe;
+  background: #faf5ff;
+  padding: 0.6rem;
+  border-radius: 0.4rem;
+}
+.form-modal:has(.cash-rule-editor) {
+  width: min(66rem, calc(100vw - 2rem));
+  max-width: 66rem;
+}
+.cash-chat-proposal {
+  border: 1px solid #c084fc;
+  background: #faf5ff;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  margin: 0.7rem 0;
+}
+.cash-chat-proposal p {
+  margin: 0.4rem 0;
+}
+.cash-chat-proposal small {
+  display: block;
+  margin: 0.4rem 0;
+}
+@media (max-width: 600px) {
+  .cash-rule-editor .fields,
+  .cash-impact-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cash-pivot td:last-child,
+  .cash-pivot thead th:last-child {
+    position: static;
+  }
+}

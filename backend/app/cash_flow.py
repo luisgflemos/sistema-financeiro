@@ -1,6 +1,7 @@
 """Fluxo gerencial: fatos bancários, compromissos e estimativas auditáveis."""
 
 import hashlib
+import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -13,7 +14,8 @@ from sqlalchemy import text
 
 from app.bank_balances import account_data, build_ledger, serialize
 from app.bank_balances import data as bank_data
-from app.cash_forecast import ZERO, add_month, cents, learn, month, project
+from app.cash_forecast import ZERO, add_month, cents, learn, month
+from app.cash_policy import revised_projection
 from app.catalog import lock_organization
 from app.history_context import load_history
 from app.planning import SUMMARY, NewEntry, audit, occurrence_date, present, validate_fields
@@ -74,7 +76,7 @@ def catalogs(connection, org):
     return result
 
 
-def report(connection, org, filters):
+def report(connection, org, filters, proposed_rule=None):
     if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
         raise HTTPException(404, "Organização não encontrada.")
     names = catalogs(connection, org)
@@ -151,7 +153,9 @@ def report(connection, org, filters):
     for r in learned:
         key = str(r["account_id"])
         starts[key] = min(starts.get(key, r["posted_on"]), r["posted_on"])
-    patterns = learn(learned, as_of, starts)
+    patterns = learn(
+        learned, as_of, starts, {str(r["id"]): r["name"] for r in names["subcategories"]}
+    )
     active = {table: {str(r["id"]) for r in rows if r["active"]} for table, rows in names.items()}
     patterns = [
         p
@@ -174,7 +178,19 @@ def report(connection, org, filters):
         {"org": org, "scenario": filters.scenario},
     ).mappings():
         decisions[(r["pattern_key"], r["period"])] = dict(r)
-    budgets, predictions = project(
+    rule_records = [
+        dict(r)
+        for r in connection.execute(
+            text(
+                "SELECT id,payload,created_at FROM cash_projection_rules WHERE organization_id=:org AND scenario=:scenario ORDER BY created_at,id"
+            ),
+            {"org": org, "scenario": filters.scenario},
+        ).mappings()
+    ]
+    rules = [r["payload"] for r in rule_records]
+    if proposed_rule:
+        rules.append(proposed_rule)
+    budgets, predictions = revised_projection(
         patterns,
         learned,
         [e for e in entries if matches(e, filters)],
@@ -182,6 +198,7 @@ def report(connection, org, filters):
         end,
         decisions,
         filters.scenario,
+        rules,
     )
     lookups = {table: {str(r["id"]): r["name"] for r in rows} for table, rows in names.items()}
 
@@ -331,7 +348,15 @@ def report(connection, org, filters):
         ]
         base_label = f"{b['base']:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
         why = f"{b['observed_months']} de {b['months']} meses recentes com movimento. Média ponderada R$ {base_label}; tendência {cents((b['trend'] - 1) * 100):.2f}%; fator sazonal {b['seasonal']:.2f}. Cenário {scenario_name}: fator {b['scenario_factor']:.2f}."
-        if len(b["annual"].get(b["period"].month, [])) < 2:
+        if b.get("nature") == "fixed":
+            why = f"{b['nature_reason']} Referência mensal: mediana dos últimos três meses completos com movimento, R$ {b['fixed_base']:.2f}. Sem tendência, sazonalidade ou multiplicador de cenário. Distribuição pelos dias de pagamento observados."
+        elif b["dimensions"]["direction"] == "DEBIT":
+            why += " Despesa variável: sazonalidade desativada."
+        if (
+            b.get("nature") != "fixed"
+            and b["dimensions"]["direction"] == "CREDIT"
+            and len(b["annual"].get(b["period"].month, [])) < 2
+        ):
             why += " Sazonalidade não aplicada: faltam duas observações do mesmo mês em anos anteriores."
         public_budgets.append(
             {
@@ -353,18 +378,25 @@ def report(connection, org, filters):
                         "excluded",
                         "manual",
                         "unscheduled",
+                        "original_projected",
+                        "excluded_by_user",
+                        "has_rule",
                     )
                 },
                 **b["dimensions"],
                 **describe(b["dimensions"]),
                 "reason": why,
+                "nature": b.get("nature", "variable"),
+                "fixed_base": b.get("fixed_base", b["base"]),
                 "frequent": b["frequent"],
                 "suggested_on": date(
                     b["period"].year,
                     b["period"].month,
                     min(b["typical_day"], (add_month(b["period"], 1) - timedelta(days=1)).day),
                 ),
-                "timing": "Distribuição histórica por dia da semana"
+                "timing": "Dias de pagamento observados para a despesa fixa"
+                if b.get("nature") == "fixed"
+                else "Distribuição histórica por dia da semana"
                 if b["frequent"]
                 else f"Dia habitual {b['typical_day']}",
             }
@@ -441,6 +473,24 @@ def report(connection, org, filters):
         ],
         "incomplete": bool(overdue or any(b["unscheduled"] for b in public_budgets)),
         "catalogs": names,
+        "rule_revision": hashlib.sha256(
+            json.dumps(
+                {
+                    "as_of": as_of,
+                    "anchor": anchor,
+                    "items": items,
+                    "overdue": overdue,
+                    "patterns": public_budgets,
+                    "rules": rule_records,
+                },
+                default=str,
+                sort_keys=True,
+            ).encode()
+        ).hexdigest(),
+        "rules": [
+            {"id": str(r["id"]), **r["payload"], "created_at": r["created_at"]}
+            for r in rule_records
+        ],
     }
 
 
@@ -488,6 +538,140 @@ class CashDateRow(BaseModel):
     id: UUID
     revision: str = Field(min_length=64, max_length=64)
     expected_on: date
+
+
+class ProjectionRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    keys: list[str] = Field(min_length=1, max_length=2000)
+    from_on: date
+    until_on: date
+    operation: Literal["EXCLUDE", "PERCENT", "AMOUNT", "FIXED", "VARIABLE", "RESET"]
+    value: Decimal | None = Field(default=None, max_digits=18, decimal_places=2)
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class RulePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filters: CashFilters
+    rule: ProjectionRule
+
+
+class RuleCommit(RulePreview):
+    expected_revision: str = Field(min_length=64, max_length=64)
+    request_key: UUID
+
+
+def validate_projection_rule(current, rule):
+    known = {p["key"] for p in current["patterns"]}
+    if len(set(rule.keys)) != len(rule.keys) or not set(rule.keys) <= known:
+        raise HTTPException(422, "Escolha grupos disponíveis nesta organização e neste recorte.")
+    if (
+        rule.from_on < max(current["as_of"] + timedelta(days=1), current["start"])
+        or rule.from_on > rule.until_on
+        or rule.until_on > current["end"]
+    ):
+        raise HTTPException(
+            422,
+            "Escolha datas futuras dentro do horizonte exibido. Amplie o horizonte para revisar outros períodos.",
+        )
+    if len(rule.reason.strip()) < 3:
+        raise HTTPException(422, "Informe o motivo da alteração.")
+    if rule.operation == "PERCENT" and (rule.value is None or not -100 <= rule.value <= 1000):
+        raise HTTPException(422, "Informe um percentual entre -100% e 1.000%.")
+    if rule.operation == "AMOUNT" and rule.value is None:
+        raise HTTPException(422, "Informe o orçamento mensal por grupo.")
+    if rule.operation in ("AMOUNT", "FIXED") and rule.value is not None and rule.value < 0:
+        raise HTTPException(422, "O valor mensal não pode ser negativo.")
+    if rule.operation in ("EXCLUDE", "VARIABLE", "RESET") and rule.value is not None:
+        raise HTTPException(422, "Esta operação não recebe um valor.")
+    if rule.operation == "FIXED" and any(
+        p["direction"] != "DEBIT" for p in current["patterns"] if p["key"] in rule.keys
+    ):
+        raise HTTPException(422, "A premissa de despesa fixa se aplica somente a despesas.")
+
+
+def rule_impact(before, after):
+    return {
+        "revision": before["rule_revision"],
+        "before_closing": before["closing"],
+        "after_closing": after["closing"],
+        "before_credit": before["totals"]["forecast_credit"],
+        "after_credit": after["totals"]["forecast_credit"],
+        "before_debit": before["totals"]["forecast_debit"],
+        "after_debit": after["totals"]["forecast_debit"],
+        "monthly": [
+            {
+                "date": a["date"],
+                "before": a["balance"],
+                "after": b["balance"],
+                "before_credit": a["forecast_credit"],
+                "after_credit": b["forecast_credit"],
+                "before_debit": a["forecast_debit"],
+                "after_debit": b["forecast_debit"],
+            }
+            for a, b in zip(before["monthly"], after["monthly"], strict=True)
+        ],
+    }
+
+
+@router.post("/rules/preview")
+def preview_rule(organization_id: UUID, payload: RulePreview, request: Request):
+    with request.app.state.database.connect() as connection:
+        if not connection.in_transaction():
+            connection.execution_options(isolation_level="REPEATABLE READ")
+        before = report(connection, organization_id, payload.filters)
+        validate_projection_rule(before, payload.rule)
+        after = report(
+            connection, organization_id, payload.filters, payload.rule.model_dump(mode="json")
+        )
+        return serialize(rule_impact(before, after))
+
+
+@router.post("/rules", status_code=201)
+def commit_rule(organization_id: UUID, payload: RuleCommit, request: Request):
+    digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        prior = (
+            connection.execute(
+                text(
+                    "SELECT id,payload_hash FROM cash_projection_rules WHERE organization_id=:org AND request_key=:key"
+                ),
+                {"org": organization_id, "key": payload.request_key},
+            )
+            .mappings()
+            .first()
+        )
+        if prior:
+            if prior["payload_hash"] != digest:
+                raise HTTPException(409, "Esta solicitação já foi usada com outros dados.")
+            return {"id": str(prior["id"]), "repeated": True}
+        current = report(connection, organization_id, payload.filters)
+        validate_projection_rule(current, payload.rule)
+        if current["rule_revision"] != payload.expected_revision:
+            raise HTTPException(409, "O fluxo mudou. Gere outra prévia antes de confirmar.")
+        identifier = connection.scalar(
+            text(
+                "INSERT INTO cash_projection_rules(organization_id,scenario,payload,request_key,payload_hash,actor_id) VALUES(:org,:scenario,CAST(:payload AS jsonb),:key,:hash,:actor) RETURNING id"
+            ),
+            {
+                "org": organization_id,
+                "scenario": payload.filters.scenario,
+                "payload": payload.rule.model_dump_json(),
+                "key": payload.request_key,
+                "hash": digest,
+                "actor": actor(connection),
+            },
+        )
+        audit(
+            connection,
+            organization_id,
+            "cash_projection_rules",
+            identifier,
+            "create",
+            new=payload.rule.model_dump(),
+        )
+        return {"id": str(identifier), "repeated": False}
 
 
 class CashDates(BaseModel):

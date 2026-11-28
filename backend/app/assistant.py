@@ -20,7 +20,7 @@ from app.assistant_context import (
     readable_text,
     suggestion_diagnostic,
 )
-from app.cash_flow import CashFilters
+from app.cash_flow import CashFilters, ProjectionRule, validate_projection_rule
 from app.cash_flow import report as cash_report
 from app.history_context import (
     confirmed,
@@ -150,7 +150,24 @@ def generate_answer(messages, context):
                 json={
                     "model": os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"),
                     "store": False,
-                    "instructions": INSTRUCTIONS,
+                    "instructions": INSTRUCTIONS
+                    + (
+                        """
+No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposal":null}.
+Se o usuário pedir claramente uma intervenção na projeção, pode preparar proposal:
+{"refs":["G1"],"from_on":"AAAA-MM-DD","until_on":"AAAA-MM-DD","operation":"EXCLUDE|PERCENT|AMOUNT|FIXED|VARIABLE|RESET","value":null,"reason":"motivo"}.
+Use exclusivamente refs de projection_groups; selecione todos os grupos explicitamente pedidos.
+EXCLUDE desconsidera estimativas; RESET restaura original; PERCENT aceita valor negativo para redução, positivo para acréscimo; AMOUNT é orçamento mensal POR GRUPO.
+FIXED sem value usa mediana histórica por grupo, sem sazonalidade/tendência; VARIABLE usa histórico variável.
+Nunca invente percentual ou valor. Em ambiguidades, pergunte e deixe proposal null.
+Datas devem estar no horizonte e depois de as_of; corte significa EXCLUDE a partir da data pedida até end.
+Se não informou período, use o horizonte futuro visível. Não trate pergunta explicativa como autorização de alteração.
+Só uma operação por proposta. Para várias operações, peça que sejam feitas em sequência.
+Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar na tela.
+"""
+                        if context.get("cash_flow")
+                        else ""
+                    ),
                     "input": [
                         {
                             "role": "user",
@@ -169,7 +186,7 @@ def generate_answer(messages, context):
                             for item in messages
                         ],
                     ],
-                    "max_output_tokens": 1200,
+                    "max_output_tokens": 1800 if context.get("cash_flow") else 1200,
                 },
             )
             if response.status_code in (401, 403):
@@ -194,6 +211,8 @@ def generate_answer(messages, context):
         ).strip()
         if not answer:
             raise ValueError("Resposta vazia")
+        if context.get("cash_flow"):
+            return answer[:12000]
         answer = readable_text(answer, names)
         answer = re.sub(r"\bpartido\b", "cliente/fornecedor", answer, flags=re.I)
         return answer[:3000]
@@ -422,7 +441,56 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 "patterns_shown": min(80, len(patterns)),
                 "policy": "Cálculos usam toda a base. focus_totals são totais do recorte questionado; totals/monthly são da visão completa. Detalhe textual limitado a 80 grupos/mês e 100 itens. Não inventar detalhes ausentes, não confundir cadastrado com estimativa. Datas previstas preservam vencimento original; incomplete exige revisão antes de decisão. Nenhuma ação de gravação disponível no chat.",
             }
+            unique_groups = {p["key"]: p for p in patterns}
+            projection_refs = {
+                f"G{i + 1}": p["key"] for i, p in enumerate(list(unique_groups.values())[:200])
+            }
+            context["projection_groups"] = [
+                {
+                    "ref": ref,
+                    **{
+                        k: unique_groups[key][k]
+                        for k in (
+                            "category_name",
+                            "subcategory_name",
+                            "cost_center_name",
+                            "account_name",
+                            "direction",
+                            "nature",
+                            "fixed_base",
+                        )
+                    },
+                }
+                for ref, key in projection_refs.items()
+            ]
         context["scope"] = (
             "Toda a base bancária desta organização foi analisada localmente. Aprendizado usa confirmações OPERATOR/AI_CONFIRMED, sem realimentação de sugestões não confirmadas ou padrões automáticos. Exemplos textuais limitados a 20; contagens e distribuições usam a base completa. O chat não grava alterações."
         )
-    return {"answer": generate_answer(payload.messages, context)}
+    answer = generate_answer(payload.messages, context)
+    proposal = None
+    if payload.cash_flow:
+        try:
+            decoded = json.loads(answer.strip().removeprefix("```json").removesuffix("```").strip())
+            if not isinstance(decoded, dict) or not isinstance(decoded.get("answer"), str):
+                raise ValueError("Resposta inválida")
+            answer = readable_text(decoded["answer"][:3000], catalog_names(context))
+            draft = decoded.get("proposal")
+            if draft:
+                refs = draft.pop("refs")
+                if (
+                    not isinstance(refs, list)
+                    or not refs
+                    or not all(isinstance(r, str) and r in projection_refs for r in refs)
+                ):
+                    raise ValueError("Grupo não disponível")
+                rule = ProjectionRule.model_validate(
+                    {**draft, "keys": list(dict.fromkeys(projection_refs[r] for r in refs))}
+                )
+                validate_projection_rule(flow, rule)
+                proposal = rule.model_dump(mode="json")
+        except (ValueError, TypeError, KeyError, HTTPException):
+            if answer.lstrip().startswith(("{", "```")):
+                answer = "Não consegui estruturar uma proposta válida. Informe o grupo, período e a alteração desejada. Nenhuma alteração foi aplicada."
+            else:
+                answer += "\nNão foi preparada uma alteração válida; use Revisar Projeção para ajustar manualmente."
+    return {"answer": answer, "cash_proposal": proposal}

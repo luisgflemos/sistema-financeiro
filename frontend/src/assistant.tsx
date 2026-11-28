@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { Send, X } from "lucide-react";
 import { api } from "./api";
 import "./assistant.css";
+import { openCashRule, ruleLabels } from "./cash-rule-editor";
+import type { CashRule } from "./cash-rule-editor";
 
 type Message = { role: "user" | "assistant"; content: string };
 type CashFilters = {
@@ -63,6 +65,7 @@ export function Assistant({
 }) {
   const [open, setOpen] = useState(false);
   const [cashFilters, setCashFilters] = useState<CashFilters | null>(null);
+  const [cashProposal, setCashProposal] = useState<CashRule | null>(null);
   useEffect(() => {
     const listener = (event: Event) =>
       setCashFilters((event as CustomEvent<CashFilters | null>).detail);
@@ -129,6 +132,7 @@ export function Assistant({
         setMessages([]);
         setError("");
         setQuestion("");
+        setCashProposal(null);
       }
       setOpen(true);
     }
@@ -169,6 +173,7 @@ export function Assistant({
     setQuestion("");
     setBusy(true);
     setError("");
+    setCashProposal(null);
     try {
       const recent = next.slice(-12);
       while (
@@ -176,24 +181,26 @@ export function Assistant({
         recent.reduce((total, item) => total + item.content.length, 0) > 18000
       )
         recent.shift();
-      const response = await api<{ answer: string }>(
-        "/organizations/" + organizationId + "/assistant/chat",
-        {
-          method: "POST",
-          signal: request.signal,
-          body: JSON.stringify({
-            messages: recent,
-            transaction_id: context?.id ?? null,
-            screen: context?.cash_flow ? "Fluxo de Caixa" : screen,
-            cash_flow:
-              screen === "Fluxo de Caixa" || context?.cash_flow
-                ? (context?.cash_flow ?? cashFilters ?? {})
-                : null,
-          }),
-        },
-      );
-      if (!request.signal.aborted)
+      const response = await api<{
+        answer: string;
+        cash_proposal?: CashRule | null;
+      }>("/organizations/" + organizationId + "/assistant/chat", {
+        method: "POST",
+        signal: request.signal,
+        body: JSON.stringify({
+          messages: recent,
+          transaction_id: context?.id ?? null,
+          screen: context?.cash_flow ? "Fluxo de Caixa" : screen,
+          cash_flow:
+            screen === "Fluxo de Caixa" || context?.cash_flow
+              ? (context?.cash_flow ?? cashFilters ?? {})
+              : null,
+        }),
+      });
+      if (!request.signal.aborted) {
         setMessages([...next, { role: "assistant", content: response.answer }]);
+        setCashProposal(response.cash_proposal ?? null);
+      }
     } catch (problem) {
       if (!request.signal.aborted) {
         setError((problem as Error).message);
@@ -367,6 +374,7 @@ export function Assistant({
                     setContext(null);
                     setMessages([]);
                     setError("");
+                    setCashProposal(null);
                   }}
                 >
                   Voltar à conversa geral
@@ -432,6 +440,34 @@ export function Assistant({
                   Preparando uma resposta…
                 </p>
               )}
+              {cashProposal && (
+                <div className="cash-chat-proposal">
+                  <strong>Proposta para Revisão</strong>
+                  <p>
+                    {ruleLabels[cashProposal.operation]} ·{" "}
+                    {cashProposal.keys.length} grupo(s)
+                  </p>
+                  <p>
+                    {cashProposal.from_on.split("-").reverse().join("/")} a{" "}
+                    {cashProposal.until_on.split("-").reverse().join("/")}
+                  </p>
+                  <small>
+                    Nenhuma alteração foi aplicada. Confira o impacto e
+                    confirme.
+                  </small>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      setOpen(false);
+                      openCashRule(cashProposal.keys, cashProposal);
+                      setCashProposal(null);
+                    }}
+                  >
+                    Revisar Impacto da Proposta
+                  </button>
+                </div>
+              )}
               <div ref={bottom} />
             </div>
             {error && (
@@ -473,6 +509,7 @@ export function Assistant({
                     setMessages([]);
                     setError("");
                     setQuestion("");
+                    setCashProposal(null);
                   }}
                 >
                   Nova conversa

@@ -10,6 +10,7 @@ import { askAssistant } from "./assistant";
 import { Pencil, Sparkles, Plus, RotateCcw, Ban } from "lucide-react";
 import "./cash-flow.css";
 import { CashAgenda, CashPreparation } from "./cash-agenda";
+import { CashRuleEditor, openCashRule } from "./cash-rule-editor";
 
 export type Filters = {
   scenario?: string;
@@ -54,6 +55,10 @@ export type Item = {
   confidence?: string;
   neutral?: boolean;
   pending?: boolean;
+  manual?: boolean;
+  excluded_by_user?: boolean;
+  original_amount?: string;
+  intervention?: string;
   due_on?: string;
   revision?: string;
   pattern_key?: string;
@@ -84,6 +89,10 @@ type Pattern = {
   cost_center_name: string;
   reason: string;
   timing: string;
+  nature: string;
+  original_projected: string;
+  excluded_by_user: boolean;
+  has_rule: boolean;
 };
 export type Report = {
   as_of: string;
@@ -471,6 +480,17 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
       )}
       {data && !loading && !error && (
         <>
+          <CashRuleEditor
+            data={data}
+            filters={filters}
+            base={base}
+            onSaved={() => {
+              setRefresh((v) => v + 1);
+              setNotice(
+                "Premissa confirmada. Somente as estimativas foram recalculadas.",
+              );
+            }}
+          />
           <div className="cash-kpis">
             <div>
               <small>Saldo bancário · {brazilDate(data.as_of)}</small>
@@ -642,6 +662,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                               {p.account_name} ·{" "}
                               {p.direction === "CREDIT" ? "Receita" : "Despesa"}
                             </small>
+                            <small>
+                              {p.nature === "fixed"
+                                ? "Hipótese de despesa fixa · sem sazonalidade"
+                                : "Comportamento variável"}
+                            </small>
                             {p.excluded && (
                               <small className="amount-debit">
                                 Desconsiderado
@@ -656,7 +681,22 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                           <td>{val(p.target)}</td>
                           <td>{val(p.actual)}</td>
                           <td>{val(p.registered)}</td>
-                          <td className="cash-forecast">{val(p.projected)}</td>
+                          <td
+                            className={
+                              p.excluded_by_user
+                                ? "cash-user-excluded"
+                                : p.manual
+                                  ? "cash-user-revised"
+                                  : "cash-forecast"
+                            }
+                          >
+                            {val(p.projected)}
+                            {p.manual && (
+                              <small>
+                                Original Fin: {val(p.original_projected)}
+                              </small>
+                            )}
+                          </td>
                           <td>
                             <div className="cash-row-actions">
                               <ActionButton
@@ -685,13 +725,24 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                 }
                                 icon={p.excluded || p.manual ? RotateCcw : Ban}
                                 onClick={() =>
-                                  edit(
-                                    p,
-                                    p.excluded || p.manual
-                                      ? "RESET"
-                                      : "EXCLUDE",
-                                  )
+                                  p.has_rule
+                                    ? openCashRule([p.key], {
+                                        operation: "RESET",
+                                        reason:
+                                          "Restaurar a previsão original do Fin",
+                                      })
+                                    : edit(
+                                        p,
+                                        p.excluded || p.manual
+                                          ? "RESET"
+                                          : "EXCLUDE",
+                                      )
                                 }
+                              />
+                              <ActionButton
+                                label="Revisar premissas"
+                                icon={Pencil}
+                                onClick={() => openCashRule([p.key])}
                               />
                               <ActionButton
                                 label="Criar lançamento"
