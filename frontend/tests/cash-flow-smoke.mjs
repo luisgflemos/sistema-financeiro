@@ -189,7 +189,7 @@ try {
     .getByRole("combobox", { name: "Recorrência da projeção", exact: true })
     .fill("Mensal");
   await page.getByRole("option", { name: "Mensal", exact: true }).click();
-  await dialog.getByLabel("Quantidade de meses", { exact: true }).fill("2");
+  await dialog.getByLabel("Quantidade de meses", { exact: true }).fill("3");
   await page.screenshot({
     path: "import-layout-cash-flow-convert.png",
     fullPage: true,
@@ -200,15 +200,15 @@ try {
   await dialog.waitFor({ state: "hidden" });
   await page
     .getByText(
-      "2 lançamento(s) criado(s). A projeção será recalculada para evitar duplicidade.",
+      "3 lançamento(s) criado(s). A projeção será recalculada para evitar duplicidade.",
       { exact: true },
     )
     .waitFor();
   report = await api(base + "/cash-flow");
   assert.equal(report.totals.forecast_debit, "0.00");
-  assert.equal(report.totals.registered_debit, "1000.00");
+  assert.equal(report.totals.registered_debit, "1500.00");
   const plannedAfter = await api(base + "/planned-entries");
-  assert.equal(plannedAfter.total, 2);
+  assert.equal(plannedAfter.total, 3);
   assert.ok(
     plannedAfter.rows.every(
       (p) => p.account_id === null && p.cost_center_id === null,

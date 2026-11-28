@@ -91,7 +91,7 @@ try {
     .waitFor();
   assert.equal(
     (await api(base + "/cash-flow")).totals.forecast_debit,
-    "1000.00",
+    "1500.00",
   );
   await page.screenshot({
     path: "import-layout-cash-rule-preview.png",
@@ -135,7 +135,7 @@ try {
     .getByRole("heading", { name: "Agenda de Caixa", exact: true })
     .waitFor();
   report = await api(base + "/cash-flow");
-  assert.equal(report.totals.forecast_debit, "1000.00");
+  assert.equal(report.totals.forecast_debit, "1500.00");
   // Chat returns a proposal; the operator must open the preview and confirm.
   await page.route("**/assistant/chat", async (route) =>
     route.fulfill({
@@ -173,7 +173,7 @@ try {
     .waitFor();
   assert.equal(
     (await api(base + "/cash-flow")).totals.forecast_debit,
-    "1000.00",
+    "1500.00",
   );
   await dialog
     .getByRole("button", { name: "Confirmar Alteração", exact: true })
@@ -183,7 +183,7 @@ try {
     .getByRole("heading", { name: "Agenda de Caixa", exact: true })
     .waitFor();
   report = await api(base + "/cash-flow");
-  assert.equal(report.totals.forecast_debit, "900.00");
+  assert.equal(report.totals.forecast_debit, "1350.00");
   await page.screenshot({
     path: "import-layout-cash-rule-revised.png",
     fullPage: true,

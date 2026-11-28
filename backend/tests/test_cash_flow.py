@@ -945,3 +945,16 @@ def test_date_pending_is_explicit_without_changing_forecast_or_registered(flow_d
     assert summary["date_pending"] == july["date_pending"]
     assert data["totals"]["forecast_debit"] == "500.00"
     assert data["totals"]["registered_debit"] == "0.00"
+
+
+@pytest.mark.parametrize(
+    "as_of,expected",
+    [("2026-06-15", "2026-09-30"), ("2026-11-28", "2027-02-28"), ("2023-11-30", "2024-02-29")],
+)
+def test_default_horizon_current_month_plus_three_complete_months(flow_data, as_of, expected):
+    client, _, base, _, _, _ = flow_data
+    result = client.get(base + "/cash-flow", params={"as_of": as_of})
+    assert result.status_code == 200, result.text
+    assert result.json()["end"] == expected
+    explicit = client.get(base + "/cash-flow", params={"as_of": "2026-06-15", "end": "2026-08-20"})
+    assert explicit.status_code == 200 and explicit.json()["end"] == "2026-08-20"

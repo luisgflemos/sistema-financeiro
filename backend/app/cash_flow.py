@@ -99,7 +99,7 @@ def report(connection, org, filters, proposed_rule=None):
     if as_of > today:
         raise HTTPException(422, "A data-base não pode estar no futuro.")
     start = max(filters.start or as_of, as_of)
-    end = filters.end or as_of + timedelta(days=90)
+    end = filters.end or add_month(as_of.replace(day=1), 4) - timedelta(days=1)
     if start > end or end > add_month(as_of, 12) or (end - start).days > 730 or end <= as_of:
         raise HTTPException(
             422, "Escolha um período com projeção após a data-base e horizonte de até 12 meses."
