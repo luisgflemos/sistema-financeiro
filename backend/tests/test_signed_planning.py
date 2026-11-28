@@ -14,7 +14,5 @@ def test_planning_net_summary_keeps_original_magnitudes_and_respects_filter(stat
     assert all(Decimal(r["expected_amount"]) > 0 for r in report["rows"])
     debit = client.get(base + "/planned-entries", params={"direction": "DEBIT"}).json()
     assert debit["totals"]["expected_net"] == "-500.02"
-    credit = client.get(
-        base + "/planned-entries", params={"direction": "CREDIT"}
-    ).json()
+    credit = client.get(base + "/planned-entries", params={"direction": "CREDIT"}).json()
     assert credit["totals"]["expected_net"] == "1000.01"
