@@ -202,7 +202,7 @@ export function useTransactionSelection(
                 </div>
                 <div>
                   <dt>Débitos</dt>
-                  <dd>{brl(preview.debits)}</dd>
+                  <dd>{brl(preview.debits, "DEBIT")}</dd>
                 </div>
               </dl>
               {!!preview.identified && (

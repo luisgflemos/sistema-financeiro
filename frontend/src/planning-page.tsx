@@ -89,6 +89,8 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
     paid: "0",
     receivable: "0",
     payable: "0",
+    expected_net: "0",
+    paid_net: "0",
   });
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -440,14 +442,16 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       </div>
       <div className="planning-summary">
         {[
-          ["Previsto original", totals.expected],
-          ["Realizado vinculado", totals.paid],
+          ["Saldo previsto original", totals.expected_net],
+          ["Saldo realizado vinculado", totals.paid_net],
           ["A receber em aberto", totals.receivable],
           ["A pagar em aberto", totals.payable],
         ].map(([label, value]) => (
           <div key={label}>
             <span>{label}</span>
-            <strong>{brl(value)}</strong>
+            <strong>
+              {brl(value, label === "A pagar em aberto" ? "DEBIT" : undefined)}
+            </strong>
           </div>
         ))}
       </div>
@@ -552,9 +556,9 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                         {row.party_name ? " · " + row.party_name : ""}
                       </small>
                     </td>
-                    <td>{brl(row.expected_amount)}</td>
-                    <td>{brl(row.paid)}</td>
-                    <td>{brl(row.outstanding)}</td>
+                    <td>{brl(row.expected_amount, row.direction)}</td>
+                    <td>{brl(row.paid, row.direction)}</td>
+                    <td>{brl(row.outstanding, row.direction)}</td>
                     <td>
                       <span
                         className={
@@ -695,6 +699,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                   Valor previsto (R$)
                   <MoneyInput
                     value={draft.expected_amount}
+                    direction={draft.direction}
                     onChange={(value) => update("expected_amount", value)}
                   />
                 </label>
@@ -779,7 +784,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                   </strong>
                   {" · "}
                   {draft.expected_amount
-                    ? brl(moneyDecimal(draft.expected_amount))
+                    ? brl(moneyDecimal(draft.expected_amount), draft.direction)
                     : "Informe o valor"}{" "}
                   por ocorrência.{" "}
                   {lastDueDate(draft) &&
@@ -899,7 +904,9 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
               </p>
               <p>
                 Valor previsto total:{" "}
-                <strong>{brl(exclusionPreview.total_expected)}</strong>
+                <strong>
+                  {brl(exclusionPreview.total_expected, excluding.direction)}
+                </strong>
               </p>
               {!!exclusionPreview.blocked && (
                 <p className="error">
@@ -963,7 +970,8 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
             settlements.map((item) => (
               <div className="planning-link" key={item.id}>
                 <strong>
-                  {brazilDate(item.posted_on)} · {brl(item.amount)}
+                  {brazilDate(item.posted_on)} ·{" "}
+                  {brl(item.amount, detail.direction)}
                 </strong>
                 <p>{item.raw_description}</p>
                 {item.discount !== "0.00" && (

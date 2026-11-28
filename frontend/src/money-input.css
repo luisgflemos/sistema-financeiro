@@ -1,0 +1,20 @@
+.money-field {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+.money-field > input {
+  width: 100%;
+}
+.money-field[data-direction="DEBIT"] > input {
+  padding-left: 1.9rem;
+}
+.money-field-sign {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: inherit;
+  font-weight: 600;
+}

@@ -19,9 +19,10 @@ import type { Filters, Item, Report } from "./cash-flow-page";
 
 // Currency aggregation uses integer cents, never floating point.
 const cents = (v: string) => BigInt(v.replace(".", ""));
-const money = (v: bigint) =>
+const money = (v: bigint, direction?: string) =>
   brl(
     `${v < 0n ? "-" : ""}${(v < 0n ? -v : v) / 100n}.${String((v < 0n ? -v : v) % 100n).padStart(2, "0")}`,
+    direction,
   );
 const normalized = (v: string) =>
   v
@@ -145,7 +146,7 @@ export function CashPreparation({
           </strong>
           <small>
             {data.overdue.length
-              ? `A receber: ${money(total("CREDIT"))} · A pagar: ${money(total("DEBIT"))}`
+              ? `A receber: ${money(total("CREDIT"))} · A pagar: ${money(total("DEBIT"), "DEBIT")}`
               : `${all.length} títulos em aberto · vencimentos originais preservados`}
           </small>
         </div>
@@ -303,7 +304,7 @@ export function CashPreparation({
                           : "amount-debit"
                       }
                     >
-                      {brl(i.amount)}
+                      {brl(i.amount, i.direction)}
                     </td>
                     <td>
                       <input
@@ -643,7 +644,7 @@ export function CashAgenda({
                 }
               >
                 {sum(node.items, p) || originalSum(node.items, p)
-                  ? money(sum(node.items, p))
+                  ? money(sum(node.items, p), node.focus.focus_direction)
                   : "—"}
                 {manual &&
                   originalSum(node.items, p) !==
@@ -652,14 +653,20 @@ export function CashAgenda({
                       p,
                     ) && (
                     <small className="cash-original">
-                      Fin: {money(originalSum(node.items, p))}
+                      Fin:{" "}
+                      {money(
+                        originalSum(node.items, p),
+                        node.focus.focus_direction,
+                      )}
                     </small>
                   )}
               </button>
             </td>
           ))}
           <td>
-            <strong>{money(sum(node.items))}</strong>
+            <strong>
+              {money(sum(node.items), node.focus.focus_direction)}
+            </strong>
           </td>
           <td className="actions">
             <ActionButton

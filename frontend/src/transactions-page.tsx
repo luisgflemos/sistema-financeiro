@@ -892,8 +892,7 @@ export function TransactionsPage({
                           : "amount-debit"
                       }
                     >
-                      {row.direction === "DEBIT" ? "− " : "+ "}
-                      {brl(row.amount)}
+                      {brl(row.amount, row.direction)}
                     </td>
                     <td>
                       <span
@@ -1073,8 +1072,7 @@ export function TransactionsPage({
                   : "amount-debit"
               }
             >
-              {selected.direction === "DEBIT" ? "− " : "+ "}
-              {brl(selected.amount)}
+              {brl(selected.amount, selected.direction)}
             </strong>
             <div className="transaction-header-footer">
               <small>

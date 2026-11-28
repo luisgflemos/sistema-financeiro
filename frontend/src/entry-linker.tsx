@@ -222,8 +222,8 @@ export function EntryLinker({
           <strong>Vinculado a {linked.entry.description}</strong>
           <p>
             Vencimento: {brazilDate(linked.entry.due_on)} · Previsto:{" "}
-            {brl(linked.entry.expected_amount)} · Realizado:{" "}
-            {brl(linked.entry.paid)}
+            {brl(linked.entry.expected_amount, linked.entry.direction)} ·
+            Realizado: {brl(linked.entry.paid, linked.entry.direction)}
           </p>
           <ActionButton
             label="Desvincular lançamento"
@@ -255,7 +255,7 @@ export function EntryLinker({
                   onClick={() => choose(row)}
                 >
                   <strong>
-                    {row.description} · {brl(row.outstanding)}
+                    {row.description} · {brl(row.outstanding, row.direction)}
                   </strong>
                   <span>
                     Vencimento: {brazilDate(row.due_on)} · Confiança{" "}
@@ -302,7 +302,7 @@ export function EntryLinker({
                         " · " +
                         brazilDate(row.due_on) +
                         " · " +
-                        brl(row.outstanding),
+                        brl(row.outstanding, row.direction),
                     })),
                   ]}
                 />
@@ -316,15 +316,21 @@ export function EntryLinker({
                   >
                     <div>
                       <span>Saldo do título</span>
-                      <strong>{brl(chosen.outstanding)}</strong>
+                      <strong>
+                        {brl(chosen.outstanding, chosen.direction)}
+                      </strong>
                     </div>
                     <div>
                       <span>Valor do extrato · fixo</span>
-                      <strong>{brl(movement.amount)}</strong>
+                      <strong>
+                        {brl(movement.amount, movement.direction)}
+                      </strong>
                     </div>
                     <div>
                       <span>Saldo após a baixa</span>
-                      <strong>{brl(decimal(balance))}</strong>
+                      <strong>
+                        {brl(decimal(balance), movement.direction)}
+                      </strong>
                     </div>
                   </div>
                   {received !== remaining && (

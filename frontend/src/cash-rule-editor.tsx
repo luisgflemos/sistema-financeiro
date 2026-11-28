@@ -277,6 +277,11 @@ export function CashRuleEditor({
                 {rule.operation === "FIXED" ? " (opcional)" : ""}
                 <MoneyInput
                   value={rule.value ?? ""}
+                  direction={
+                    groups.every((p) => p.direction === "DEBIT")
+                      ? "DEBIT"
+                      : undefined
+                  }
                   onChange={(v) =>
                     change({ value: v ? moneyDecimal(v) : null })
                   }
@@ -323,8 +328,8 @@ export function CashRuleEditor({
               <div>
                 <small>Saídas estimadas</small>
                 <span>
-                  {brl(impact.before_debit)} →{" "}
-                  <strong>{brl(impact.after_debit)}</strong>
+                  {brl(impact.before_debit, "DEBIT")} →{" "}
+                  <strong>{brl(impact.after_debit, "DEBIT")}</strong>
                 </span>
               </div>
               <div>
@@ -375,7 +380,8 @@ export function CashRuleEditor({
                         {brl(m.before_credit)} → {brl(m.after_credit)}
                       </td>
                       <td>
-                        {brl(m.before_debit)} → {brl(m.after_debit)}
+                        {brl(m.before_debit, "DEBIT")} →{" "}
+                        {brl(m.after_debit, "DEBIT")}
                       </td>
                       <td>
                         {m.before === null ? "—" : brl(m.before)} →{" "}

@@ -23,7 +23,9 @@ from app.transactions import (
     validate_identification,
 )
 
-router = APIRouter(prefix="/organizations/{organization_id}/planned-entries", tags=["Lançamentos"])
+router = APIRouter(
+    prefix="/organizations/{organization_id}/planned-entries", tags=["Lançamentos"]
+)
 
 SUMMARY = """
     SELECT e.*, COALESCE(s.paid, 0) AS paid, COALESCE(s.finished, false) AS finished,
@@ -122,7 +124,13 @@ def present(row):
     principal = paid + row["discount"] - row["surcharge"]
     closed = row["cancelled"] or row["finished"] or principal >= expected
     result["state"] = (
-        "cancelled" if row["cancelled"] else "realized" if closed else "partial" if paid else "open"
+        "cancelled"
+        if row["cancelled"]
+        else "realized"
+        if closed
+        else "partial"
+        if paid
+        else "open"
     )
     result["situation"] = (
         "cancelled"
@@ -133,8 +141,12 @@ def present(row):
         if row["due_on"] < datetime.now(ZoneInfo("America/Sao_Paulo")).date()
         else "upcoming"
     )
-    result["outstanding"] = f"{Decimal(0) if closed else max(Decimal(0), expected - principal):.2f}"
-    result["difference"] = f"{paid - expected:.2f}" if closed and not row["cancelled"] else "0.00"
+    result["outstanding"] = (
+        f"{Decimal(0) if closed else max(Decimal(0), expected - principal):.2f}"
+    )
+    result["difference"] = (
+        f"{paid - expected:.2f}" if closed and not row["cancelled"] else "0.00"
+    )
     for key in ("paid", "expected_amount", "discount", "surcharge"):
         result[key] = f"{result[key]:.2f}"
     return result
@@ -143,7 +155,10 @@ def present(row):
 def entry(connection, org, identifier):
     row = (
         connection.execute(
-            text(SUMMARY + " WHERE e.id=:id AND e.organization_id=:org AND e.deleted_at IS NULL"),
+            text(
+                SUMMARY
+                + " WHERE e.id=:id AND e.organization_id=:org AND e.deleted_at IS NULL"
+            ),
             {"id": identifier, "org": org},
         )
         .mappings()
@@ -186,9 +201,13 @@ def validate_fields(connection, org, payload):
 def occurrence_date(first, frequency, index):
     if frequency == "WEEKLY":
         return first + timedelta(weeks=index)
-    months = index if frequency == "MONTHLY" else index * 12 if frequency == "YEARLY" else 0
+    months = (
+        index if frequency == "MONTHLY" else index * 12 if frequency == "YEARLY" else 0
+    )
     year, month0 = divmod(first.year * 12 + first.month - 1 + months, 12)
-    return date(year, month0 + 1, min(first.day, calendar.monthrange(year, month0 + 1)[1]))
+    return date(
+        year, month0 + 1, min(first.day, calendar.monthrange(year, month0 + 1)[1])
+    )
 
 
 @router.post("", status_code=201)
@@ -217,7 +236,9 @@ def create(organization_id: UUID, payload: NewEntry, request: Request):
         )
         if prior:
             if prior["payload_hash"] != digest:
-                raise HTTPException(409, "Esta solicitação já foi usada com outros dados.")
+                raise HTTPException(
+                    409, "Esta solicitação já foi usada com outros dados."
+                )
             return {"created": payload.occurrences, "repeated": True}
         validate_fields(connection, organization_id, payload)
         series = connection.scalar(
@@ -261,7 +282,15 @@ def listing(
     organization_id: UUID,
     request: Request,
     state: Literal[
-        "all", "active", "open", "partial", "realized", "cancelled", "upcoming", "overdue", "paid"
+        "all",
+        "active",
+        "open",
+        "partial",
+        "realized",
+        "cancelled",
+        "upcoming",
+        "overdue",
+        "paid",
     ] = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     query: str = Query(default="", max_length=200),
@@ -283,14 +312,18 @@ def listing(
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
         words = "".join(
-            c for c in unicodedata.normalize("NFD", query.lower()) if not unicodedata.combining(c)
+            c
+            for c in unicodedata.normalize("NFD", query.lower())
+            if not unicodedata.combining(c)
         ).split()
         for i, word in enumerate(words):
             sql += f" AND translate(lower(concat_ws(' ',e.description,p.display_name,c.name,cc.name)),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') LIKE :word{i}"
             params[f"word{i}"] = "%" + word + "%"
         rows = [
             present(row)
-            for row in connection.execute(text(sql + " ORDER BY e.due_on,e.id"), params).mappings()
+            for row in connection.execute(
+                text(sql + " ORDER BY e.due_on,e.id"), params
+            ).mappings()
         ]
         if state == "active":
             rows = [row for row in rows if row["state"] != "cancelled"]
@@ -310,7 +343,11 @@ def listing(
         def order_value(row):
             if sort_by in {"expected_amount", "paid", "outstanding"}:
                 return Decimal(row[sort_by])
-            value = situation_labels[row["situation"]] if sort_by == "state" else row[sort_by]
+            value = (
+                situation_labels[row["situation"]]
+                if sort_by == "state"
+                else row[sort_by]
+            )
             return "".join(
                 c
                 for c in unicodedata.normalize("NFD", str(value).casefold())
@@ -319,6 +356,8 @@ def listing(
 
         rows.sort(key=order_value, reverse=sort_order == "desc")
         totals = {
+            "expected_net": f"{sum((Decimal(row['expected_amount']) * (-1 if row['direction'] == 'DEBIT' else 1) for row in rows), Decimal(0)):.2f}",
+            "paid_net": f"{sum((Decimal(row['paid']) * (-1 if row['direction'] == 'DEBIT' else 1) for row in rows), Decimal(0)):.2f}",
             "expected": f"{sum((Decimal(row['expected_amount']) for row in rows), Decimal(0)):.2f}",
             "paid": f"{sum((Decimal(row['paid']) for row in rows), Decimal(0)):.2f}",
             "receivable": f"{sum((Decimal(row['outstanding']) for row in rows if row['direction'] == 'CREDIT'), Decimal(0)):.2f}",
@@ -373,7 +412,9 @@ def cancel(organization_id: UUID, entry_id: UUID, payload: Version, request: Req
         if old["state"] not in ("open", "partial"):
             raise HTTPException(409, "Este lançamento não possui saldo em aberto.")
         connection.execute(
-            text("UPDATE planned_entries SET cancelled=true,version=version+1 WHERE id=:id"),
+            text(
+                "UPDATE planned_entries SET cancelled=true,version=version+1 WHERE id=:id"
+            ),
             {"id": entry_id},
         )
         audit(connection, organization_id, "planned_entries", entry_id, "cancel", old)
@@ -382,7 +423,9 @@ def cancel(organization_id: UUID, entry_id: UUID, payload: Version, request: Req
 
 def exclusion_selection(connection, org, old, scope):
     condition = (
-        "e.id=:id" if scope == "current" else "e.series_id=:series AND e.occurrence>=:occurrence"
+        "e.id=:id"
+        if scope == "current"
+        else "e.series_id=:series AND e.occurrence>=:occurrence"
     )
     rows = [
         present(row)
@@ -403,7 +446,9 @@ def exclusion_selection(connection, org, old, scope):
     ]
     # Revisão otimista de toda a seleção: não excluir parcelas alteradas após a prévia.
     revision = hashlib.sha256(
-        json.dumps([[str(row["id"]), row["version"], row["can_delete"]] for row in rows]).encode()
+        json.dumps(
+            [[str(row["id"]), row["version"], row["can_delete"]] for row in rows]
+        ).encode()
     ).hexdigest()
     return rows, revision
 
@@ -432,13 +477,22 @@ def exclusion_preview(
 
 
 @router.post("/{entry_id}/exclude")
-def exclude(organization_id: UUID, entry_id: UUID, payload: Exclusion, request: Request):
+def exclude(
+    organization_id: UUID, entry_id: UUID, payload: Exclusion, request: Request
+):
     with request.app.state.database.begin() as connection:
         lock_organization(connection, organization_id)
         old = entry(connection, organization_id, entry_id)
-        rows, revision = exclusion_selection(connection, organization_id, old, payload.scope)
-        if old["version"] != payload.expected_version or revision != payload.expected_revision:
-            raise HTTPException(409, "A seleção mudou. Atualize a prévia antes de excluir.")
+        rows, revision = exclusion_selection(
+            connection, organization_id, old, payload.scope
+        )
+        if (
+            old["version"] != payload.expected_version
+            or revision != payload.expected_revision
+        ):
+            raise HTTPException(
+                409, "A seleção mudou. Atualize a prévia antes de excluir."
+            )
         if any(not row["can_delete"] for row in rows):
             raise HTTPException(
                 409,
@@ -446,7 +500,9 @@ def exclude(organization_id: UUID, entry_id: UUID, payload: Exclusion, request: 
             )
         for row in rows:
             connection.execute(
-                text("UPDATE planned_entries SET deleted_at=now(),version=version+1 WHERE id=:id"),
+                text(
+                    "UPDATE planned_entries SET deleted_at=now(),version=version+1 WHERE id=:id"
+                ),
                 {"id": row["id"]},
             )
             audit(
@@ -466,7 +522,9 @@ def link_info(organization_id: UUID, transaction_id: UUID, request: Request):
     with request.app.state.database.connect() as connection:
         transaction(connection, organization_id, transaction_id)
         link = (
-            connection.execute(text(ACTIVE_LINK), {"tx": transaction_id, "org": organization_id})
+            connection.execute(
+                text(ACTIVE_LINK), {"tx": transaction_id, "org": organization_id}
+            )
             .mappings()
             .one_or_none()
         )
@@ -501,7 +559,10 @@ def suggestions(
             )
             party = suggestion.get("party_id") if suggestion else None
         if not party:
-            return {"rows": [], "reason": "Identifique o cliente para sugerir seus títulos."}
+            return {
+                "rows": [],
+                "reason": "Identifique o cliente para sugerir seus títulos.",
+            }
         rows = [
             present(row)
             for row in connection.execute(
@@ -556,13 +617,21 @@ def settlements(organization_id: UUID, entry_id: UUID, request: Request):
             {"id": entry_id},
         ).mappings()
         return [
-            {**dict(row), **{key: f"{row[key]:.2f}" for key in ("amount", "discount", "surcharge")}}
+            {
+                **dict(row),
+                **{
+                    key: f"{row[key]:.2f}"
+                    for key in ("amount", "discount", "surcharge")
+                },
+            }
             for row in rows
         ]
 
 
 @router.post("/{entry_id}/settle")
-def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: Request):
+def settle(
+    organization_id: UUID, entry_id: UUID, payload: Settlement, request: Request
+):
     with request.app.state.database.begin() as connection:
         lock_organization(connection, organization_id)
         record = transaction(connection, organization_id, payload.transaction_id)
@@ -583,7 +652,9 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
                         409, "A baixa já foi gravada com outros dados. Atualize a tela."
                     )
                 return {"linked": True, "repeated": True}
-            raise HTTPException(409, "Este movimento já está vinculado a outro lançamento.")
+            raise HTTPException(
+                409, "Este movimento já está vinculado a outro lançamento."
+            )
         if (
             old["version"] != payload.expected_entry_version
             or (record.get("version") or 0) != payload.expected_transaction_version
@@ -591,7 +662,10 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
             raise HTTPException(409, "Os dados mudaram. Atualize antes de vincular.")
         if old["state"] not in ("open", "partial"):
             raise HTTPException(409, "Selecione um lançamento em aberto.")
-        if old["direction"] != record["direction"] or old["currency"] != record["currency"]:
+        if (
+            old["direction"] != record["direction"]
+            or old["currency"] != record["currency"]
+        ):
             raise HTTPException(
                 422,
                 "A direção e a moeda do movimento devem corresponder ao lançamento.",
@@ -613,27 +687,38 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
                 else "KEEP_OPEN"
             )
         if treatment == "DISCOUNT" and received >= remaining:
-            raise HTTPException(422, "Desconto exige valor recebido menor que o saldo em aberto.")
+            raise HTTPException(
+                422, "Desconto exige valor recebido menor que o saldo em aberto."
+            )
         if treatment == "SURCHARGE" and received <= remaining:
-            raise HTTPException(422, "Acréscimo exige valor recebido maior que o saldo em aberto.")
+            raise HTTPException(
+                422, "Acréscimo exige valor recebido maior que o saldo em aberto."
+            )
         if received > remaining and treatment != "SURCHARGE":
-            raise HTTPException(422, "Confirme o acréscimo comercial para quitar com valor maior.")
+            raise HTTPException(
+                422, "Confirme o acréscimo comercial para quitar com valor maior."
+            )
         discount = remaining - received if treatment == "DISCOUNT" else Decimal(0)
         surcharge = received - remaining if treatment == "SURCHARGE" else Decimal(0)
         if (discount or surcharge) and not payload.confirm_difference:
-            raise HTTPException(422, "Confirme a diferença de valor antes de concluir a baixa.")
+            raise HTTPException(
+                422, "Confirme a diferença de valor antes de concluir a baixa."
+            )
         fields = {
             key: getattr(payload, key) if key in payload.model_fields_set else old[key]
             for key in ("party_id", "category_id", "subcategory_id", "cost_center_id")
         }
         if not fields["cost_center_id"]:
             raise HTTPException(
-                422, "Informe o centro de custos da baixa. O título original será preservado."
+                422,
+                "Informe o centro de custos da baixa. O título original será preservado.",
             )
         identification = Identification(
             **fields,
             notes=payload.notes,
-            customer_group_id=record.get("customer_group_id") if not fields["party_id"] else None,
+            customer_group_id=record.get("customer_group_id")
+            if not fields["party_id"]
+            else None,
             expected_version=payload.expected_transaction_version,
         )
         save_identification(connection, organization_id, record, identification)
@@ -691,7 +776,9 @@ def reverse(organization_id: UUID, transaction_id: UUID, request: Request):
         lock_organization(connection, organization_id)
         transaction(connection, organization_id, transaction_id)
         link = (
-            connection.execute(text(ACTIVE_LINK), {"org": organization_id, "tx": transaction_id})
+            connection.execute(
+                text(ACTIVE_LINK), {"org": organization_id, "tx": transaction_id}
+            )
             .mappings()
             .one_or_none()
         )

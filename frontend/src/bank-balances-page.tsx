@@ -514,7 +514,14 @@ export function BankBalancesPage({
                   ].map(([label, number]) => (
                     <div key={label}>
                       <small>{label}</small>
-                      <strong>{value(number)}</strong>
+                      <strong>
+                        {number == null
+                          ? "—"
+                          : brl(
+                              number,
+                              label === "Débitos" ? "DEBIT" : undefined,
+                            )}
+                      </strong>
                     </div>
                   ))}
                 </div>
@@ -644,7 +651,6 @@ export function BankBalancesPage({
                                 : "amount-credit"
                             }
                           >
-                            {r.signed_amount.startsWith("-") ? "" : "+ "}
                             {brl(r.signed_amount)}
                           </td>
                           <td>{value(r.calculated_balance)}</td>

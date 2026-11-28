@@ -90,7 +90,7 @@ try {
     await page.getByRole("button", { name, exact: true }).click();
     const july = table.getByRole("row").filter({ hasText: "jul." });
     await july.getByText("Fora do fluxo", { exact: true }).waitFor();
-    await july.getByText("R$ 500,00 sem nova data", { exact: true }).waitFor();
+    await july.getByText("-R$ 500,00 sem nova data", { exact: true }).waitFor();
     await july
       .getByText("A data habitual já passou.", { exact: true })
       .waitFor();

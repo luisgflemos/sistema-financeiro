@@ -1,3 +1,4 @@
+import { brl } from "./currency";
 import { useRef, useState } from "react";
 import { FileUp, Check, Trash2 } from "lucide-react";
 import { ActionButton } from "./action-button";
@@ -56,12 +57,7 @@ type Preview = {
   stage: "dates" | "duplicates";
 };
 
-export function brl(value: string) {
-  return Number(value).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-}
+export { brl } from "./currency";
 export function brazilDate(value: string) {
   return value.slice(0, 10).split("-").reverse().join("/");
 }
@@ -336,7 +332,8 @@ export function StatementImport({
                             <strong>{brazilDate(day.date)}</strong>
                             <small>
                               {day.count} movimentos · Créditos{" "}
-                              {brl(day.credits)} · Débitos {brl(day.debits)}
+                              {brl(day.credits)} · Débitos{" "}
+                              {brl(day.debits, "DEBIT")}
                             </small>
                           </span>
                         </label>
@@ -368,7 +365,7 @@ export function StatementImport({
                           Créditos <strong>{brl(item.credits)}</strong>
                         </span>
                         <span>
-                          Débitos <strong>{brl(item.debits)}</strong>
+                          Débitos <strong>{brl(item.debits, "DEBIT")}</strong>
                         </span>
                         <span>
                           {item.repeated
@@ -432,8 +429,7 @@ export function StatementImport({
                                           : "amount-debit"
                                       }
                                     >
-                                      {row.direction === "DEBIT" ? "− " : "+ "}
-                                      {brl(row.amount)}
+                                      {brl(row.amount, row.direction)}
                                     </td>
                                     <td>
                                       {row.balance == null

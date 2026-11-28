@@ -237,7 +237,8 @@ export function HistoricalImport({
               <strong>
                 {preview.count.toLocaleString("pt-BR")} movimentos
               </strong>{" "}
-              · Créditos {brl(preview.credits)} · Débitos {brl(preview.debits)}
+              · Créditos {brl(preview.credits)} · Débitos{" "}
+              {brl(preview.debits, "DEBIT")}
             </p>
             <div style={{ overflowX: "auto" }}>
               <table>
@@ -261,7 +262,7 @@ export function HistoricalImport({
                       </td>
                       <td>{group.count.toLocaleString("pt-BR")}</td>
                       <td>{brl(group.credits)}</td>
-                      <td>{brl(group.debits)}</td>
+                      <td>{brl(group.debits, "DEBIT")}</td>
                     </tr>
                   ))}
                 </tbody>

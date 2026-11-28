@@ -130,7 +130,8 @@ export type Report = {
   incomplete: boolean;
   catalogs: Record<string, Catalog[]>;
 };
-const val = (n: string | null | undefined) => (n == null ? "—" : brl(n));
+const val = (n: string | null | undefined, direction?: string) =>
+  n == null ? "—" : brl(n, direction);
 const labels: Record<string, string> = {
   realized: "Realizado",
   registered: "Cadastrado",
@@ -465,7 +466,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             <div>
               <small>Saídas cadastradas</small>
               <strong className="amount-debit">
-                {val(data.totals.registered_debit)}
+                {val(data.totals.registered_debit, "DEBIT")}
               </strong>
               <small>Títulos com data prevista no período</small>
             </div>
@@ -476,7 +477,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
             </div>
             <div>
               <small>Saídas estimadas pelo Fin</small>
-              <strong>{val(data.totals.forecast_debit)}</strong>
+              <strong>{val(data.totals.forecast_debit, "DEBIT")}</strong>
               <small>Além dos compromissos cadastrados</small>
             </div>
             <div className="cash-closing">
@@ -679,9 +680,9 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                               {p.direction === "CREDIT" ? "Receita" : "Despesa"}
                             </small>
                           </td>
-                          <td>{val(p.target)}</td>
-                          <td>{val(p.actual)}</td>
-                          <td>{val(p.registered)}</td>
+                          <td>{val(p.target, p.direction)}</td>
+                          <td>{val(p.actual, p.direction)}</td>
+                          <td>{val(p.registered, p.direction)}</td>
                           <td
                             className={
                               p.excluded_by_user
@@ -692,7 +693,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                             }
                           >
                             <strong className="cash-included-amount">
-                              {val(p.projected)}
+                              {val(p.projected, p.direction)}
                             </strong>
                             {Number(p.date_pending) > 0 && (
                               <div className="cash-date-pending">
@@ -701,7 +702,10 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                     ? "Parte fora do fluxo"
                                     : "Fora do fluxo"}
                                 </strong>
-                                <span>{val(p.date_pending)} sem nova data</span>
+                                <span>
+                                  {val(p.date_pending, p.direction)} sem nova
+                                  data
+                                </span>
                                 <small>A data habitual já passou.</small>
                               </div>
                             )}
@@ -712,7 +716,8 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                             )}
                             {p.manual && (
                               <small>
-                                Original Fin: {val(p.original_projected)}
+                                Original Fin:{" "}
+                                {val(p.original_projected, p.direction)}
                               </small>
                             )}
                           </td>
@@ -846,7 +851,9 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                           <small>Motivo: {i.intervention}</small>
                         )}
                         {i.original_amount !== undefined && i.manual && (
-                          <small>Original Fin: {val(i.original_amount)}</small>
+                          <small>
+                            Original Fin: {val(i.original_amount, i.direction)}
+                          </small>
                         )}
                         <small>
                           {i.category_name} · {i.subcategory_name} ·{" "}
@@ -885,8 +892,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                             : "amount-debit"
                         }
                       >
-                        {i.direction === "DEBIT" ? "− " : "+ "}
-                        {val(i.amount)}
+                        {val(i.amount, i.direction)}
                       </td>
                       <td>
                         <div className="actions">
@@ -991,7 +997,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                     {editing.action === "CONVERT"
                       ? "Valor do compromisso"
                       : "Orçamento estimado do mês (antes das coberturas)"}
-                    <MoneyInput value={amount} onChange={setAmount} />
+                    <MoneyInput
+                      value={amount}
+                      onChange={setAmount}
+                      direction={editing.pattern.direction}
+                    />
                   </label>
                 )}
                 {editing.action === "CONVERT" ? (
