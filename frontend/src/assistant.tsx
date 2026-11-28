@@ -67,8 +67,10 @@ export function Assistant({
   const [cashFilters, setCashFilters] = useState<CashFilters | null>(null);
   const [cashProposal, setCashProposal] = useState<CashRule | null>(null);
   useEffect(() => {
-    const listener = (event: Event) =>
+    const listener = (event: Event) => {
       setCashFilters((event as CustomEvent<CashFilters | null>).detail);
+      setCashProposal(null);
+    };
     window.addEventListener("finare:cash-flow", listener);
     return () => window.removeEventListener("finare:cash-flow", listener);
   }, []);

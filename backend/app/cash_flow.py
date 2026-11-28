@@ -614,6 +614,16 @@ def rule_impact(before, after):
     }
 
 
+def rule_token(current, payload):
+    return hashlib.sha256(
+        (
+            current["rule_revision"]
+            + payload.rule.model_dump_json()
+            + payload.filters.model_dump_json()
+        ).encode()
+    ).hexdigest()
+
+
 @router.post("/rules/preview")
 def preview_rule(organization_id: UUID, payload: RulePreview, request: Request):
     with request.app.state.database.connect() as connection:
@@ -624,7 +634,9 @@ def preview_rule(organization_id: UUID, payload: RulePreview, request: Request):
         after = report(
             connection, organization_id, payload.filters, payload.rule.model_dump(mode="json")
         )
-        return serialize(rule_impact(before, after))
+        impact = rule_impact(before, after)
+        impact["revision"] = rule_token(before, payload)
+        return serialize(impact)
 
 
 @router.post("/rules", status_code=201)
@@ -648,7 +660,7 @@ def commit_rule(organization_id: UUID, payload: RuleCommit, request: Request):
             return {"id": str(prior["id"]), "repeated": True}
         current = report(connection, organization_id, payload.filters)
         validate_projection_rule(current, payload.rule)
-        if current["rule_revision"] != payload.expected_revision:
+        if rule_token(current, payload) != payload.expected_revision:
             raise HTTPException(409, "O fluxo mudou. Gere outra prévia antes de confirmar.")
         identifier = connection.scalar(
             text(

@@ -677,6 +677,12 @@ def test_projection_rule_preview_confirm_audit_idempotency_and_restore(flow_data
         "expected_revision": preview.json()["revision"],
         "request_key": str(uuid4()),
     }
+    tampered = {
+        **commit,
+        "rule": {**rule, "operation": "AMOUNT", "value": "999.00"},
+        "request_key": str(uuid4()),
+    }
+    assert client.post(base + "/cash-flow/rules", json=tampered).status_code == 409
     saved = client.post(base + "/cash-flow/rules", json=commit)
     assert saved.status_code == 201, saved.text
     assert client.post(base + "/cash-flow/rules", json=commit).json()["repeated"]

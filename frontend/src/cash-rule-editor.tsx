@@ -147,7 +147,10 @@ export function CashRuleEditor({
       onSaved();
     } catch (e) {
       setError((e as Error).message);
-      setImpact(null);
+      if ((e as Error).message.includes("fluxo mudou")) {
+        setImpact(null);
+        setRequestKey(crypto.randomUUID());
+      }
     } finally {
       setBusy(false);
     }
@@ -224,12 +227,15 @@ export function CashRuleEditor({
                 Percentual (%)
                 <input
                   aria-label="Percentual da projeção"
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.01"
                   min="-100"
                   max="1000"
                   value={rule.value ?? ""}
-                  onChange={(e) => change({ value: e.target.value || null })}
+                  onChange={(e) =>
+                    change({ value: e.target.value.replace(",", ".") || null })
+                  }
                 />
                 <small>
                   Negativo reduz; positivo acrescenta. Ex.: -10 para reduzir

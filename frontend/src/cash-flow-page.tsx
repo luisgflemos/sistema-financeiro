@@ -715,7 +715,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                               <ActionButton
                                 label="Ajustar estimativa"
                                 icon={Pencil}
-                                onClick={() => edit(p, "ADJUST")}
+                                onClick={() =>
+                                  p.has_rule
+                                    ? openCashRule([p.key], {
+                                        operation: "AMOUNT",
+                                      })
+                                    : edit(p, "ADJUST")
+                                }
                               />
                               <ActionButton
                                 label={
@@ -727,9 +733,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                                 onClick={() =>
                                   p.has_rule
                                     ? openCashRule([p.key], {
-                                        operation: "RESET",
+                                        operation:
+                                          p.excluded || p.manual
+                                            ? "RESET"
+                                            : "EXCLUDE",
                                         reason:
-                                          "Restaurar a previsão original do Fin",
+                                          p.excluded || p.manual
+                                            ? "Restaurar a previsão original do Fin"
+                                            : "Desconsiderar estimativa neste período",
                                       })
                                     : edit(
                                         p,

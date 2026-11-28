@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -157,11 +158,12 @@ No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposa
 Se o usuário pedir claramente uma intervenção na projeção, pode preparar proposal:
 {"refs":["G1"],"from_on":"AAAA-MM-DD","until_on":"AAAA-MM-DD","operation":"EXCLUDE|PERCENT|AMOUNT|FIXED|VARIABLE|RESET","value":null,"reason":"motivo"}.
 Use exclusivamente refs de projection_groups; selecione todos os grupos explicitamente pedidos.
+Refs C/S/N cobrem classificações/subclassificações/naturezas inteiras; use-as para pedidos de todos os grupos. G contém só detalhes de até 200 grupos; nunca use essa amostra como se fosse toda a base. Não exiba refs na resposta legível.
 EXCLUDE desconsidera estimativas; RESET restaura original; PERCENT aceita valor negativo para redução, positivo para acréscimo; AMOUNT é orçamento mensal POR GRUPO.
 FIXED sem value usa mediana histórica por grupo, sem sazonalidade/tendência; VARIABLE usa histórico variável.
 Nunca invente percentual ou valor. Em ambiguidades, pergunte e deixe proposal null.
 Datas devem estar no horizonte e depois de as_of; corte significa EXCLUDE a partir da data pedida até end.
-Se não informou período, use o horizonte futuro visível. Não trate pergunta explicativa como autorização de alteração.
+Se não informou período, use editable_from até end do horizonte visível. Não trate pergunta explicativa como autorização de alteração.
 Só uma operação por proposta. Para várias operações, peça que sejam feitas em sequência.
 Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar na tela.
 """
@@ -443,13 +445,13 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             }
             unique_groups = {p["key"]: p for p in patterns}
             projection_refs = {
-                f"G{i + 1}": p["key"] for i, p in enumerate(list(unique_groups.values())[:200])
+                f"G{i + 1}": [p["key"]] for i, p in enumerate(list(unique_groups.values())[:200])
             }
             context["projection_groups"] = [
                 {
                     "ref": ref,
                     **{
-                        k: unique_groups[key][k]
+                        k: unique_groups[keys[0]][k]
                         for k in (
                             "category_name",
                             "subcategory_name",
@@ -461,8 +463,31 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                         )
                     },
                 }
-                for ref, key in projection_refs.items()
+                for ref, keys in projection_refs.items()
             ]
+            for fields, prefix in (
+                (("category_name",), "C"),
+                (("category_name", "subcategory_name"), "S"),
+                (("direction",), "N"),
+            ):
+                grouped = {}
+                for key, pattern in unique_groups.items():
+                    label = tuple(pattern[f] for f in fields)
+                    grouped.setdefault(label, []).append(key)
+                for index, (label, keys) in enumerate(sorted(grouped.items())):
+                    ref = f"{prefix}{index + 1}"
+                    projection_refs[ref] = keys
+                    context["projection_groups"].append(
+                        {
+                            "ref": ref,
+                            "scope": " · ".join(label),
+                            "group_count": len(keys),
+                            "coverage": "Todos os grupos correspondentes no recorte, sem limite de amostra.",
+                        }
+                    )
+            context["cash_flow"]["editable_from"] = max(
+                flow["start"], flow["as_of"] + timedelta(days=1)
+            )
         context["scope"] = (
             "Toda a base bancária desta organização foi analisada localmente. Aprendizado usa confirmações OPERATOR/AI_CONFIRMED, sem realimentação de sugestões não confirmadas ou padrões automáticos. Exemplos textuais limitados a 20; contagens e distribuições usam a base completa. O chat não grava alterações."
         )
@@ -484,7 +509,12 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 ):
                     raise ValueError("Grupo não disponível")
                 rule = ProjectionRule.model_validate(
-                    {**draft, "keys": list(dict.fromkeys(projection_refs[r] for r in refs))}
+                    {
+                        **draft,
+                        "keys": list(
+                            dict.fromkeys(key for r in refs for key in projection_refs[r])
+                        ),
+                    }
                 )
                 validate_projection_rule(flow, rule)
                 proposal = rule.model_dump(mode="json")
