@@ -219,6 +219,30 @@ def test_partial_fallback_and_conflicts_do_not_invent_remaining_links():
     )
 
 
+def test_payer_exclusion_uses_known_identity_even_when_bank_description_has_only_document():
+    excluded = str(uuid4())
+    rule = saved(
+        teaching(
+            {"category_id": str(uuid4())},
+            {
+                "direction": "CREDIT",
+                "excluded_party_ids": [excluded],
+                "description_none": ["SOCIO SINTETICO"],
+            },
+        )
+    )
+    row = {
+        "direction": "CREDIT",
+        "amount": "100.00",
+        "posted_on": "2026-11-23",
+        "raw_description": "PIX RECEBIDO DOCUMENTO SINTETICO",
+    }
+    known = {"movement_kind": "NORMAL", "party_id": excluded}
+    assert apply_knowledge([rule], row, known) == known
+    unknown = apply_knowledge([rule], row, {"movement_kind": "NORMAL"})
+    assert unknown["category_id"] and unknown["knowledge_confidence"]["category_id"] == "MEDIUM"
+
+
 def test_chat_prepares_memory_confirmation_persistence_isolation_and_audit(statements, monkeypatch):
     client, connection, base, _ = statements
     values = dimensions(client, base)

@@ -56,6 +56,13 @@ def resolve_names(values, catalogs):
     if not isinstance(values, dict):
         raise ValueError("Informe os campos da proposta.")
     result = dict(values)
+    if "excluded_parties" in result:
+        excluded = result.pop("excluded_parties")
+        if not isinstance(excluded, list) or len(excluded) > 20:
+            raise ValueError("Informe uma lista com até 20 pagadores excluídos.")
+        result["excluded_party_ids"] = [
+            resolve_names({"party": name}, catalogs)["party_id"] for name in excluded
+        ]
     for name, (table, field) in DIMENSIONS.items():
         if name not in result:
             continue
@@ -187,6 +194,13 @@ def readable_teaching(teaching, catalogs):
         )
     if criteria.description_none:
         conditions.append("Descrição não contém: " + ", ".join(criteria.description_none))
+    if criteria.excluded_party_ids:
+        conditions.append(
+            "Cliente/Fornecedor não é: "
+            + ", ".join(
+                names.get(str(p), "Cadastro indisponível") for p in criteria.excluded_party_ids
+            )
+        )
     for field, label in (
         ("amount_exact", "Valor exato"),
         ("amount_min", "Valor mínimo"),
@@ -326,13 +340,14 @@ KNOWLEDGE_STATE permite ativar/desativar um ensinamento: {"title":"título exato
 TEACH: usuário quer ensinar/revisar um critério de reconhecimento. payload_json contém {"teachings":[
 {"title":"título curto","explanation":"o que foi ensinado e seu escopo","kind":"RULE|PATTERN",
 "criteria":{"direction":"CREDIT|DEBIT","category":"nome opcional","subcategory":"nome opcional","party":"nome opcional","account":"nome opcional",
-"description_any":["termos literais alternativos"],"description_none":["exclusões literais"],"amount_exact":null,"amount_min":null,"amount_max":null,
+"description_any":["termos literais alternativos"],"description_none":["exclusões literais"],"excluded_parties":["nomes exatos de pagadores excluídos, quando conhecidos"],"amount_exact":null,"amount_min":null,"amount_max":null,
 "integer_only":false,"amount_endings":[],"day":null,"day_tolerance":0,"shift_weekends":false},
 "suggestion":{"category":"nome opcional","subcategory":"nome opcional","cost_center":"nome opcional","party":"nome opcional","customer_group":"nome opcional"},
 "replace_title":null}]}.
 Use somente nomes exatos e ativos do catálogo; não invente IDs/cadastros. Ensinamentos são específicos desta organização.
 Critérios são combinados por E; description_any é OU entre termos literais. Sem termos, o critério vale para qualquer descrição do escopo.
 Não transforme "somente acontece com X" em "todo X é isso". Explique/consulte exceções. Nome não encontrado pode ser condição literal na descrição, sem criar cliente.
+Exclusão de pagador cadastrado deve usar excluded_parties, combinada com description_none para o nome no extrato quando necessário. Sem pagador reconhecido, ainda pode haver sugestão parcial para revisão; não obrigue identificar cliente primeiro.
 RULE é regra explícita ("final 3 significa ..."); PATTERN é tendência ("normalmente perto do dia 25"), com tolerância perguntada se indefinida.
 Todas as sugestões permanecem pendentes. Regra confirmada pode prevalecer sobre frequência; tendência é média e requer revisão.
 Valor com terminação é o último dígito da parte em reais; só inclua integer_only quando o usuário confirmar ausência de centavos.

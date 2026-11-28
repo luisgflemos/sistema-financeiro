@@ -28,6 +28,7 @@ class Criteria(BaseModel):
     category_id: UUID | None = None
     subcategory_id: UUID | None = None
     party_id: UUID | None = None
+    excluded_party_ids: list[UUID] = Field(default_factory=list, max_length=20)
     description_any: list[str] = Field(default_factory=list, max_length=20)
     description_none: list[str] = Field(default_factory=list, max_length=20)
     amount_exact: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
@@ -169,6 +170,12 @@ def validate_teaching(connection, org, teaching, check_revision=True):
         ).scalar()
         if not sub or (criteria.category_id and sub != criteria.category_id):
             raise HTTPException(422, "Confira a classificação e subclassificação do critério.")
+    for party in criteria.excluded_party_ids:
+        if not connection.scalar(
+            text("SELECT 1 FROM parties WHERE id=:id AND organization_id=:org"),
+            {"id": party, "org": org},
+        ):
+            raise HTTPException(422, "A exclusão de pagador deve usar cadastro desta organização.")
     if check_revision and teaching.replaces_id:
         old = connection.execute(
             text("SELECT version FROM fin_knowledge WHERE id=:id AND organization_id=:org"),
@@ -199,6 +206,8 @@ def matches(criteria, row, candidate):
         if expected and str(expected) != str(actual or ""):
             return False
     description = normalized(row.get("raw_description"))
+    if str(candidate.get("party_id") or "") in {str(p) for p in criteria.excluded_party_ids}:
+        return False
     if criteria.description_any and not any(
         normalized(v) in description for v in criteria.description_any
     ):
