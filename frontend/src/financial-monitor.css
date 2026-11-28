@@ -297,3 +297,88 @@
   color: #52647e;
   border-bottom: 1px solid var(--line);
 }
+
+.monitor-filters[data-comparing="true"] {
+  grid-template-columns: repeat(4, minmax(120px, 1fr)) repeat(
+      2,
+      minmax(140px, 0.7fr)
+    );
+}
+.monitor-comparison-controls {
+  grid-template-columns: minmax(230px, 1.5fr) repeat(
+      2,
+      minmax(145px, 0.85fr)
+    ) auto auto;
+}
+.monitor-comparison-help {
+  position: relative;
+  align-self: center;
+}
+.monitor-comparison-help summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: #52647e;
+}
+.monitor-comparison-help summary::-webkit-details-marker {
+  display: none;
+}
+.monitor-comparison-help summary:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.monitor-comparison-help > p {
+  position: absolute;
+  right: 0;
+  top: 1.75rem;
+  width: 300px;
+  max-width: 75vw;
+  padding: 0.75rem;
+  background: #0c213d;
+  color: white;
+  border-radius: 8px;
+  box-shadow: 0 5px 18px #0c213d26;
+  z-index: 5;
+}
+.monitor-pivot .sortable-header-subtitle {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: #52647e;
+  text-align: center;
+  white-space: nowrap;
+  margin-top: 0.2rem;
+}
+@media (max-width: 1200px) {
+  .monitor-filters[data-comparing="true"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .monitor-comparison-controls {
+    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(140px, 1fr)) auto;
+  }
+  .monitor-comparison-help {
+    grid-column: 1 / -1;
+  }
+  .monitor-comparison-help > p {
+    position: static;
+    margin-top: 0.5rem;
+    width: auto;
+    max-width: 100%;
+  }
+}
+@media (max-width: 650px) {
+  .monitor-filters[data-comparing="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor-comparison-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor-comparison-controls > button {
+    grid-column: 1 / -1;
+  }
+}

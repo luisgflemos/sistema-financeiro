@@ -55,12 +55,14 @@ export function SortHeader({
   field,
   label,
   description,
+  subtitle,
   order,
   onChange,
 }: {
   field: string;
   label: string;
   description?: string;
+  subtitle?: string;
   order: TableOrder;
   onChange: (field: string) => void;
 }) {
@@ -87,13 +89,16 @@ export function SortHeader({
         type="button"
         className="sortable-header-button"
         data-active={active}
-        aria-label={`Ordenar por ${label}: ${next}${description ? ". " + description : ""}`}
+        aria-label={`Ordenar por ${label}: ${next}${description ? ". " + description : ""}${subtitle ? ". " + subtitle : ""}`}
         title={description ?? `Ordenar por ${label} (${next})`}
         onClick={() => onChange(field)}
       >
         {label}
         <Icon size={14} aria-hidden="true" />
       </button>
+      {subtitle && (
+        <small className="sortable-header-subtitle">{subtitle}</small>
+      )}
     </th>
   );
 }

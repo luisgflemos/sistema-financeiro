@@ -118,6 +118,35 @@ try {
     "2026-05-20",
   );
   const table = page.locator(".monitor-pivot");
+  assert.equal(
+    await page
+      .locator(".monitor-filters")
+      .getByRole("button", { name: "Comparar", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .locator(".monitor-comparison-controls")
+      .getByRole("button", { name: "Comparar", exact: true })
+      .count(),
+    1,
+  );
+  assert.match(await table.locator("thead").innerText(), /Período Anterior/);
+  assert.match(
+    await table.locator("thead .sortable-header-subtitle").first().innerText(),
+    /01\/05\/2026.*20\/05\/2026/,
+  );
+  assert.match(
+    await table.locator("thead .sortable-header-subtitle").nth(1).innerText(),
+    /01\/06\/2026.*20\/06\/2026/,
+  );
+  const help = page.locator(".monitor-comparison-help");
+  assert.equal(await help.getAttribute("open"), null);
+  await help.locator("summary").click();
+  assert.equal(await help.locator("p").isVisible(), true);
+  await help.locator("summary").click();
+
   const water = table
     .locator("tbody tr")
     .filter({ hasText: "Despesas Estruturais Sintéticas" });

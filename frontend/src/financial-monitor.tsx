@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { Plus, Minus, Search } from "lucide-react";
+import { Plus, Minus, Search, CircleHelp } from "lucide-react";
 import { api } from "./api";
 import { SearchSelect } from "./search-select";
 import { ActionButton } from "./action-button";
@@ -574,7 +574,10 @@ export function FinancialMonitor({
           {comparison ? "Voltar à visão mensal" : "Comparar períodos"}
         </button>
       </div>
-      <div className="panel monitor-filters">
+      <div
+        className="panel monitor-filters"
+        data-comparing={Boolean(comparisonDraft)}
+      >
         {(
           [
             ["account_id", "Conta Bancária", "bank_accounts"],
@@ -641,14 +644,11 @@ export function FinancialMonitor({
             }
           />
         </label>
-        <button
-          disabled={loading}
-          onClick={() =>
-            comparisonDraft ? applyComparison() : setRefresh((v) => v + 1)
-          }
-        >
-          {comparisonDraft ? "Comparar" : "Atualizar"}
-        </button>
+        {!comparisonDraft && (
+          <button disabled={loading} onClick={() => setRefresh((v) => v + 1)}>
+            Atualizar
+          </button>
+        )}
       </div>
       {comparisonDraft && (
         <div className="panel monitor-comparison-controls">
@@ -700,11 +700,24 @@ export function FinancialMonitor({
               }}
             />
           </label>
-          <p>
-            Use meses completos equivalentes ou intervalos com a mesma
-            quantidade de dias. YTD compara o mesmo intervalo do ano anterior.
-            Confirme em <strong>Comparar</strong>.
-          </p>
+          <button
+            className="primary"
+            disabled={loading}
+            onClick={applyComparison}
+          >
+            Comparar
+          </button>
+          <details className="monitor-comparison-help">
+            <summary>
+              <CircleHelp size={16} aria-hidden="true" /> Como comparar
+            </summary>
+            <p>
+              Escolha o período atual nos filtros acima e o período anterior
+              nesta barra. Use meses completos equivalentes ou intervalos com a
+              mesma quantidade de dias. YTD compara o mesmo intervalo do ano
+              anterior. Depois, clique em Comparar.
+            </p>
+          </details>
           {comparisonMessage && (
             <p className="error" role="alert">
               {comparisonMessage}
@@ -792,13 +805,6 @@ export function FinancialMonitor({
             {comparison && previousReport && (
               <div className="monitor-comparison-caption">
                 <p>
-                  <strong>Comparação:</strong>{" "}
-                  {brazilDate(previousReport.start)} a{" "}
-                  {brazilDate(previousReport.end)} <span>→</span>{" "}
-                  <strong>Analisado:</strong> {brazilDate(data.start)} a{" "}
-                  {brazilDate(data.end)}
-                </p>
-                <p>
                   Variação = analisado − comparação. Despesas: % indica aumento
                   ou redução do gasto.{" "}
                   <span className="monitor-improved">Verde: melhora</span> ·{" "}
@@ -855,8 +861,8 @@ export function FinancialMonitor({
                       />
                       {comparison
                         ? [
-                            ["previous", "Comparação"],
-                            ["total", "Analisado"],
+                            ["previous", "Período Anterior"],
+                            ["total", "Período Atual"],
                             ["delta", "Variação R$"],
                             ["percentage", "Variação %"],
                           ].map(([field, label]) => (
@@ -864,6 +870,17 @@ export function FinancialMonitor({
                               key={field}
                               field={field}
                               label={label}
+                              subtitle={
+                                field === "previous" && previousReport
+                                  ? brazilDate(previousReport.start) +
+                                    " – " +
+                                    brazilDate(previousReport.end)
+                                  : field === "total"
+                                    ? brazilDate(data.start) +
+                                      " – " +
+                                      brazilDate(data.end)
+                                    : undefined
+                              }
                               order={sorting.order}
                               onChange={sorting.change}
                             />
