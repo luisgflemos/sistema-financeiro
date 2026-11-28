@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { brl, brazilDate } from "./statement-import";
 import type { Line } from "./cash-flow-page";
 
 export function BalanceChart({ rows, asOf }: { rows: Line[]; asOf: string }) {
   const [view, setView] = useState("daily"),
     [active, setActive] = useState<number | null>(null);
+  const tooltipId = useId();
   const known = rows.filter((r) => r.balance !== null);
   const weekly = new Map<string, Line>();
   for (const r of known) {
@@ -37,6 +38,19 @@ export function BalanceChart({ rows, asOf }: { rows: Line[]; asOf: string }) {
   const current =
     active === null ? null : points[Math.min(active, points.length - 1)];
   const polyline = points.map((_, i) => `${x(i)},${y(i)}`).join(" ");
+  function pick(event: React.PointerEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const relative = ((event.clientX - rect.left) / rect.width) * 1000;
+    setActive(
+      Math.max(
+        0,
+        Math.min(
+          points.length - 1,
+          Math.round(((relative - 24) / 952) * (points.length - 1)),
+        ),
+      ),
+    );
+  }
   return (
     <figure className="cash-interactive-chart">
       <div className="cash-chart-controls">
@@ -79,22 +93,13 @@ export function BalanceChart({ rows, asOf }: { rows: Line[]; asOf: string }) {
             preserveAspectRatio="none"
             role="img"
             aria-label="Gráfico interativo do saldo previsto: mova o mouse ou use as setas para consultar data e saldo"
+            aria-describedby={current ? tooltipId : undefined}
             tabIndex={0}
-            onPointerMove={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const relative =
-                ((event.clientX - rect.left) / rect.width) * 1000;
-              setActive(
-                Math.max(
-                  0,
-                  Math.min(
-                    points.length - 1,
-                    Math.round(((relative - 24) / 952) * (points.length - 1)),
-                  ),
-                ),
-              );
+            onPointerMove={pick}
+            onPointerDown={pick}
+            onPointerLeave={(event) => {
+              if (event.pointerType !== "touch") setActive(null);
             }}
-            onPointerLeave={() => setActive(null)}
             onFocus={() => setActive(0)}
             onBlur={() => setActive(null)}
             onKeyDown={(event) => {
@@ -156,6 +161,7 @@ export function BalanceChart({ rows, asOf }: { rows: Line[]; asOf: string }) {
           </svg>
           {current && active !== null && (
             <div
+              id={tooltipId}
               role="tooltip"
               className="cash-chart-tooltip"
               style={{
