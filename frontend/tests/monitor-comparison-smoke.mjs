@@ -57,6 +57,8 @@ for (let m = 6; m >= 1; m--) {
   if (m === 5) csv += "18/05/2026;DESPESA ANTIGA;antigo;-100;7400\n";
   csv += `15/${String(m).padStart(2, "0")}/2026;AGUA SINTETICA;${m};${m === 6 ? "-550" : "-500"};${m === 6 ? 6850 : 10000 - m * 500}\n`;
 }
+csv +=
+  "15/05/2025;AGUA SINTETICA;ano-maio;-500;10000\n15/01/2025;AGUA SINTETICA;ano-janeiro;-500;10500\n";
 const files = [
   {
     file_name: "fluxo-sintetico.csv",
@@ -111,37 +113,38 @@ try {
     name: "Atalho de comparação",
     exact: true,
   });
-  assert.equal(
-    await page
-      .getByLabel("Período de comparação até", { exact: true })
-      .getAttribute("readonly"),
-    "",
-  );
   async function choose(label) {
     await shortcut.fill(label);
     await page.getByRole("option", { name: label, exact: true }).click();
   }
-  async function applyPartial() {
-    await page.getByRole("button", { name: "Comparar", exact: true }).click();
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "Ajustamos os dois períodos" })
-      .waitFor();
+  async function apply() {
     await page.getByRole("button", { name: "Comparar", exact: true }).click();
     await page
       .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
       .waitFor();
   }
   await choose("Mês");
-  assert.equal(
-    await page.getByLabel("Mês Atual", { exact: true }).inputValue(),
-    "2026-06",
-  );
+  const prior = page.getByRole("combobox", {
+    name: "Período Anterior",
+    exact: true,
+  });
+  const current = page.getByRole("combobox", {
+    name: "Período Atual",
+    exact: true,
+  });
+  assert.equal(await prior.inputValue(), "maio de 2026");
+  assert.equal(await current.inputValue(), "junho de 2026");
+  await prior.fill("2024");
+  assert.equal(await page.getByRole("option").count(), 0);
+  await prior.press("Escape");
   assert.equal(
     await page.locator(".monitor-comparison-controls input[type=date]").count(),
     0,
   );
-  await applyPartial();
+  const beforeBox = await prior.boundingBox(),
+    afterBox = await current.boundingBox();
+  assert.ok(beforeBox.x < afterBox.x);
+  await apply();
   const table = page.locator(".monitor-pivot");
   assert.equal(
     await page
@@ -248,32 +251,23 @@ try {
     .getByRole("alert")
     .filter({ hasText: "meses completos" })
     .waitFor();
-  // One numbered quarter and year replace free dates.
+  // Both quarter selectors contain only periods with historical movements.
   await choose("Trimestre");
   assert.equal(
     await page.locator(".monitor-comparison-controls input[type=date]").count(),
     0,
   );
-  await page
-    .getByRole("combobox", { name: "Trimestre Atual", exact: true })
-    .fill("1º");
-  await page.getByRole("option", { name: "1º trimestre", exact: true }).click();
-  await page.getByRole("button", { name: "Comparar", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
-    .waitFor();
+  assert.match(await prior.inputValue(), /1º trimestre.*2026/);
+  assert.match(await current.inputValue(), /2º trimestre.*2026/);
+  await apply();
   assert.match(
     await table.locator("thead .sortable-header-subtitle").nth(1).innerText(),
-    /01\/01\/2026.*31\/03\/2026/,
+    /01\/04\/2026.*20\/06\/2026/,
   );
   await choose("Semestre");
-  assert.equal(
-    await page
-      .getByRole("combobox", { name: "Semestre Atual", exact: true })
-      .inputValue(),
-    "1º semestre",
-  );
-  await applyPartial();
+  assert.match(await prior.inputValue(), /1º semestre.*2025/);
+  assert.match(await current.inputValue(), /1º semestre.*2026/);
+  await apply();
   await page.screenshot({
     path: "import-layout-monitor-comparison-semester.png",
     fullPage: true,
@@ -287,10 +281,10 @@ try {
     .fill("2026-03-31");
   await page
     .getByLabel("Período de comparação de", { exact: true })
-    .fill("2025-10-01");
+    .fill("2025-01-01");
   await page
     .getByLabel("Período de comparação até", { exact: true })
-    .fill("2025-12-31");
+    .fill("2025-03-31");
   await page.getByRole("button", { name: "Comparar", exact: true }).click();
   await page
     .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
@@ -302,15 +296,15 @@ try {
   await choose("Mesmo período do ano anterior");
   assert.equal(
     await page
-      .getByLabel("Período de comparação até", { exact: true })
-      .inputValue(),
-    "2025-03-31",
+      .getByLabel("Acompanhamento até", { exact: true })
+      .getAttribute("readonly"),
+    "",
   );
   assert.equal(
     await page
       .getByLabel("Período de comparação até", { exact: true })
       .getAttribute("readonly"),
-    "",
+    null,
   );
   await choose("Personalizado");
   await page.setViewportSize({ width: 390, height: 844 });

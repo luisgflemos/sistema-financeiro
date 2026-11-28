@@ -237,3 +237,31 @@ def test_comparison_identical_scope_union_and_detail_reconciliation(flow_data):
         ).status_code
         == 422
     )
+
+
+def test_period_options_are_from_identified_history_and_comparison_rejects_unavailable_years(
+    flow_data,
+):
+    client, _, base, accounts, _, _ = flow_data
+    periods = client.get(base + "/financial-monitor/periods").json()
+    assert periods["first"] == "2026-01-15" and periods["last"] == "2026-06-15"
+    assert len(periods["months"]) == 6
+    assert all(m["count"] == 1 for m in periods["months"])
+    other = client.post("/organizations", json={"name": "Outra base sintética"}).json()["id"]
+    assert client.get(f"/organizations/{other}/financial-monitor/periods").json()["months"] == []
+    assert (
+        client.get(
+            f"/organizations/{other}/financial-monitor/periods", params={"account_id": accounts[0]}
+        ).status_code
+        == 422
+    )
+    invalid = client.get(
+        base + "/financial-monitor/comparison",
+        params={
+            "start": "2026-01-01",
+            "end": "2026-03-31",
+            "previous_start": "2024-01-01",
+            "previous_end": "2024-03-31",
+        },
+    )
+    assert invalid.status_code == 422 and "histórico" in invalid.text

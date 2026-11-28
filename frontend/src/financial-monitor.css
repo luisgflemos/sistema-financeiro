@@ -408,6 +408,25 @@
   display: block;
   font-size: 0.75rem;
 }
+.monitor-comparison-controls[data-fixed="true"] {
+  grid-template-columns:
+    minmax(200px, 1.1fr) repeat(2, minmax(230px, 1.4fr))
+    auto auto;
+  align-items: start;
+}
+.monitor-comparison-controls[data-fixed="true"] > button {
+  margin-top: 1.3rem;
+}
+.monitor-comparison-controls[data-fixed="true"] > details {
+  margin-top: 1.6rem;
+  align-self: start;
+}
+.monitor-period-range {
+  display: block;
+  margin-top: 0.25rem;
+  color: #52647e;
+  font-size: 0.7rem;
+}
 @media (max-width: 1200px) {
   .monitor-filters[data-comparing="true"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));

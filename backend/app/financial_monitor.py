@@ -252,6 +252,39 @@ def report(
     }
 
 
+def period_history(connection, organization_id, account_id=None):
+    _, params, base_where, _, _ = scope(
+        connection, organization_id, None, None, account_id, None, None, None
+    )
+    rows = (
+        connection.execute(
+            text(
+                "SELECT date_trunc('month',t.posted_on)::date AS month,min(t.posted_on) AS first,max(t.posted_on) AS last,count(*) AS count"
+                + BASE
+                + " WHERE "
+                + base_where
+                + " AND "
+                + IDENTIFIED
+                + " GROUP BY 1 ORDER BY 1"
+            ),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    return {
+        "months": [dict(r) for r in rows],
+        "first": rows[0]["first"] if rows else None,
+        "last": rows[-1]["last"] if rows else None,
+    }
+
+
+@router.get("/periods")
+def get_periods(organization_id: UUID, request: Request, account_id: UUID | None = None):
+    with request.app.state.database.connect() as connection:
+        return period_history(connection, organization_id, account_id)
+
+
 def equivalent_periods(start: date, end: date, previous_start: date, previous_end: date):
     if start > end or previous_start > previous_end:
         return False
@@ -301,6 +334,14 @@ def compare_periods(
         if not connection.in_transaction():
             connection.execution_options(isolation_level="REPEATABLE READ")
         with connection.begin_nested() if connection.in_transaction() else connection.begin():
+            available = period_history(connection, organization_id, account_id)
+            if not available["first"] or previous_start < available["first"].replace(day=1):
+                raise HTTPException(
+                    422, "Escolha períodos existentes no histórico da conta selecionada."
+                )
+            last_month = add_month(available["last"].replace(day=1), 1) - timedelta(days=1)
+            if end > last_month:
+                raise HTTPException(422, "O período atual está fora do histórico disponível.")
             previous = report(
                 connection,
                 organization_id,
