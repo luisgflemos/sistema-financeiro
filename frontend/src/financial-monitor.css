@@ -305,10 +305,9 @@
     );
 }
 .monitor-comparison-controls {
-  grid-template-columns: minmax(230px, 1.5fr) repeat(
-      2,
-      minmax(145px, 0.85fr)
-    ) auto auto;
+  grid-template-columns:
+    minmax(230px, 1.5fr) repeat(2, minmax(145px, 0.85fr))
+    auto auto;
 }
 .monitor-comparison-help {
   position: relative;
