@@ -20,6 +20,7 @@ from app.historical_import import router as historical_import_router
 from app.organizations import router as organizations_router
 from app.payer_links import router as payer_links_router
 from app.planning import router as planning_router
+from app.planning_bulk import router as planning_bulk_router
 from app.receipt_distribution import router as receipt_distribution_router
 from app.recognition import router as recognition_router
 from app.statement_cleanup import router as statement_cleanup_router
@@ -61,6 +62,7 @@ app.include_router(assistant_router)
 app.include_router(fin_actions_router)
 app.include_router(fin_knowledge_router)
 app.include_router(planning_router)
+app.include_router(planning_bulk_router)
 app.include_router(receipt_distribution_router)
 
 

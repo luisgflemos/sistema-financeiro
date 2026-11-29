@@ -283,6 +283,7 @@ def listing(
         "due_on", "description", "expected_amount", "paid", "outstanding", "state"
     ] = "due_on",
     sort_order: Literal["asc", "desc"] = "asc",
+    selection_only: bool = False,
 ):
     with request.app.state.database.connect() as connection:
         if not connection.scalar(
@@ -338,6 +339,25 @@ def listing(
             "receivable": f"{sum((Decimal(row['outstanding']) for row in rows if row['direction'] == 'CREDIT'), Decimal(0)):.2f}",
             "payable": f"{sum((Decimal(row['outstanding']) for row in rows if row['direction'] == 'DEBIT'), Decimal(0)):.2f}",
         }
+        if selection_only:
+            return {
+                "rows": [
+                    {
+                        key: row[key]
+                        for key in (
+                            "id",
+                            "version",
+                            "direction",
+                            "expected_amount",
+                            "paid",
+                            "outstanding",
+                            "state",
+                        )
+                    }
+                    for row in rows
+                ],
+                "total": len(rows),
+            }
         start = (page - 1) * page_size
         return {
             "rows": rows[start : start + page_size],

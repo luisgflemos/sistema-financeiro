@@ -11,6 +11,7 @@ import { MoneyInput, moneyDecimal } from "./money-input";
 import { Pencil, ListChecks, Ban, Trash2, Unlink } from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./planning.css";
+import { usePlanningSelection } from "./planning-selection";
 
 export type PlannedEntry = {
   id: string;
@@ -436,6 +437,14 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       setBusy(false);
     }
   }
+  const selection = usePlanningSelection({
+    organizationId,
+    rows,
+    total,
+    filters: { state, query: search, direction },
+    refresh,
+    onDone: setNotice,
+  });
   return (
     <>
       <div className="page-heading">
@@ -517,6 +526,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
             ]}
           />
         </div>
+        {selection.toolbar}
         {loading ? (
           <p className="empty" role="status">
             Carregando lançamentos…
@@ -534,6 +544,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
             <table>
               <thead>
                 <tr>
+                  {selection.header}
                   {[
                     ["due_on", "Vencimento"],
                     ["description", "Descrição"],
@@ -559,6 +570,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} className={"planning-row-" + row.state}>
+                    {selection.cell(row)}
                     <td>{brazilDate(row.due_on)}</td>
                     <td>
                       <strong>{row.description}</strong>
@@ -663,6 +675,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           </div>
         )}
       </section>
+      {selection.modal}
       {form && (
         <Modal
           title={

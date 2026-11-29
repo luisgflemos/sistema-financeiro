@@ -75,7 +75,6 @@ export function EntryLinker(props: LinkerProps) {
       });
     return () => controller.abort();
   }, [props.organizationId, props.movement.id, props.onModeChange]);
-  if (checking) return <small role="status">Conferindo vínculos…</small>;
   if (loadError)
     return (
       <p className="error" role="alert">
@@ -88,6 +87,7 @@ export function EntryLinker(props: LinkerProps) {
         <div className="receipt-mode" aria-label="Modo de vinculação">
           <button
             type="button"
+            disabled={checking}
             aria-pressed={!split}
             onClick={() => setSplit(false)}
           >
@@ -95,6 +95,7 @@ export function EntryLinker(props: LinkerProps) {
           </button>
           <button
             type="button"
+            disabled={checking}
             aria-pressed={split}
             onClick={() => setSplit(true)}
           >
