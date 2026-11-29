@@ -14,6 +14,7 @@ type HistoryStudy = {
   first_date?: string | null;
   last_date?: string | null;
   error?: string;
+  notices?: string[];
   filters?: Record<string, unknown>;
   groups?: { label: string; records: number; amount: string }[];
   omitted_records?: number;
@@ -511,6 +512,9 @@ export function Assistant({
                           : `Histórico consultado · ${study.matched_records} registros`}
                       </summary>
                       <strong>{study.label}</strong>
+                      {study.notices?.map((notice, i) => (
+                        <p key={i}>{notice}</p>
+                      ))}
                       {study.error ? (
                         <p>{study.error}</p>
                       ) : (

@@ -7,7 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 from test_statements import statements as statement_fixture  # noqa: F401
-from test_transactions import dimensions
+from test_transactions import dimensions, imported
 
 from app import assistant
 from app.assistant_context import readable_context
@@ -69,6 +69,9 @@ def provider(monkeypatch, replies):
         def post(self, url, **kwargs):
             calls.append(kwargs["json"])
             result = replies.pop(0)
+            if "mode" in result:
+                result.setdefault("investigate_history", result["mode"] == "ANALYZE")
+                result.setdefault("pattern_defined", result["mode"] == "PREPARE_TEACHING")
             return httpx.Response(
                 200,
                 request=httpx.Request("POST", url),
@@ -347,3 +350,118 @@ def test_value_endings_date_window_and_omitted_groups_are_explicit():
     assert len(result["groups"]) == 20
     assert result["omitted_records"] == 15
     assert result["total_groups"] == 35
+
+
+def test_generic_learning_opening_is_an_invitation_not_a_failed_command(statements, monkeypatch):
+    client, _, base, _ = statements
+    calls = provider(
+        monkeypatch,
+        [
+            {
+                "mode": "PREPARE_TEACHING",
+                "pattern_defined": False,
+                "investigate_history": False,
+                "queries": [],
+            }
+        ],
+    )
+    result = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "Quero transferir um aprendizado sobre reconhecimento de extrato.",
+                }
+            ]
+        },
+    ).json()
+    assert "Me conta o padrão" in result["answer"]
+    assert "título" not in result["answer"] and "proposta válida" not in result["answer"]
+    assert result["action_proposal"] is None
+    assert len(calls) == 1
+
+
+def test_lookup_after_learning_opening_uses_category_nature_and_returns_the_data(
+    statements, monkeypatch
+):
+    client, conn, base, _ = statements
+    credit = next(r for r in imported(client, base) if r["direction"] == "CREDIT")
+    values = dimensions(client, base)
+    assert (
+        client.put(
+            base + "/transactions/" + credit["id"] + "/identification", json=values
+        ).status_code
+        == 200
+    )
+    query = empty_query(
+        category="Classificação sintética REVENUE", direction="DEBIT", group_by="party"
+    )
+    provider(
+        monkeypatch,
+        [
+            {
+                "mode": "PREPARE_TEACHING",
+                "pattern_defined": False,
+                "investigate_history": True,
+                "queries": [query.model_dump(mode="json")],
+            },
+            {
+                "answer": "Você deseja ensinar um padrão? Preciso que informe os termos na descrição e os critérios para identificação.",
+                "action": None,
+            },
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [
+                {"role": "user", "content": "Quero te ensinar um padrão."},
+                {"role": "assistant", "content": "Claro, me conta o que observou."},
+                {
+                    "role": "user",
+                    "content": "Identifique quem foi o pagador das despesas nessa classificação de receita.",
+                },
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["history_evidence"][0]["matched_records"] == 1
+    assert result["history_evidence"][0]["filters"]["direction"] == "CREDIT"
+    assert "cadastrada como receita" in result["answer"]
+    assert "1 registros confirmados" in result["answer"]
+    assert "Preciso que informe" not in result["answer"]
+    assert result["action_proposal"] is None
+    assert (
+        conn.scalar(
+            text("SELECT count(*) FROM fin_knowledge WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
+
+
+def test_imprecise_nature_does_not_hide_history_or_real_inconsistent_records():
+    rows = records()
+    result = run_study(rows, catalogs(), empty_query(category="Aporte de Sócio", direction="DEBIT"))
+    assert result["matched_records"] == 41
+    assert result["filters"]["direction"] == "CREDIT"
+    assert result["notices"]
+    rows.append({**rows[0], "direction": "DEBIT"})
+    inconsistent = run_study(
+        rows, catalogs(), empty_query(category="Aporte de Sócio", direction="DEBIT")
+    )
+    assert inconsistent["matched_records"] == 1
+    assert inconsistent["filters"]["direction"] == "DEBIT"
+    assert "divergência" in inconsistent["notices"][0]
+
+
+def test_payer_lookup_can_reveal_bank_text_without_a_customer_link():
+    result = run_study(
+        records(), catalogs(), empty_query(category="Aporte de Sócio", group_by="party")
+    )
+    assert result["group_by"] == "description"
+    assert result["groups"][0]["label"] == "PIX RECEBIDO RENATO A EXEMPLO"
+    assert result["groups"][0]["records"] == 40
+    assert "não têm cliente cadastrado" in result["notices"][0]

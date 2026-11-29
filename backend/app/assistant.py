@@ -33,7 +33,7 @@ from app.fin_actions import (
 )
 from app.fin_evidence import payment_patterns
 from app.fin_knowledge import Teaching, load_knowledge, normalized
-from app.fin_studies import DIALOGUE_INSTRUCTIONS, prepare_studies
+from app.fin_studies import DIALOGUE_INSTRUCTIONS, lookup_answer, prepare_studies
 from app.history_context import (
     confirmed,
     document_index,
@@ -184,6 +184,14 @@ def generate_answer(messages, context):
             if "_history" in context and not context.get("_skip_study"):
                 prepare_studies(
                     client, key, os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"), messages, context
+                )
+            if context.get("dialogue_mode") == "DISCUSS_TEACHING":
+                return json.dumps(
+                    {
+                        "answer": "Claro. Me conta o padrão que você observou; pode usar um exemplo. Vou consultar o histórico com você antes de formular qualquer ensinamento.",
+                        "action": None,
+                    },
+                    ensure_ascii=False,
                 )
             response = client.post(
                 "https://api.openai.com/v1/responses",
@@ -717,7 +725,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         except (ValueError, TypeError, KeyError, AttributeError):
             answer = "Não consegui estruturar a resposta. Reformule o pedido; nenhuma alteração foi aplicada."
     mode = context.get("dialogue_mode")
-    if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT"):
+    if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT", "DISCUSS_TEACHING"):
         raw_action = None
     wants_teaching = mode == "PREPARE_TEACHING"
     if raw_action or wants_teaching:
@@ -778,6 +786,14 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         ).strip()
         if not answer:
             answer = "Essa orientação ainda não foi salva. A confirmação será feita na prévia do ensinamento."
+    if context.get("data_question") and context.get("history_studies") and not payload.cash_flow:
+        # A lookup must not be turned back into a request for the user to supply its data.
+        if re.search(
+            r"\b(?:voce (?:deseja|quer)|preciso que|informe|detalhe|titulo curto|termos na descricao|criterios para)\b",
+            normalized(answer),
+        ):
+            answer = lookup_answer(context["history_studies"]) or answer
+            action_note = ""
     cash_proposal = None
     if payload.cash_flow:
         try:
