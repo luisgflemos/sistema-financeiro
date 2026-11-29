@@ -160,6 +160,16 @@ def save(organization_id: UUID, transaction_id: UUID, payload: Distribution, req
             active = current_distribution(connection, organization_id, transaction_id)
             if not active or active["id"] != prior["id"]:
                 raise HTTPException(409, "Esta distribuição foi substituída. Atualize a tela.")
+            reversed_links = connection.scalar(
+                text(
+                    "SELECT 1 FROM entry_settlements l JOIN settlement_reversals r ON r.settlement_id=l.id WHERE l.transaction_id=:tx AND l.payload_hash=:hash LIMIT 1"
+                ),
+                {"tx": transaction_id, "hash": digest},
+            )
+            if reversed_links:
+                raise HTTPException(
+                    409, "As baixas desta distribuição foram desfeitas. Atualize a tela."
+                )
             return {"saved": True, "repeated": True}
         reviewed = validate(connection, organization_id, record, payload)
         if any(r.discount or r.surcharge for r in payload.rows) and not payload.confirm_adjustments:

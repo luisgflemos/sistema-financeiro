@@ -430,7 +430,7 @@ def get_details(
             rows = (
                 connection.execute(
                     text(
-                        """SELECT t.id,t.posted_on,t.raw_description,t.direction,
+                        """SELECT CASE WHEN i.allocation_id IS NULL THEN t.id::text ELSE t.id::text || ':' || i.allocation_id::text END AS id,t.posted_on,t.raw_description,t.direction,
                 COALESCE(i.allocated_amount,t.amount) AS amount,a.label AS account_name,f.file_name,t.source_row,i.notes,
                 CASE WHEN t.direction='DEBIT' THEN -COALESCE(i.allocated_amount,t.amount) ELSE COALESCE(i.allocated_amount,t.amount) END AS signed_amount
                 """

@@ -142,7 +142,7 @@ def prepare(connection, organization_id, payload):
         SELECT t.id, t.posted_on, t.account_id, t.direction, t.amount, t.raw_description,
             i.version, i.party_id, i.category_id, i.subcategory_id, i.cost_center_id,
             i.movement_kind, i.notes, i.method, i.customer_group_id, p.customer_group_id AS party_current_group,
-            EXISTS(SELECT 1 FROM entry_settlements e WHERE e.transaction_id=t.id) AS settled
+            (EXISTS(SELECT 1 FROM entry_settlements e WHERE e.transaction_id=t.id) OR EXISTS(SELECT 1 FROM receipt_distributions d WHERE d.transaction_id=t.id)) AS settled
         FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
         """
             + LATEST
