@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from app.customer_identity import prioritize_customer, resolve_customer
-from app.transactions import LATEST
+from app.transactions import MANAGERIAL
 
 FIELDS = (
     "category_id",
@@ -76,11 +76,11 @@ def load_history(connection, org):
         for row in connection.execute(
             text(
                 """
-        SELECT t.account_id,t.direction,t.raw_description,t.posted_on,t.amount,i.*,
+        SELECT t.account_id,t.direction,t.raw_description,t.posted_on,COALESCE(i.allocated_amount,t.amount) AS amount,i.*,
             t.id AS source_transaction_id
         FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
     """
-                + LATEST
+                + MANAGERIAL
                 + " WHERE a.organization_id=:org ORDER BY t.posted_on DESC,t.id"
             ),
             {"org": org},

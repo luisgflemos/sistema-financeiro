@@ -32,7 +32,7 @@ def snapshot(connection, org, ids):
             text("""
         SELECT t.id,t.posted_on,t.amount,t.direction,t.import_file_id,a.label AS account_label,
             (SELECT max(i.version) FROM transaction_identifications i WHERE i.transaction_id=t.id) AS version,
-            (SELECT count(*) FROM entry_settlements s WHERE s.transaction_id=t.id) AS settlements,
+            ((SELECT count(*) FROM entry_settlements s WHERE s.transaction_id=t.id) + (SELECT count(*) FROM receipt_distributions d WHERE d.transaction_id=t.id)) AS settlements,
             (SELECT count(*) FROM statement_rows r WHERE r.transaction_id=t.id
                 AND r.import_file_id<>t.import_file_id AND EXISTS(
                     SELECT 1 FROM import_files linked JOIN import_files original ON original.id=t.import_file_id

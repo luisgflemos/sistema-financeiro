@@ -48,6 +48,7 @@ type Movement = {
   movement_kind: string | null;
   notes: string | null;
   planning_description: string | null;
+  allocation_count: number;
   party_name: string | null;
   category_name: string | null;
   cost_center_name: string | null;
@@ -874,7 +875,14 @@ export function TransactionsPage({
                     </td>
                     <td className="transaction-description">
                       {row.raw_description}
-                      {row.movement_kind !== "AUTOMATIC_PROCESS" &&
+                      {row.allocation_count > 0 && (
+                        <small>
+                          {row.allocation_count} parcelas · Ver distribuição por
+                          cliente e centro de custos
+                        </small>
+                      )}
+                      {!row.allocation_count &&
+                        row.movement_kind !== "AUTOMATIC_PROCESS" &&
                         (row.party_name ||
                           row.customer_group_name ||
                           row.category_name ||
@@ -894,7 +902,12 @@ export function TransactionsPage({
                         )}
                       {row.notes && <small>{row.notes}</small>}
                       {row.planning_description && (
-                        <small>Vinculado a: {row.planning_description}</small>
+                        <small>
+                          Vinculado a:{" "}
+                          {row.allocation_count
+                            ? "títulos da distribuição"
+                            : row.planning_description}
+                        </small>
                       )}
                     </td>
                     <td
@@ -1117,6 +1130,7 @@ export function TransactionsPage({
               organizationId={organizationId}
               movement={selected}
               partyId={draft.party_id}
+              initialFields={draft}
               catalogs={catalogs}
               enabled={linkMode}
               notes={draft.notes}

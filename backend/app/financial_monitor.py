@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from app.cash_flow import catalogs
 from app.cash_forecast import add_month
-from app.transactions import LATEST
+from app.transactions import MANAGERIAL
 
 router = APIRouter(prefix="/organizations/{organization_id}/financial-monitor", tags=["Gerencial"])
 ZERO = Decimal("0.00")
@@ -20,7 +20,7 @@ BASE = (
     JOIN bank_accounts a ON a.id=t.account_id
     JOIN import_files f ON f.id=t.import_file_id
 """
-    + LATEST
+    + MANAGERIAL
 )
 IDENTIFIED = "i.method IS NOT NULL AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL AND i.subcategory_id IS NOT NULL"
 
@@ -166,7 +166,7 @@ def report(
             text(
                 """SELECT date_trunc('month',t.posted_on)::date AS month,
         t.direction,i.category_id,i.subcategory_id,i.cost_center_id,
-        sum(t.amount) AS amount,count(*) AS count
+        sum(COALESCE(i.allocated_amount,t.amount)) AS amount,count(*) AS count
         """
                 + BASE
                 + " WHERE "
@@ -183,7 +183,7 @@ def report(
     pending = (
         connection.execute(
             text(
-                "SELECT count(*) AS count,coalesce(sum(t.amount),0) AS amount"
+                "SELECT count(*) AS count,coalesce(sum(COALESCE(i.allocated_amount,t.amount)),0) AS amount"
                 + BASE
                 + " WHERE "
                 + base_where
@@ -417,7 +417,7 @@ def get_details(
             total = (
                 connection.execute(
                     text(
-                        "SELECT count(*) AS count,coalesce(sum(CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END),0) AS amount"
+                        "SELECT count(*) AS count,coalesce(sum(CASE WHEN t.direction='DEBIT' THEN -COALESCE(i.allocated_amount,t.amount) ELSE COALESCE(i.allocated_amount,t.amount) END),0) AS amount"
                         + detail_base
                         + " WHERE "
                         + where
@@ -431,8 +431,8 @@ def get_details(
                 connection.execute(
                     text(
                         """SELECT t.id,t.posted_on,t.raw_description,t.direction,
-                t.amount,a.label AS account_name,f.file_name,t.source_row,i.notes,
-                CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END AS signed_amount
+                COALESCE(i.allocated_amount,t.amount) AS amount,a.label AS account_name,f.file_name,t.source_row,i.notes,
+                CASE WHEN t.direction='DEBIT' THEN -COALESCE(i.allocated_amount,t.amount) ELSE COALESCE(i.allocated_amount,t.amount) END AS signed_amount
                 """
                         + detail_base
                         + " WHERE "

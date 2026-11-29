@@ -7,6 +7,10 @@ import type { RecordData } from "./catalogs";
 import { Unlink } from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./settlement-review.css";
+import {
+  ReceiptDistribution,
+  type SavedDistribution,
+} from "./receipt-distribution";
 
 function cents(value: string) {
   const [whole, fraction = ""] = value.split(".");
@@ -22,17 +26,12 @@ type Fields = {
   cost_center_id: string;
   party_id: string;
 };
-export function EntryLinker({
-  organizationId,
-  movement,
-  partyId,
-  catalogs,
-  onModeChange,
-  onDone,
-  notes,
-  onNotesChange,
-  enabled,
-}: {
+export type LinkerProps = {
+  initialFields?: {
+    category_id: string;
+    subcategory_id: string;
+    cost_center_id: string;
+  };
   organizationId: string;
   movement: {
     id: string;
@@ -48,7 +47,81 @@ export function EntryLinker({
   notes: string;
   onNotesChange: (value: string) => void;
   enabled: boolean;
-}) {
+};
+
+export function EntryLinker(props: LinkerProps) {
+  const [split, setSplit] = useState(false);
+  const [saved, setSaved] = useState<SavedDistribution | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api<SavedDistribution | null>(
+      `/organizations/${props.organizationId}/transactions/${props.movement.id}/distribution`,
+      { signal: controller.signal },
+    )
+      .then((result) => {
+        setSaved(result);
+        if (result) {
+          setSplit(true);
+          props.onModeChange(true);
+        }
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setLoadError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setChecking(false);
+      });
+    return () => controller.abort();
+  }, [props.organizationId, props.movement.id, props.onModeChange]);
+  if (checking) return <small role="status">Conferindo vínculos…</small>;
+  if (loadError)
+    return (
+      <p className="error" role="alert">
+        {loadError}
+      </p>
+    );
+  return (
+    <>
+      {props.enabled && !saved && (
+        <div className="receipt-mode" aria-label="Modo de vinculação">
+          <button
+            type="button"
+            aria-pressed={!split}
+            onClick={() => setSplit(false)}
+          >
+            Um título
+          </button>
+          <button
+            type="button"
+            aria-pressed={split}
+            onClick={() => setSplit(true)}
+          >
+            Vários títulos / clientes
+          </button>
+        </div>
+      )}
+      {split && props.enabled ? (
+        <ReceiptDistribution {...props} saved={saved} />
+      ) : (
+        <LegacyEntryLinker {...props} />
+      )}
+    </>
+  );
+}
+
+function LegacyEntryLinker({
+  organizationId,
+  movement,
+  partyId,
+  catalogs,
+  onModeChange,
+  onDone,
+  notes,
+  onNotesChange,
+  enabled,
+}: LinkerProps) {
   const base = "/organizations/" + organizationId + "/planned-entries";
   const [linked, setLinked] = useState<{ entry: PlannedEntry } | null>(null);
   const [entries, setEntries] = useState<PlannedEntry[]>([]);

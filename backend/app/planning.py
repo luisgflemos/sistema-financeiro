@@ -482,7 +482,7 @@ def link_info(organization_id: UUID, transaction_id: UUID, request: Request):
         link = (
             connection.execute(text(ACTIVE_LINK), {"tx": transaction_id, "org": organization_id})
             .mappings()
-            .one_or_none()
+            .first()
         )
         return (
             {
@@ -587,6 +587,10 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
         lock_organization(connection, organization_id)
         record = transaction(connection, organization_id, payload.transaction_id)
         old = entry(connection, organization_id, entry_id)
+        from app.receipt_distribution import current_distribution
+
+        if current_distribution(connection, organization_id, payload.transaction_id):
+            raise HTTPException(409, "Este movimento possui distribuição. Revise suas parcelas.")
         prior = (
             connection.execute(
                 text(ACTIVE_LINK),
@@ -711,29 +715,30 @@ def reverse(organization_id: UUID, transaction_id: UUID, request: Request):
     with request.app.state.database.begin() as connection:
         lock_organization(connection, organization_id)
         transaction(connection, organization_id, transaction_id)
-        link = (
+        links = (
             connection.execute(text(ACTIVE_LINK), {"org": organization_id, "tx": transaction_id})
             .mappings()
-            .one_or_none()
+            .all()
         )
-        if link is None:
+        if not links:
             raise HTTPException(404, "Vínculo ativo não encontrado.")
-        identifier = connection.scalar(
-            text(
-                "INSERT INTO settlement_reversals(settlement_id,actor_id) VALUES(:link,:actor) RETURNING id"
-            ),
-            {"link": link["id"], "actor": actor(connection)},
-        )
-        connection.execute(
-            text("UPDATE planned_entries SET version=version+1 WHERE id=:id"),
-            {"id": link["entry_id"]},
-        )
-        audit(
-            connection,
-            organization_id,
-            "settlement_reversals",
-            identifier,
-            "reverse",
-            new={"settlement_id": link["id"], "entry_id": link["entry_id"]},
-        )
-        return {"reversed": True}
+        for link in links:
+            identifier = connection.scalar(
+                text(
+                    "INSERT INTO settlement_reversals(settlement_id,actor_id) VALUES(:link,:actor) RETURNING id"
+                ),
+                {"link": link["id"], "actor": actor(connection)},
+            )
+            connection.execute(
+                text("UPDATE planned_entries SET version=version+1 WHERE id=:id"),
+                {"id": link["entry_id"]},
+            )
+            audit(
+                connection,
+                organization_id,
+                "settlement_reversals",
+                identifier,
+                "reverse",
+                new={"settlement_id": link["id"], "entry_id": link["entry_id"]},
+            )
+        return {"reversed": True, "count": len(links)}

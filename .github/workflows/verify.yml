@@ -42,6 +42,7 @@ jobs:
           node tests/menu-sorting-smoke.mjs
           node tests/planning-regression.mjs
           node tests/settlement-review-smoke.mjs
+          node tests/receipt-distribution-smoke.mjs
           node tests/bank-balances-smoke.mjs
           node tests/currency-signs.mjs
           node tests/global-signs-smoke.mjs
@@ -90,5 +91,6 @@ jobs:
         run: |
           docker rm -f finare-hosted || true
           docker compose down --volumes
+
 
 

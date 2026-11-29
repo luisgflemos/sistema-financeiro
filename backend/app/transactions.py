@@ -27,6 +27,7 @@ LATEST = """
         WHERE i.transaction_id = t.id ORDER BY version DESC LIMIT 1
     ) i ON true
 """
+MANAGERIAL = """ LEFT JOIN managerial_identifications i ON i.transaction_id=t.id """
 ACTIVE_PLANNED_LINK = """EXISTS (
     SELECT 1 FROM entry_settlements l JOIN planned_entries e ON e.id=l.entry_id
     WHERE l.transaction_id=t.id AND e.organization_id=:org
@@ -241,6 +242,10 @@ def identify(
                 409,
                 "Desvincule o lançamento antes de alterar a identificação diretamente.",
             )
+        from app.receipt_distribution import current_distribution
+
+        if current_distribution(connection, organization_id, transaction_id):
+            raise HTTPException(409, "Revise este movimento pela distribuição de recebimentos.")
         return save_identification(connection, organization_id, record, payload)
 
 
@@ -291,10 +296,10 @@ def list_transactions(
         WHERE a.organization_id = :org
         AND (CAST(:account AS uuid) IS NULL OR a.id = :account)
         AND (CAST(:statement AS uuid) IS NULL OR t.import_file_id = :statement)
-        AND (CAST(:category AS uuid) IS NULL OR i.category_id = :category)
-        AND (CAST(:subcategory AS uuid) IS NULL OR i.subcategory_id = :subcategory)
-        AND (CAST(:party AS uuid) IS NULL OR i.party_id = :party)
-        AND (CAST(:cost_center AS uuid) IS NULL OR i.cost_center_id = :cost_center)
+        AND (CAST(:category AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.category_id=:category))
+        AND (CAST(:subcategory AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.subcategory_id=:subcategory))
+        AND (CAST(:party AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.party_id=:party))
+        AND (CAST(:cost_center AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.cost_center_id=:cost_center))
         AND (CAST(:start AS date) IS NULL OR t.posted_on >= :start)
         AND (CAST(:end AS date) IS NULL OR t.posted_on <= :end)
         AND (CAST(:direction AS text) IS NULL OR t.direction = :direction)
@@ -399,6 +404,7 @@ def list_transactions(
                 CASE WHEN NOT t.editable THEN 'duplicate' WHEN i.id IS NOT NULL THEN 'identified'
                     WHEN s.id IS NOT NULL THEN 'suggested' ELSE 'pending' END AS state,
                 s.id AS suggestion_id, s.payload AS suggestion, s.reason, s.confidence,
+                (SELECT count(*) FROM receipt_allocations ra JOIN receipt_distributions rd ON rd.id=ra.distribution_id WHERE rd.identification_id=i.id) AS allocation_count,
                 (SELECT e.description FROM entry_settlements l JOIN planned_entries e ON e.id=l.entry_id
                     WHERE l.transaction_id=t.id AND NOT EXISTS(
                         SELECT 1 FROM settlement_reversals r WHERE r.settlement_id=l.id

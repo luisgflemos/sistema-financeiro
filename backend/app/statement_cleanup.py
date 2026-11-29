@@ -72,7 +72,13 @@ def snapshot(connection, organization_id, file_id):
     """),
         params,
     )
-    if linked or shared:
+    distributed = connection.scalar(
+        text(
+            "SELECT 1 FROM receipt_distributions d JOIN bank_transactions t ON t.id=d.transaction_id WHERE t.import_file_id=:file LIMIT 1"
+        ),
+        params,
+    )
+    if linked or shared or distributed:
         raise HTTPException(
             409,
             "Este extrato possui baixas de lançamentos previstos ou movimentos compartilhados com outro extrato. A retirada foi bloqueada para preservar esses vínculos.",
