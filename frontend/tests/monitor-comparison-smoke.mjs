@@ -125,11 +125,11 @@ try {
   }
   await choose("Mês");
   const prior = page.getByRole("combobox", {
-    name: "Período Anterior",
+    name: "Período Base (Anterior)",
     exact: true,
   });
   const current = page.getByRole("combobox", {
-    name: "Período Atual",
+    name: "Período Comparado",
     exact: true,
   });
   assert.equal(await prior.inputValue(), "maio de 2026");
@@ -160,7 +160,10 @@ try {
       .count(),
     1,
   );
-  assert.match(await table.locator("thead").innerText(), /Período Anterior/);
+  assert.match(
+    await table.locator("thead").innerText(),
+    /Período Base (Anterior)/,
+  );
   assert.match(
     await table.locator("thead .sortable-header-subtitle").first().innerText(),
     /01\/05\/2026.*20\/05\/2026/,
@@ -233,13 +236,13 @@ try {
   );
   assert.equal(
     await page
-      .getByRole("group", { name: "Período Atual", exact: true })
+      .getByRole("group", { name: "Período Comparado", exact: true })
       .count(),
     1,
   );
   assert.equal(
     await page
-      .getByRole("group", { name: "Período Anterior", exact: true })
+      .getByRole("group", { name: "Período Base (Anterior)", exact: true })
       .count(),
     1,
   );
