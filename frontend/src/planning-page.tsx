@@ -138,6 +138,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       posted_on: string;
       raw_description: string;
       reversed: boolean;
+      active_links: number;
       account_label: string;
       discount: string;
       surcharge: string;
@@ -409,7 +410,14 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       setError((e as Error).message);
     }
   }
-  async function reverse(tx: string) {
+  async function reverse(tx: string, count = 1) {
+    if (
+      count > 1 &&
+      !window.confirm(
+        `Este movimento possui ${count} baixas. Desvincular todas? Os saldos dos títulos serão reabertos e a distribuição do dinheiro recebido será preservada.`,
+      )
+    )
+      return;
     setBusy(true);
     setFormError("");
     try {
@@ -992,12 +1000,18 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 </small>
                 {!item.reversed && (
                   <ActionButton
-                    label="Desvincular movimento"
+                    label={
+                      item.active_links > 1
+                        ? "Desvincular todas as baixas do movimento"
+                        : "Desvincular movimento"
+                    }
                     tooltipAlign="start"
                     icon={Unlink}
                     tone="neutral"
                     disabled={busy}
-                    onClick={() => void reverse(item.transaction_id)}
+                    onClick={() =>
+                      void reverse(item.transaction_id, item.active_links)
+                    }
                   />
                 )}
               </div>

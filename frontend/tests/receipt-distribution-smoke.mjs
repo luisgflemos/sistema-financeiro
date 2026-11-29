@@ -99,8 +99,10 @@ try {
     await page.getByRole("option", { name, exact: true }).click();
   }
   const title = await api(base + "/planned-entries");
-  const option = "Fatura Alfa · 01/01/2026 · R$ 80,00";
-  await select("Título da parcela 1", option);
+  await page
+    .getByRole("combobox", { name: "Título da parcela 1", exact: true })
+    .fill("Fatura Alfa");
+  await page.getByRole("option", { name: /Fatura Alfa.*80,00/ }).click();
   const line1 = page.locator(".receipt-line").nth(0);
   await line1.getByRole("textbox").last().fill("70");
   // Filling the money control triggers its shared Brazilian currency mask.

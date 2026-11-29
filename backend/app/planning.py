@@ -566,6 +566,7 @@ def settlements(organization_id: UUID, entry_id: UUID, request: Request):
         rows = connection.execute(
             text("""SELECT l.id,l.transaction_id,l.amount,l.finish,l.created_at,
             l.discount,l.surcharge,l.review_json,
+            (SELECT count(*) FROM entry_settlements sibling WHERE sibling.transaction_id=l.transaction_id AND NOT EXISTS(SELECT 1 FROM settlement_reversals rev WHERE rev.settlement_id=sibling.id)) AS active_links,
             t.posted_on,t.raw_description,a.label AS account_label,
             EXISTS(SELECT 1 FROM settlement_reversals r WHERE r.settlement_id=l.id) AS reversed
             FROM entry_settlements l JOIN bank_transactions t ON t.id=l.transaction_id
