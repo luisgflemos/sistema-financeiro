@@ -387,7 +387,9 @@ export function FinancialMonitor({
     }
     return (
       <fieldset className="monitor-period-dates">
-        <legend>{previous ? "Período Anterior" : "Período Atual"}</legend>
+        <legend>
+          {previous ? "Período Base (Anterior)" : "Período Comparado"}
+        </legend>
         <label>
           De
           <input
@@ -452,8 +454,8 @@ export function FinancialMonitor({
           ? " · " + monthLabel(month)
           : comparison
             ? previous
-              ? " · Período Anterior"
-              : " · Período Atual"
+              ? " · Período Base (Anterior)"
+              : " · Período Comparado"
             : " · Total do período"),
       scope: {
         ...filters,
@@ -825,9 +827,9 @@ export function FinancialMonitor({
           {fixedPeriod ? (
             <>
               <div className="field">
-                <label>Período Anterior</label>
+                <label>Período Base (Anterior)</label>
                 <SearchSelect
-                  ariaLabel="Período Anterior"
+                  ariaLabel="Período Base (Anterior)"
                   value={comparisonDraft.previous_start}
                   onChange={(v) => selectPeriod(v, true)}
                   options={previousChoices.map((p) => ({
@@ -841,9 +843,9 @@ export function FinancialMonitor({
                 </small>
               </div>
               <div className="field">
-                <label>Período Atual</label>
+                <label>Período Comparado</label>
                 <SearchSelect
-                  ariaLabel="Período Atual"
+                  ariaLabel="Período Comparado"
                   value={comparisonDraft.start}
                   onChange={(v) => selectPeriod(v, false)}
                   options={currentChoices.map((p) => ({
@@ -875,13 +877,13 @@ export function FinancialMonitor({
               <CircleHelp size={16} aria-hidden="true" /> Como comparar
             </summary>
             <p>
-              Escolha primeiro o Período Anterior e depois o Período Atual.
-              Somente meses, trimestres e semestres com movimentos identificados
-              no histórico da conta aparecem nas listas. No modo anual, o
-              intervalo atual é calculado a partir do anterior. Personalizado
-              permite definir os quatro limites. O recorte parcial mantém a
-              mesma cobertura. Os demais filtros podem produzir valores zerados
-              em um dos períodos.
+              Escolha primeiro o Período Base (Anterior) e depois o Período
+              Comparado. Somente meses, trimestres e semestres com movimentos
+              identificados no histórico da conta aparecem nas listas. No modo
+              anual, o intervalo atual é calculado a partir do anterior.
+              Personalizado permite definir os quatro limites. O recorte parcial
+              mantém a mesma cobertura. Os demais filtros podem produzir valores
+              zerados em um dos períodos.
             </p>
           </details>
           {comparisonMessage && (
@@ -1027,8 +1029,8 @@ export function FinancialMonitor({
                       />
                       {comparison
                         ? [
-                            ["previous", "Período Anterior"],
-                            ["total", "Período Atual"],
+                            ["previous", "Período Base (Anterior)"],
+                            ["total", "Período Comparado"],
                             ["delta", "Variação R$"],
                             ["percentage", "Variação %"],
                           ].map(([field, label]) => (
