@@ -387,9 +387,7 @@ export function FinancialMonitor({
     }
     return (
       <fieldset className="monitor-period-dates">
-        <legend>
-          {previous ? "Período Base (Anterior)" : "Período Comparado"}
-        </legend>
+        <legend>{previous ? "Período Base" : "Período Comparado"}</legend>
         <label>
           De
           <input
@@ -454,7 +452,7 @@ export function FinancialMonitor({
           ? " · " + monthLabel(month)
           : comparison
             ? previous
-              ? " · Período Base (Anterior)"
+              ? " · Período Base"
               : " · Período Comparado"
             : " · Total do período"),
       scope: {
@@ -827,9 +825,9 @@ export function FinancialMonitor({
           {fixedPeriod ? (
             <>
               <div className="field">
-                <label>Período Base (Anterior)</label>
+                <label>Período Base</label>
                 <SearchSelect
-                  ariaLabel="Período Base (Anterior)"
+                  ariaLabel="Período Base"
                   value={comparisonDraft.previous_start}
                   onChange={(v) => selectPeriod(v, true)}
                   options={previousChoices.map((p) => ({
@@ -877,13 +875,13 @@ export function FinancialMonitor({
               <CircleHelp size={16} aria-hidden="true" /> Como comparar
             </summary>
             <p>
-              Escolha primeiro o Período Base (Anterior) e depois o Período
-              Comparado. Somente meses, trimestres e semestres com movimentos
-              identificados no histórico da conta aparecem nas listas. No modo
-              anual, o intervalo atual é calculado a partir do anterior.
-              Personalizado permite definir os quatro limites. O recorte parcial
-              mantém a mesma cobertura. Os demais filtros podem produzir valores
-              zerados em um dos períodos.
+              Escolha primeiro o Período Base e depois o Período Comparado.
+              Somente meses, trimestres e semestres com movimentos identificados
+              no histórico da conta aparecem nas listas. No modo anual, o
+              intervalo atual é calculado a partir do anterior. Personalizado
+              permite definir os quatro limites. O recorte parcial mantém a
+              mesma cobertura. Os demais filtros podem produzir valores zerados
+              em um dos períodos.
             </p>
           </details>
           {comparisonMessage && (
@@ -1029,7 +1027,7 @@ export function FinancialMonitor({
                       />
                       {comparison
                         ? [
-                            ["previous", "Período Base (Anterior)"],
+                            ["previous", "Período Base"],
                             ["total", "Período Comparado"],
                             ["delta", "Variação R$"],
                             ["percentage", "Variação %"],
