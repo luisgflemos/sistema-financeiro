@@ -727,8 +727,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
     mode = context.get("dialogue_mode")
     if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT", "DISCUSS_TEACHING"):
         raw_action = None
-    wants_teaching = mode == "PREPARE_TEACHING"
-    if raw_action or wants_teaching:
+    if raw_action:
         failure = None
         for attempt in range(2):
             try:
