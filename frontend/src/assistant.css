@@ -256,3 +256,42 @@
     padding: 7px;
   }
 }
+
+.assistant-evidence {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid #bfd4ec;
+  border-radius: 7px;
+  background: #f3f8ff;
+  color: #0c213d;
+  font-size: 0.75rem;
+}
+.assistant-evidence summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.assistant-evidence > strong,
+.assistant-evidence > small {
+  display: block;
+  margin-top: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.assistant-evidence-table {
+  overflow: auto;
+  max-height: 230px;
+  margin-top: 0.4rem;
+}
+.assistant-evidence table {
+  width: 100%;
+  font-size: 0.73rem;
+}
+.assistant-evidence td,
+.assistant-evidence th {
+  padding: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.assistant-evidence th:last-child,
+.assistant-evidence td:last-child {
+  text-align: center;
+  width: 65px;
+}

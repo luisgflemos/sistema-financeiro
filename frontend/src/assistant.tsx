@@ -7,7 +7,23 @@ import { FinReview, FinKnowledge, type FinProposal } from "./fin-actions";
 import { openCashRule, ruleLabels } from "./cash-rule-editor";
 import type { CashRule } from "./cash-rule-editor";
 
-type Message = { role: "user" | "assistant"; content: string };
+type HistoryStudy = {
+  label: string;
+  matched_records: number | null;
+  matched_bank_movements?: number;
+  first_date?: string | null;
+  last_date?: string | null;
+  error?: string;
+  filters?: Record<string, unknown>;
+  groups?: { label: string; records: number; amount: string }[];
+  omitted_records?: number;
+  total_groups?: number;
+};
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  evidence?: HistoryStudy[];
+};
 type CashFilters = {
   scenario?: string;
   start?: string;
@@ -198,23 +214,24 @@ export function Assistant({
     setBusy(true);
     setError("");
     setCashProposal(null);
-    setActionProposal(null);
     try {
-      const recent = next.slice(-12);
+      const recent = next.slice(-32);
       while (
         recent.length > 1 &&
-        recent.reduce((total, item) => total + item.content.length, 0) > 18000
+        recent.reduce((total, item) => total + item.content.length, 0) > 32000
       )
         recent.shift();
       const response = await api<{
         answer: string;
         cash_proposal?: CashRule | null;
         action_proposal?: FinProposal | null;
+        proposal_state?: "keep" | "replace" | "dismiss";
+        history_evidence?: HistoryStudy[];
       }>("/organizations/" + organizationId + "/assistant/chat", {
         method: "POST",
         signal: request.signal,
         body: JSON.stringify({
-          messages: recent,
+          messages: recent.map(({ role, content }) => ({ role, content })),
           transaction_id: context?.id ?? null,
           screen: context?.cash_flow ? "Fluxo de Caixa" : screen,
           draft_context: actionProposal
@@ -227,9 +244,18 @@ export function Assistant({
         }),
       });
       if (!request.signal.aborted) {
-        setMessages([...next, { role: "assistant", content: response.answer }]);
+        setMessages([
+          ...next,
+          {
+            role: "assistant",
+            content: response.answer,
+            evidence: response.history_evidence,
+          },
+        ]);
         setCashProposal(response.cash_proposal ?? null);
-        setActionProposal(response.action_proposal ?? null);
+        if (response.action_proposal)
+          setActionProposal(response.action_proposal);
+        else if (response.proposal_state === "dismiss") setActionProposal(null);
       }
     } catch (problem) {
       if (!request.signal.aborted) {
@@ -477,11 +503,100 @@ export function Assistant({
                 >
                   <small>{message.role === "user" ? "Você" : "Fin"}</small>
                   <p>{message.content}</p>
+                  {message.evidence?.map((study, studyIndex) => (
+                    <details className="assistant-evidence" key={studyIndex}>
+                      <summary>
+                        {study.error
+                          ? "Consulta com limitação"
+                          : `Histórico consultado · ${study.matched_records} registros`}
+                      </summary>
+                      <strong>{study.label}</strong>
+                      {study.error ? (
+                        <p>{study.error}</p>
+                      ) : (
+                        <>
+                          <p>
+                            {study.first_date?.split("-").reverse().join("/")} a{" "}
+                            {study.last_date?.split("-").reverse().join("/")} ·{" "}
+                            {study.matched_bank_movements} movimentos bancários.
+                          </p>
+                          <small>
+                            {Object.entries(study.filters ?? {})
+                              .filter(
+                                ([, v]) =>
+                                  v !== null &&
+                                  v !== false &&
+                                  (!Array.isArray(v) || v.length > 0),
+                              )
+                              .map(
+                                ([k, v]) =>
+                                  (({
+                                    category: "Classificação",
+                                    subcategory: "Subclassificação",
+                                    party: "Cliente cadastrado",
+                                    cost_center: "Centro de Custos",
+                                    account: "Conta",
+                                    description_any: "Descrição contém",
+                                    description_none: "Descrição exclui",
+                                    direction: "Natureza",
+                                    from_on: "De",
+                                    until_on: "Até",
+                                    day_min: "Do dia",
+                                    day_max: "Até o dia",
+                                    amount_min: "Valor mínimo",
+                                    amount_max: "Valor máximo",
+                                  })[k] ?? k) +
+                                  ": " +
+                                  (Array.isArray(v)
+                                    ? v.join(", ")
+                                    : v === "CREDIT"
+                                      ? "Receita"
+                                      : v === "DEBIT"
+                                        ? "Despesa"
+                                        : String(v)),
+                              )
+                              .join(" · ")}
+                          </small>
+                          {study.groups && study.groups.length > 0 && (
+                            <div className="assistant-evidence-table">
+                              <table>
+                                <thead>
+                                  <tr>
+                                    <th>Padrão observado</th>
+                                    <th>Registros</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {study.groups.map((g, i) => (
+                                    <tr key={i}>
+                                      <td>{g.label}</td>
+                                      <td>{g.records}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                          {Boolean(study.omitted_records) && (
+                            <small>
+                              Há {study.omitted_records} registros em outros
+                              grupos. Exibindo os 20 grupos mais frequentes.
+                            </small>
+                          )}
+                          <small>
+                            Contagens calculadas em toda a base confirmada do
+                            escopo. Não são uma amostra nem uma aprovação
+                            automática.
+                          </small>
+                        </>
+                      )}
+                    </details>
+                  ))}
                 </div>
               ))}
               {busy && (
                 <p role="status" className="assistant-thinking">
-                  Preparando uma resposta…
+                  Consultando o histórico e preparando a resposta…
                 </p>
               )}
               {actionProposal && (
@@ -497,6 +612,7 @@ export function Assistant({
                   <button
                     className="primary"
                     type="button"
+                    disabled={busy}
                     onClick={() => {
                       setReviewProposal(actionProposal);
                       setOpen(false);

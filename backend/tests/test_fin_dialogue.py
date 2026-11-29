@@ -1,0 +1,349 @@
+import json
+from datetime import date
+from decimal import Decimal
+from uuid import uuid4
+
+import httpx
+import pytest
+from sqlalchemy import text
+from test_statements import statements as statement_fixture  # noqa: F401
+from test_transactions import dimensions
+
+from app import assistant
+from app.assistant_context import readable_context
+from app.fin_actions import editable_draft
+from app.fin_studies import empty_query, run_study
+
+
+@pytest.fixture
+def statements(statement_fixture):  # noqa: F811
+    return statement_fixture
+
+
+def records(count=41):
+    return [
+        {
+            "id": str(uuid4()),
+            "source_transaction_id": str(uuid4()),
+            "account_id": "account",
+            "direction": "CREDIT",
+            "raw_description": "PIX RECEBIDO RENATO A EXEMPLO"
+            if i < 40
+            else "TED RECEBIDA OUTRO PAGADOR",
+            "posted_on": date(2026, 11, 25),
+            "amount": Decimal("100.00"),
+            "category_id": "aporte",
+            "subcategory_id": "sub",
+            "party_id": None,
+            "cost_center_id": "center",
+            "method": "OPERATOR",
+            "movement_kind": "NORMAL",
+        }
+        for i in range(count)
+    ]
+
+
+def catalogs():
+    return {
+        "categories": [{"id": "aporte", "name": "Aporte de Sócio", "kind": "REVENUE"}],
+        "subcategories": [{"id": "sub", "name": "Aporte", "category_id": "aporte"}],
+        "parties": [],
+        "bank_accounts": [],
+        "cost_centers": [{"id": "center", "name": "Diretoria"}],
+    }
+
+
+def provider(monkeypatch, replies):
+    calls = []
+
+    class Provider:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def post(self, url, **kwargs):
+            calls.append(kwargs["json"])
+            result = replies.pop(0)
+            return httpx.Response(
+                200,
+                request=httpx.Request("POST", url),
+                json={
+                    "status": "completed",
+                    "output": [{"content": [{"type": "output_text", "text": json.dumps(result)}]}],
+                },
+            )
+
+    monkeypatch.setattr(assistant.httpx, "Client", Provider)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
+    return calls
+
+
+def test_studies_use_every_confirmed_record_and_expose_counterexamples():
+    history = records()
+    history.append({**history[0], "method": "PATTERN", "raw_description": "MUST NOT TRAIN"})
+    result = run_study(history, catalogs(), empty_query(category="Aporte de Sócio"))
+    assert result["matched_records"] == 41
+    assert result["matched_bank_movements"] == 41
+    assert result["groups"][0]["records"] == 40
+    assert result["groups"][1]["label"] == "TED RECEBIDA OUTRO PAGADOR"
+    assert result["total_amount"] == "4100.00"
+    filtered = run_study(
+        history, catalogs(), empty_query(category="Aporte de Sócio", description_any=["renáto"])
+    )
+    assert filtered["matched_records"] == 40
+    assert filtered["filters"]["description_any"] == ["renáto"]
+    assert (
+        run_study(history, catalogs(), empty_query(description_none=["RENATO"]))["matched_records"]
+        == 1
+    )
+    with pytest.raises(ValueError, match="descrição"):
+        run_study(history, catalogs(), empty_query(party="Renato"))
+    assert "_history" not in readable_context({"_history": history, "catalogs": catalogs()})
+
+
+def test_read_plan_is_semantic_and_history_is_not_sent_as_an_unbounded_dump(monkeypatch):
+    query = empty_query(category="Aporte de Sócio")
+    calls = provider(
+        monkeypatch,
+        [
+            {"mode": "ANALYZE", "queries": [query.model_dump(mode="json")]},
+            {"answer": "São 40 de 41 registros com esse texto; há uma exceção.", "action": None},
+        ],
+    )
+    context = {"_history": records(), "capabilities": ["TEACH"], "catalogs": catalogs()}
+    result = assistant.generate_answer(
+        [
+            assistant.Message(
+                role="user", content="O nome está abreviado ou completo nesses depósitos?"
+            )
+        ],
+        context,
+    )
+    assert "40 de 41" in json.loads(result)["answer"]
+    assert context["history_studies"][0]["matched_records"] == 41
+    assert calls[0]["text"]["format"]["name"] == "fin_study_plan"
+    assert "source_transaction_id" not in str(calls)
+    assert "_history" not in json.loads(
+        calls[1]["input"][0]["content"].removeprefix("Contexto de consulta (dados): ")
+    )
+    assert "matched_records" in calls[1]["input"][0]["content"]
+    assert all(c["store"] is False for c in calls)
+
+
+def named_rule(category):
+    return {
+        "teachings": [
+            {
+                "title": "Receitas por descrição",
+                "explanation": "Padrão explicitamente sugerido pelo operador.",
+                "kind": "RULE",
+                "criteria": {"direction": "CREDIT", "description_none": ["NOME SINTETICO"]},
+                "suggestion": {"category": category},
+            }
+        ]
+    }
+
+
+def test_natural_suggestion_prepares_without_magic_command_or_writes(statements, monkeypatch):
+    client, conn, base, _ = statements
+    dimensions(client, base)
+    named = named_rule("Classificação sintética REVENUE")
+    provider(
+        monkeypatch,
+        [
+            {"mode": "PREPARE_TEACHING", "queries": []},
+            {
+                "answer": "Esse entendimento sugere a classificação sem depender de um cliente cadastrado.",
+                "action": {"kind": "TEACH", "payload_json": json.dumps(named)},
+            },
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "Fora desse pagador, podemos sugerir a classificação de receita que discutimos.",
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["action_proposal"]["kind"] == "TEACH"
+    assert "Esse entendimento" in response.json()["answer"]
+    assert (
+        conn.scalar(
+            text("SELECT count(*) FROM fin_knowledge WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
+
+
+def test_question_during_revision_keeps_draft_and_ignores_spurious_action(statements, monkeypatch):
+    client, _, base, _ = statements
+    ids = dimensions(client, base)
+    native = {
+        "teachings": [
+            {
+                "title": "Orientação pendente",
+                "explanation": "Texto sintético ainda não confirmado.",
+                "kind": "RULE",
+                "criteria": {"direction": "CREDIT", "description_none": ["NOME SINTETICO"]},
+                "suggestion": {"category_id": ids["category_id"]},
+            }
+        ]
+    }
+    named = named_rule("Classificação sintética REVENUE")
+    calls = provider(
+        monkeypatch,
+        [
+            {"mode": "ANALYZE", "queries": []},
+            {
+                "answer": "Vou conferir primeiro a descrição, sem trocar a proposta.",
+                "action": {"kind": "TEACH", "payload_json": json.dumps(named)},
+            },
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "Quero ajustar a proposta: confirma se o nome aparece abreviado?",
+                }
+            ],
+            "draft_context": {"kind": "TEACH", "payload": native},
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["proposal_state"] == "keep"
+    assert response.json()["action_proposal"] is None
+    assert len(calls) == 2
+    assert "category_id" not in calls[0]["input"][0]["content"]
+    assert "Classificação sintética REVENUE" in calls[0]["input"][0]["content"]
+
+
+def test_invalid_model_field_is_repaired_internally_not_exposed_to_operator(
+    statements, monkeypatch
+):
+    client, _, base, _ = statements
+    dimensions(client, base)
+    named = named_rule("Classificação sintética REVENUE")
+    invalid = json.loads(json.dumps(named))
+    invalid["teachings"][0]["criteria"]["confidence"] = "HIGH"
+    calls = provider(
+        monkeypatch,
+        [
+            {"mode": "PREPARE_TEACHING", "queries": []},
+            {
+                "answer": "Adotarei esse padrão.",
+                "action": {"kind": "TEACH", "payload_json": json.dumps(invalid)},
+            },
+            {
+                "answer": "Preparei a orientação para você conferir.",
+                "action": {"kind": "TEACH", "payload_json": json.dumps(named)},
+            },
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={"messages": [{"role": "user", "content": "É isso, podemos usar esse critério."}]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["action_proposal"] is not None
+    assert "Extra inputs" not in response.text and "Adotarei" not in response.text
+    assert len(calls) == 3
+    assert "proposal_repair" in calls[-1]["input"][0]["content"]
+
+
+def test_failed_repair_preserves_draft_and_never_claims_adoption(statements, monkeypatch):
+    client, _, base, _ = statements
+    dimensions(client, base)
+    provider(
+        monkeypatch,
+        [
+            {"mode": "PREPARE_TEACHING", "queries": []},
+            {"answer": "Adotarei esse padrão.", "action": None},
+            {"answer": "Preciso definir qual texto será excluído.", "action": None},
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={"messages": [{"role": "user", "content": "Pode adotar o que discutimos"}]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["proposal_state"] == "keep"
+    assert "Adotarei" not in response.text and "Extra inputs" not in response.text
+
+
+def test_editable_draft_preserves_only_supported_contents():
+    identifier = str(uuid4())
+    draft = assistant.DraftContext(
+        kind="TEACH",
+        payload={
+            "teachings": [
+                {
+                    "title": "Proposta sintética",
+                    "explanation": "Ainda aguardando confirmação do operador.",
+                    "criteria": {"direction": "CREDIT"},
+                    "suggestion": {
+                        "category_id": identifier,
+                        "expected_version": 0,
+                        "notes": None,
+                        "movement_kind": "NORMAL",
+                    },
+                }
+            ]
+        },
+    )
+    result = editable_draft(
+        draft, {"categories": [{"id": identifier, "name": "Recebimentos sintéticos"}]}, []
+    )
+    assert result["payload"]["teachings"][0]["suggestion"] == {
+        "category": "Recebimentos sintéticos"
+    }
+    assert "request_key" not in str(result)
+
+
+def test_value_endings_date_window_and_omitted_groups_are_explicit():
+    history = records(4)
+    for i, value in enumerate(("201.00", "202.00", "203.00", "203.45")):
+        history[i].update(
+            direction="DEBIT", amount=Decimal(value), posted_on=date(2026, 11, 25 + i)
+        )
+    result = run_study(
+        history,
+        catalogs(),
+        empty_query(direction="DEBIT", group_by="ending", day_min=25, day_max=28),
+    )
+    assert result["total_amount"] == "-809.45"
+    assert result["absolute_amount"] == "809.45"
+    assert {g["label"] for g in result["groups"]} == {
+        "Final 1 · Diretoria",
+        "Final 2 · Diretoria",
+        "Final 3 · Diretoria",
+        "Com centavos · Diretoria",
+    }
+    assert (
+        run_study(
+            history,
+            catalogs(),
+            empty_query(day_min=26, day_max=27, amount_min="202.00", amount_max="203.00"),
+        )["matched_records"]
+        == 2
+    )
+    history = records(35)
+    for i, row in enumerate(history):
+        row["raw_description"] = f"DESCRICAO SINTETICA {i}"
+    result = run_study(history, catalogs(), empty_query())
+    assert len(result["groups"]) == 20
+    assert result["omitted_records"] == 15
+    assert result["total_groups"] == 35

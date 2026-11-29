@@ -1,0 +1,13 @@
+# Fin consultivo: investigar, discutir e preparar
+
+O chat entende sugestões pelo contexto conversacional, sem depender de palavras-chave para ensinar. Um planejamento estruturado separa consulta, exploração de hipótese, preparação de ensinamento e comandos já suportados. A etapa é somente leitura: nunca contém SQL nem executa alterações.
+
+Até quatro consultas delimitadas filtram toda a base confirmada OPERATOR/AI_CONFIRMED da organização já autorizada, incluindo parcelas gerenciais de recebimentos distribuídos. Filtros combinam nomes exatos de cadastros, descrição literal normalizada, sentido, datas, valores e dias do mês. Nome no texto bancário não é convertido implicitamente em cliente cadastrado. Descrições, categorias, dias, centros e terminações podem ser agrupados; totais, quantidade de parcelas e movimentos bancários distintos são explicitados. Grupos exibidos limitam-se aos 20 mais frequentes, com quantidade omitida informada. Exemplos textuais não servem como denominador das contagens.
+
+As evidências são retornadas em cartões expansíveis no chat, com escopo, período, distribuição e limitações. Uma consulta filtrada por um pagador não pode demonstrar que todos os registros de uma classificação pertencem a ele. Relação necessária não é tratada como suficiente. O histórico bruto completo permanece no servidor; o provedor recebe somente catálogos legíveis, resumos e resultados das consultas, com documentos mascarados.
+
+Perguntar sobre uma proposta não a descarta nem a grava. A interface preserva a proposta até nova versão válida, descarte explícito ou confirmação. O conteúdo editável enviado ao modelo usa nomes e somente campos de negócio, sem a embalagem interna da prévia. Falhas de estrutura recebem uma tentativa limitada de reparo interno; erros técnicos de validação não são exibidos como resposta ao operador. Nenhuma etapa do chat confirma ensinamentos ou comandos. A persistência continua nos endpoints auditados de confirmação existentes.
+
+O contexto recente comporta até 32 mensagens e 32 mil caracteres, preservando o conteúdo estruturado da proposta em discussões mais longas. Isso não representa memória permanente da conversa: os ensinamentos confirmados permanecem compartilhados e versionados como antes.
+
+Testes sintéticos cobrem sugestão sem comando especial, pergunta factual durante revisão, variantes de descrição e exceções além da amostra de exemplos, condições de valor/data, omissão explícita de grupos, reparo de esquema, ausência de gravações e preservação do rascunho. Teste de navegador verifica evidências visíveis e confirmação posterior da proposta preservada.

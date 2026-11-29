@@ -24,9 +24,16 @@ from app.assistant_context import (
 )
 from app.cash_flow import CashFilters, ProjectionRule, validate_projection_rule
 from app.cash_flow import report as cash_report
-from app.fin_actions import ACTION_INSTRUCTIONS, action_catalogs, proposal, readable_teaching
+from app.fin_actions import (
+    ACTION_INSTRUCTIONS,
+    action_catalogs,
+    editable_draft,
+    proposal,
+    readable_teaching,
+)
 from app.fin_evidence import payment_patterns
 from app.fin_knowledge import Teaching, load_knowledge, normalized
+from app.fin_studies import DIALOGUE_INSTRUCTIONS, prepare_studies
 from app.history_context import (
     confirmed,
     document_index,
@@ -55,7 +62,7 @@ class DraftContext(BaseModel):
 
 class Conversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    messages: list[Message] = Field(min_length=1, max_length=12)
+    messages: list[Message] = Field(min_length=1, max_length=32)
     cash_flow: CashFilters | None = None
     transaction_id: UUID | None = None
     screen: str = Field(default="Transações", max_length=100)
@@ -148,6 +155,7 @@ def generate_answer(messages, context):
     factual_answer = (
         None
         if context.get("cash_flow")
+        or context.get("capabilities")
         or context.get("active_teachings")
         or any(
             word in normalized(messages[-1].content)
@@ -173,6 +181,10 @@ def generate_answer(messages, context):
     try:
         names = catalog_names(context)
         with httpx.Client(timeout=45) as client:
+            if "_history" in context and not context.get("_skip_study"):
+                prepare_studies(
+                    client, key, os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"), messages, context
+                )
             response = client.post(
                 "https://api.openai.com/v1/responses",
                 headers={"Authorization": "Bearer " + key},
@@ -180,6 +192,7 @@ def generate_answer(messages, context):
                     "model": os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"),
                     "store": False,
                     "instructions": INSTRUCTIONS
+                    + DIALOGUE_INSTRUCTIONS
                     + (
                         """
 No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposal":null}.
@@ -313,7 +326,7 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
 def chat(organization_id: UUID, payload: Conversation, request: Request):
     if payload.messages[-1].role != "user" or not payload.messages[-1].content.strip():
         raise HTTPException(422, "Envie uma pergunta para o assistente.")
-    if sum(len(item.content) for item in payload.messages) > 18000:
+    if sum(len(item.content) for item in payload.messages) > 32000:
         raise HTTPException(422, "Inicie uma nova conversa para continuar.")
     if payload.draft_context and len(payload.draft_context.model_dump_json()) > 30000:
         raise HTTPException(
@@ -667,12 +680,15 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 flow["start"], flow["as_of"] + timedelta(days=1)
             )
         context["capabilities"] = ["TEACH", "CREATE_ENTRIES", "KNOWLEDGE_STATE"]
-        context["unconfirmed_proposal"] = (
-            payload.draft_context.model_dump(mode="json") if payload.draft_context else None
-        )
         context["catalogs"]["bank_accounts"] = action_catalogs(connection, organization_id)[
             "bank_accounts"
         ]
+        context["unconfirmed_proposal"] = editable_draft(
+            payload.draft_context,
+            context["catalogs"],
+            load_knowledge(connection, organization_id, False),
+        )
+        context["_history"] = history
         context["active_teachings"] = [
             readable_teaching(Teaching.model_validate(r["payload"]), context["catalogs"])
             for r in load_knowledge(connection, organization_id)
@@ -700,30 +716,68 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 answer = readable_text(str(decoded_action["answer"])[:3000], catalog_names(context))
         except (ValueError, TypeError, KeyError, AttributeError):
             answer = "Não consegui estruturar a resposta. Reformule o pedido; nenhuma alteração foi aplicada."
-    if raw_action:
-        try:
-            with request.app.state.database.connect() as connection:
-                action_proposal = proposal(
-                    connection, organization_id, raw_action, context["catalogs"]
-                )
-            action_note = "\nPreparei uma proposta para revisão. Nada foi gravado."
-            if not payload.cash_flow:
-                answer = "Preparei a proposta com os dados disponíveis. Confira os detalhes antes de confirmar."
-        except (ValueError, TypeError, KeyError, HTTPException) as error:
-            message = (
-                str(error.detail)
-                if isinstance(error, HTTPException)
-                else error.errors()[0]["msg"]
-                if isinstance(error, ValidationError)
-                else str(error)
-            )
-            action_note = (
-                "\nNão preparei uma proposta válida: "
-                + message[:350]
-                + ". Confira os dados; nada foi gravado."
-            )
-            if not payload.cash_flow:
-                answer = "Nenhuma alteração foi gravada."
+    mode = context.get("dialogue_mode")
+    if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT"):
+        raw_action = None
+    wants_teaching = mode == "PREPARE_TEACHING"
+    if raw_action or wants_teaching:
+        failure = None
+        for attempt in range(2):
+            try:
+                if not raw_action:
+                    raise ValueError(
+                        "A orientação está clara; prepare a prévia completa no formato suportado."
+                    )
+                with request.app.state.database.connect() as connection:
+                    action_proposal = proposal(
+                        connection, organization_id, raw_action, context["catalogs"]
+                    )
+                break
+            except (ValueError, TypeError, KeyError, HTTPException) as error:
+                failure = error
+                if attempt or payload.cash_flow:
+                    break
+                if isinstance(error, ValidationError):
+                    issue = "; ".join(
+                        ".".join(map(str, e["loc"])) + ": " + e["msg"] for e in error.errors()[:5]
+                    )
+                else:
+                    issue = str(error.detail) if isinstance(error, HTTPException) else str(error)
+                repair_context = {
+                    **context,
+                    "_skip_study": True,
+                    "proposal_repair": {
+                        "validation": issue[:1200],
+                        "previous_attempt": raw_action,
+                        "instruction": "Corrija internamente o formato usando apenas os campos suportados. Preserve o sentido e as evidências. Nome ausente no cadastro pode ser texto de descrição, mas não invente vínculo. Não inclua request_key, payload, confidence ou enabled dentro de criteria/suggestion. Se faltar uma decisão real do operador, action null e uma pergunta objetiva. Não exiba detalhes de validação na resposta.",
+                    },
+                }
+                try:
+                    repaired = json.loads(
+                        generate_answer(payload.messages, repair_context)
+                        .strip()
+                        .removeprefix("```json")
+                        .removesuffix("```")
+                        .strip()
+                    )
+                    raw_action = repaired.get("action")
+                    if not payload.cash_flow and isinstance(repaired.get("answer"), str):
+                        answer = readable_text(repaired["answer"][:3000], catalog_names(context))
+                except (ValueError, TypeError, HTTPException):
+                    break
+        if action_proposal:
+            action_note = "\nProposta pronta para revisão. O ensinamento ou comando só será aplicado após sua confirmação na prévia."
+        elif failure:
+            action_note = "\nNão consegui concluir uma proposta válida nesta tentativa. A proposta anterior foi preservada; podemos continuar refinando o critério. Nada foi gravado."
+    if not payload.cash_flow:
+        answer = re.sub(
+            r"[^.!?\n]*\b(?:adotarei|aplicarei|passarei a|passei a adotar|regra foi salva|ensinamento foi salvo)\b[^.!?\n]*[.!?]?",
+            "",
+            answer,
+            flags=re.I,
+        ).strip()
+        if not answer:
+            answer = "Essa orientação ainda não foi salva. A confirmação será feita na prévia do ensinamento."
     cash_proposal = None
     if payload.cash_flow:
         try:
@@ -763,4 +817,10 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         "answer": answer + action_note,
         "cash_proposal": None if action_proposal else cash_proposal,
         "action_proposal": action_proposal,
+        "proposal_state": "replace"
+        if action_proposal
+        else "dismiss"
+        if context.get("dialogue_mode") == "CANCEL_DRAFT"
+        else "keep",
+        "history_evidence": context.get("history_studies", []),
     }

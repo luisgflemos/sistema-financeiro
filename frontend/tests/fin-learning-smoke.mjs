@@ -74,7 +74,44 @@ const chatRequests = [];
 try {
   // Apenas a interpretação do modelo é simulada. Prévia, confirmação, auditoria e gravação usam a API real.
   await page.route("**/api" + base + "/assistant/chat", (route) => {
-    chatRequests.push(route.request().postDataJSON());
+    const submitted = route.request().postDataJSON();
+    chatRequests.push(submitted);
+    if (
+      submitted.messages.at(-1).content ===
+      "O nome aparece abreviado ou completo?"
+    )
+      return route.fulfill({
+        json: {
+          answer:
+            "No recorte sintético, 40 de 41 registros têm o texto principal. Há uma exceção para revisar.",
+          action_proposal: null,
+          proposal_state: "keep",
+          cash_proposal: null,
+          history_evidence: [
+            {
+              label: "Variações de descrição sintéticas",
+              matched_records: 41,
+              matched_bank_movements: 41,
+              first_date: "2026-01-01",
+              last_date: "2026-11-25",
+              filters: { category: "Receita sintética" },
+              groups: [
+                {
+                  label: "PAGADOR SINTETICO ABREVIADO",
+                  records: 40,
+                  amount: "4000.00",
+                },
+                {
+                  label: "OUTRA DESCRICAO SINTETICA",
+                  records: 1,
+                  amount: "100.00",
+                },
+              ],
+              omitted_records: 0,
+            },
+          ],
+        },
+      });
     return route.fulfill({
       json: {
         answer: "Confira a proposta sintética. Nada foi gravado.",
@@ -107,6 +144,34 @@ try {
     .getByRole("button", { name: "Guardar 2 ensinamentos", exact: true })
     .waitFor();
   assert.equal((await api(base + "/assistant/knowledge")).rows.length, 0);
+  await chat
+    .getByLabel("Sua mensagem", { exact: true })
+    .fill("O nome aparece abreviado ou completo?");
+  await chat.getByRole("button", { name: "Enviar", exact: true }).click();
+  await chat
+    .getByText(
+      "No recorte sintético, 40 de 41 registros têm o texto principal. Há uma exceção para revisar.",
+      { exact: true },
+    )
+    .waitFor();
+  await chat
+    .getByRole("button", { name: "Guardar 2 ensinamentos", exact: true })
+    .waitFor();
+  assert.equal(chatRequests.at(-1).draft_context.kind, "TEACH");
+  assert.ok(
+    chatRequests.at(-1).messages.every((m) => !Object.hasOwn(m, "evidence")),
+  );
+  await chat
+    .getByText("Histórico consultado · 41 registros", { exact: true })
+    .click();
+  await chat
+    .getByRole("cell", { name: "OUTRA DESCRICAO SINTETICA", exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-fin-dialogue-evidence.png",
+    fullPage: true,
+  });
+
   await chat
     .getByRole("button", { name: "Guardar 2 ensinamentos", exact: true })
     .click();

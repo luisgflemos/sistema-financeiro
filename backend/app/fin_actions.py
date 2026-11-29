@@ -333,8 +333,81 @@ def confirm_entries(organization_id: UUID, payload: ConfirmEntries, request: Req
         return create_entries(connection, organization_id, payload.entry)
 
 
+def editable_draft(draft, catalogs, knowledge):
+    """Keep transport/default model fields out of the model's editable teaching format."""
+    if not draft:
+        return None
+    result = {"kind": draft.kind, "payload": json.loads(json.dumps(draft.payload))}
+    names = {str(r["id"]): r["name"] for rows in catalogs.values() for r in rows}
+    keys = {field: name for name, (_, field) in DIMENSIONS.items()}
+
+    def named(values):
+        return {
+            keys.get(k, k): names.get(str(v), v) if k in keys and v else v
+            for k, v in values.items()
+        }
+
+    if draft.kind == "TEACH":
+        teachings = []
+        for item in draft.payload.get("teachings", []):
+            try:
+                teaching = Teaching.model_validate(item)
+            except ValueError as error:
+                raise HTTPException(
+                    422,
+                    "A proposta anterior está incompleta. Reabra sua revisão ou descreva o ajuste desejado.",
+                ) from error
+            criteria = teaching.criteria.model_dump(mode="json", exclude_none=True)
+            excluded = criteria.pop("excluded_party_ids", [])
+            if excluded:
+                criteria["excluded_parties"] = [
+                    names.get(str(p), "Cadastro indisponível") for p in excluded
+                ]
+            suggestion = teaching.suggestion.model_dump(
+                mode="json",
+                include={
+                    "party_id",
+                    "category_id",
+                    "subcategory_id",
+                    "cost_center_id",
+                    "customer_group_id",
+                },
+                exclude_none=True,
+            )
+            replacement = next(
+                (
+                    r["payload"]["title"]
+                    for r in knowledge
+                    if str(r["id"]) == str(teaching.replaces_id)
+                ),
+                None,
+            )
+            teachings.append(
+                {
+                    "title": teaching.title,
+                    "explanation": teaching.explanation,
+                    "kind": teaching.kind,
+                    "criteria": named(criteria),
+                    "suggestion": named(suggestion),
+                    "replace_title": replacement,
+                }
+            )
+        result["payload"] = {"teachings": teachings}
+    elif draft.kind == "CREATE_ENTRIES":
+        result["payload"] = named({k: v for k, v in draft.payload.items() if k != "request_key"})
+    elif draft.kind == "KNOWLEDGE_STATE":
+        existing = next(
+            (r for r in knowledge if str(r["id"]) == str(draft.payload.get("id"))), None
+        )
+        result["payload"] = {
+            "title": existing["payload"]["title"] if existing else "Ensinamento indisponível",
+            "enabled": draft.payload.get("enabled"),
+        }
+    return result
+
+
 ACTION_INSTRUCTIONS = """
-Você pode PREPARAR propostas, nunca executar nem afirmar que salvou. Fora de pedidos de ação, deixe action null.
+Você pode PREPARAR propostas, nunca executar nem afirmar que salvou. Uma sugestão clara sobre como o negócio funciona já permite preparar uma prévia, sem comando especial. Perguntas investigativas têm action null, preservando a proposta em discussão.
 Retorne JSON com answer e action. action é null ou {"kind":"TEACH|CREATE_ENTRIES|KNOWLEDGE_STATE","payload_json":"JSON serializado"}.
 KNOWLEDGE_STATE permite ativar/desativar um ensinamento: {"title":"título exato","enabled":false}. Só proponha quando o usuário pedir claramente essa mudança.
 TEACH: usuário quer ensinar/revisar um critério de reconhecimento. payload_json contém {"teachings":[
@@ -363,7 +436,7 @@ CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorre
 "cost_center":"nome ou null","party":null,"account":null,"notes":null}.
 Pergunte somente os dados que faltam. Não invente valor, data inicial, quantidade, classificações ou centro.
 today é a data atual do sistema; use-a para interpretar datas relativas que o usuário definir claramente.
-unconfirmed_proposal é a proposta anterior em revisão, ainda não gravada. Use-a para entender pedidos como "troque o valor" ou "aumente a janela"; devolva a proposta completa corrigida para nova confirmação.
+unconfirmed_proposal é a proposta anterior em revisão, ainda não gravada. Use-a para entender pedidos como "troque o valor" ou "aumente a janela"; devolva a proposta completa corrigida para nova confirmação. Se o usuário apenas pedir para conferir um dado, responda primeiro com a consulta, sem forçar reconstrução do ensinamento. Não pergunte 'quer que eu prepare?' quando a orientação e a intenção de ensinar já estão claras.
 Classificações podem ser resolvidas por nomes citados ou padrão inequívoco do histórico disponível, sempre mostrando a proposta. Se houver ambiguidade, pergunte.
 Conta e cliente são opcionais. Não confunda previsão com movimento bancário realizado.
 Retorne no máximo uma action por resposta. Não prepare comando financeiro para uma pergunta meramente conceitual.

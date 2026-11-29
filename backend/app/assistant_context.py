@@ -47,7 +47,9 @@ def readable_context(context):
                     for k, v in value.items()
                 ]
             return {
-                FIELD_NAMES.get(key, key): visit(item) for key, item in value.items() if key != "id"
+                FIELD_NAMES.get(key, key): visit(item)
+                for key, item in value.items()
+                if key != "id" and not str(key).startswith("_")
             }
         if isinstance(value, (list, tuple)):
             return [visit(item) for item in value]
