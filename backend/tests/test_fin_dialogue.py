@@ -189,6 +189,74 @@ def test_natural_suggestion_prepares_without_magic_command_or_writes(statements,
     )
 
 
+def test_two_discussed_rules_become_a_typed_preview_even_while_consulting_history(
+    statements, monkeypatch
+):
+    client, conn, base, _ = statements
+    dimensions(client, base)
+    named = named_rule("Classificação sintética REVENUE")
+    first = named["teachings"][0]
+    first["kind"] = "PATTERN"
+    first["criteria"] = {"direction": "CREDIT", "description_none": ["RENATO A EXEMPLO"]}
+    second = json.loads(json.dumps(first))
+    second["title"] = "Receita do pagador sintético"
+    second["criteria"] = {"direction": "CREDIT", "description_any": ["RENATO A EXEMPLO"]}
+    named["teachings"].append(second)
+    calls = provider(
+        monkeypatch,
+        [
+            {
+                "mode": "PREPARE_TEACHING",
+                "investigate_history": True,
+                "pattern_defined": True,
+                "queries": [],
+            },
+            {"answer": "Correto, podemos sugerir esse padrão.", "action": None},
+            {
+                "answer": "As duas orientações estão prontas para sua revisão.",
+                "action": {"kind": "TEACH", "payload": named},
+            },
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [
+                {"role": "user", "content": "Quero te passar um aprendizado."},
+                {"role": "assistant", "content": "Me conta o padrão."},
+                {
+                    "role": "user",
+                    "content": "Vamos sugerir essa classificação para receitas fora de Renato A Exemplo, com confiança média.",
+                },
+                {"role": "assistant", "content": "Esse é um padrão revisável."},
+                {
+                    "role": "user",
+                    "content": "Da mesma forma, quando o nome Renato A Exemplo aparecer, sugerimos a outra orientação discutida, certo? Confira o histórico também.",
+                },
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    teachings = result["action_proposal"]["payload"]["teachings"]
+    assert len(teachings) == 2
+    assert teachings[0]["kind"] == "PATTERN"
+    assert teachings[0]["criteria"]["description_none"] == ["RENATO A EXEMPLO"]
+    assert teachings[1]["criteria"]["description_any"] == ["RENATO A EXEMPLO"]
+    assert result["proposal_state"] == "replace"
+    assert len(calls) == 3
+    schema = calls[1]["text"]["format"]["schema"]
+    teaching_action = schema["properties"]["action"]["anyOf"][1]
+    assert "payload_json" not in teaching_action["properties"]
+    assert (
+        teaching_action["properties"]["payload"]["properties"]["teachings"]["items"]["properties"][
+            "criteria"
+        ]["additionalProperties"]
+        is False
+    )
+    assert conn.scalar(text("SELECT count(*) FROM fin_knowledge")) == 0
+
+
 def test_question_during_revision_keeps_draft_and_ignores_spurious_action(statements, monkeypatch):
     client, _, base, _ = statements
     ids = dimensions(client, base)

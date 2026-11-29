@@ -24,6 +24,7 @@ from app.assistant_context import (
 )
 from app.cash_flow import CashFilters, ProjectionRule, validate_projection_rule
 from app.cash_flow import report as cash_report
+from app.fin_action_schema import answer_schema, normalize_action
 from app.fin_actions import (
     ACTION_INSTRUCTIONS,
     action_catalogs,
@@ -236,35 +237,7 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
                                     "type": "json_schema",
                                     "name": "fin_answer",
                                     "strict": True,
-                                    "schema": {
-                                        "type": "object",
-                                        "additionalProperties": False,
-                                        "required": ["answer", "action"],
-                                        "properties": {
-                                            "answer": {"type": "string"},
-                                            "action": {
-                                                "anyOf": [
-                                                    {"type": "null"},
-                                                    {
-                                                        "type": "object",
-                                                        "additionalProperties": False,
-                                                        "required": ["kind", "payload_json"],
-                                                        "properties": {
-                                                            "kind": {
-                                                                "type": "string",
-                                                                "enum": [
-                                                                    "TEACH",
-                                                                    "CREATE_ENTRIES",
-                                                                    "KNOWLEDGE_STATE",
-                                                                ],
-                                                            },
-                                                            "payload_json": {"type": "string"},
-                                                        },
-                                                    },
-                                                ]
-                                            },
-                                        },
-                                    },
+                                    "schema": answer_schema(),
                                 }
                             }
                         }
@@ -719,7 +692,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             decoded_action = json.loads(
                 answer.strip().removeprefix("```json").removesuffix("```").strip()
             )
-            raw_action = decoded_action.get("action")
+            raw_action = normalize_action(decoded_action.get("action"))
             if not payload.cash_flow:
                 answer = readable_text(str(decoded_action["answer"])[:3000], catalog_names(context))
         except (ValueError, TypeError, KeyError, AttributeError):
@@ -727,7 +700,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
     mode = context.get("dialogue_mode")
     if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT", "DISCUSS_TEACHING"):
         raw_action = None
-    if raw_action:
+    if raw_action or mode == "PREPARE_TEACHING":
         failure = None
         for attempt in range(2):
             try:
@@ -756,7 +729,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                     "proposal_repair": {
                         "validation": issue[:1200],
                         "previous_attempt": raw_action,
-                        "instruction": "Corrija internamente o formato usando apenas os campos suportados. Preserve o sentido e as evidências. Nome ausente no cadastro pode ser texto de descrição, mas não invente vínculo. Não inclua request_key, payload, confidence ou enabled dentro de criteria/suggestion. Se faltar uma decisão real do operador, action null e uma pergunta objetiva. Não exiba detalhes de validação na resposta.",
+                        "instruction": "Corrija internamente o formato usando apenas os campos suportados. Preserve o sentido e as evidências. Nome ausente no cadastro pode ser texto de descrição, mas não invente vínculo. Para TEACH use action.kind TEACH e action.payload.teachings estruturado, sem payload_json. Não inclua request_key, payload, confidence ou enabled dentro de criteria/suggestion. PATTERN representa confiabilidade média; não invente campo confidence. Se há duas orientações definidas, prepare ambas na mesma lista. Se faltar uma decisão real do operador, action null e uma pergunta objetiva. Não exiba detalhes de validação na resposta.",
                     },
                 }
                 try:
@@ -767,7 +740,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                         .removesuffix("```")
                         .strip()
                     )
-                    raw_action = repaired.get("action")
+                    raw_action = normalize_action(repaired.get("action"))
                     if not payload.cash_flow and isinstance(repaired.get("answer"), str):
                         answer = readable_text(repaired["answer"][:3000], catalog_names(context))
                 except (ValueError, TypeError, HTTPException):
@@ -775,7 +748,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
         if action_proposal:
             action_note = "\nProposta pronta para revisão. O ensinamento ou comando só será aplicado após sua confirmação na prévia."
         elif failure:
-            action_note = "\nNão consegui concluir uma proposta válida nesta tentativa. A proposta anterior foi preservada; podemos continuar refinando o critério. Nada foi gravado."
+            action_note = "\nNão consegui concluir uma proposta válida nesta tentativa. Nenhuma regra foi gravada. Podemos retomar a proposta sem repetir a conversa."
     if not payload.cash_flow:
         answer = re.sub(
             r"[^.!?\n]*\b(?:adotarei|aplicarei|passarei a|passei a adotar|regra foi salva|ensinamento foi salvo)\b[^.!?\n]*[.!?]?",

@@ -56,6 +56,7 @@ Planeje consultas de LEITURA para a conversa financeira. Não responda ao operad
 Use o diálogo para resolver referências, mas a intenção da ÚLTIMA mensagem tem prioridade. Uma abertura sobre aprendizado NÃO converte as próximas perguntas factuais em pedidos de criar regra.
 investigate_history=true para 'identifique quem foi o pagador', 'veja quem pagou', 'confirme no histórico', 'qual nome aparece', 'liste os recebimentos': são pedidos para BUSCAR dados, não pedidos para o operador fornecer critérios.
 pattern_defined=true apenas quando já há condição e sugestão de saída definidas. 'Quero te ensinar um padrão', 'quero transferir um aprendizado' ou 'posso te mostrar uma coisa?' NÃO definem uma regra: mode DISCUSS_TEACHING, pattern_defined=false, queries vazia. A resposta deve acolher e pedir que a pessoa conte o padrão, sem formulário técnico.
+Consultar evidências e preparar uma regra não são excludentes. Se a última mensagem já orienta adotar um padrão definido, use PREPARE_TEACHING mesmo com investigate_history=true e consultas para verificar o impacto. Pedidos como "vamos adotar como sugestão", "me mostre a regra para gravar" e "da mesma forma ... devem ser sugeridas ... certo?" pedem a prévia quando o contexto já define condições e saídas. Considere TODAS as orientações ainda não gravadas no diálogo; duas regras complementares cabem na mesma proposta.
 Respostas curtas como 'exato', 'é isso', 'pode adotar' retomam o entendimento já discutido, se ele estiver definido.
 ANALYZE: pergunta factual/explicativa, inclusive durante ajuste de proposta. 'Quero ajustar: confirme se ...' continua consulta, não exige uma alteração agora.
 SUGGEST: explorar hipótese ou dúvida; consulte evidências antes de recomendar.
@@ -398,12 +399,12 @@ def prepare_studies(client, key, model, messages, context):
     except (ValueError, KeyError, TypeError):
         plan = fallback_plan(messages, safe.get("catalogs", {}))
         context["study_plan_status"] = "limited"
-    if plan.investigate_history:
+    if plan.investigate_history and not (plan.mode == "PREPARE_TEACHING" and plan.pattern_defined):
         plan.mode = "ANALYZE"
     elif plan.mode == "PREPARE_TEACHING" and not plan.pattern_defined:
         plan.mode = "DISCUSS_TEACHING"
     context["dialogue_mode"] = plan.mode
-    context["data_question"] = plan.investigate_history
+    context["data_question"] = plan.investigate_history and plan.mode == "ANALYZE"
     context["history_studies"] = []
     for query in plan.queries:
         try:
@@ -426,6 +427,7 @@ ANALYZE exige responder o que foi consultado; não redirecione para ensino só p
 As notices das consultas explicam correções de natureza ou ausência de cadastro. Informe-as ao usuário e use os registros encontrados, sem exigir que ele reescreva a pergunta.
 Para alegar que analisou aportes, nomes, valores ou datas, use os resultados calculados das consultas em history_studies. Informe escopo, contagem/denominador, período e exceções. Não invente contagens nem variantes literais. Se omitted_records>0, não diga que os grupos visíveis esgotam as variantes.
 total_amount e os totais dos grupos são assinados: receita positiva, despesa negativa. absolute_amount e median_amount representam magnitude. Não confunda soma líquida com volume absoluto.
+Ausência de um nome no texto NÃO prova que o pagador seja outra pessoa: pode estar oculto em documento ou abreviado. Não chame agrupamentos de descrições de pagadores distintos, nem afirme unanimidade com base em uma consulta já filtrada pelo nome. Uma regra que exclui um nome no texto é uma hipótese ampla de confiança média (PATTERN), e essa limitação deve aparecer na explicação para revisão.
 Uma consulta filtrada pelo nome não prova que todos os registros da categoria contêm o nome. Distingua nome no texto e cliente cadastrado. Cite os textos realmente retornados, incluindo abreviações; não os substitua por nomes cadastrais.
 Perguntas de investigação, mesmo durante revisão, pedem resposta com evidências; preserve a proposta pendente e deixe action null. Não exija 'ensinar'/'preparar proposta' como fórmula. Ao perceber orientação clara (PREPARE_TEACHING), prepare a prévia na mesma resposta sem pedir nova autorização para prepará-la.
 Se faltar um critério essencial, sugira alternativas sustentadas pelos números e pergunte somente a decisão que falta. A gravação exige o botão de confirmação, não apenas concordância no chat.

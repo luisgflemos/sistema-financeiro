@@ -408,9 +408,9 @@ def editable_draft(draft, catalogs, knowledge):
 
 ACTION_INSTRUCTIONS = """
 Você pode PREPARAR propostas, nunca executar nem afirmar que salvou. Uma sugestão clara sobre como o negócio funciona já permite preparar uma prévia, sem comando especial. Perguntas investigativas têm action null, preservando a proposta em discussão.
-Retorne JSON com answer e action. action é null ou {"kind":"TEACH|CREATE_ENTRIES|KNOWLEDGE_STATE","payload_json":"JSON serializado"}.
+Retorne JSON com answer e action. action é null, {"kind":"TEACH","payload":{"teachings":[...]}} ou {"kind":"CREATE_ENTRIES|KNOWLEDGE_STATE","payload_json":"JSON serializado"}.
 KNOWLEDGE_STATE permite ativar/desativar um ensinamento: {"title":"título exato","enabled":false}. Só proponha quando o usuário pedir claramente essa mudança.
-TEACH: usuário quer ensinar/revisar um critério de reconhecimento. payload_json contém {"teachings":[
+TEACH: usuário orienta um critério definido no diálogo. Use o objeto payload estruturado (não uma string JSON), que contém {"teachings":[
 {"title":"título curto","explanation":"o que foi ensinado e seu escopo","kind":"RULE|PATTERN",
 "criteria":{"direction":"CREDIT|DEBIT","category":"nome opcional","subcategory":"nome opcional","party":"nome opcional","account":"nome opcional",
 "description_any":["termos literais alternativos"],"description_none":["exclusões literais"],"excluded_parties":["nomes exatos de pagadores excluídos, quando conhecidos"],"amount_exact":null,"amount_min":null,"amount_max":null,
@@ -422,6 +422,7 @@ Critérios são combinados por E; description_any é OU entre termos literais. S
 Não transforme "somente acontece com X" em "todo X é isso". Explique/consulte exceções. Nome não encontrado pode ser condição literal na descrição, sem criar cliente.
 Exclusão de pagador cadastrado deve usar excluded_parties, combinada com description_none para o nome no extrato quando necessário. Sem pagador reconhecido, ainda pode haver sugestão parcial para revisão; não obrigue identificar cliente primeiro.
 RULE é regra explícita ("final 3 significa ..."); PATTERN é tendência ("normalmente perto do dia 25"), com tolerância perguntada se indefinida.
+Quando a orientação já estiver definida, devolva a action TEACH na mesma resposta. Não diga "preparei" sem action. Não espere o usuário pedir para gravar. Se duas orientações ainda não confirmadas foram discutidas, inclua as duas em teachings. Não descarte a primeira ao discutir a segunda. Para confiabilidade média use kind PATTERN, sem adicionar campo confidence; para regra inequívoca use RULE. Campos opcionais sem valor são null ou listas vazias.
 Todas as sugestões permanecem pendentes. Regra confirmada pode prevalecer sobre frequência; tendência é média e requer revisão.
 Valor com terminação é o último dígito da parte em reais; só inclua integer_only quando o usuário confirmar ausência de centavos.
 Datas: day=dia do mês e day_tolerance=janela em dias corridos; shift_weekends permite sexta/segunda para referência em fim de semana.
