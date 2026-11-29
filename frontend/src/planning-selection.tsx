@@ -108,7 +108,11 @@ export function usePlanningSelection({
     try {
       const result = await api<{ rows: Selected[] }>(
         `/organizations/${organizationId}/planned-entries?` +
-          new URLSearchParams({ ...filters, selection_only: "true" }),
+          new URLSearchParams(
+            Object.entries({ ...filters, selection_only: "true" }).filter(
+              ([, value]) => Boolean(value),
+            ),
+          ),
       );
       if (scopeRef.current === selectedScope)
         setSelected(new Map(result.rows.map((r) => [r.id, r])));
