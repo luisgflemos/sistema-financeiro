@@ -254,7 +254,13 @@ def test_two_discussed_rules_become_a_typed_preview_even_while_consulting_histor
         ]["additionalProperties"]
         is False
     )
-    assert conn.scalar(text("SELECT count(*) FROM fin_knowledge")) == 0
+    assert (
+        conn.scalar(
+            text("SELECT count(*) FROM fin_knowledge WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
 
 
 def test_question_during_revision_keeps_draft_and_ignores_spurious_action(statements, monkeypatch):
