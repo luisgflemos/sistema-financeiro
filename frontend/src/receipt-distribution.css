@@ -90,6 +90,9 @@
   align-items: center;
   margin-bottom: 0.5rem;
 }
+.receipt-lines + button {
+  margin-top: 0.75rem;
+}
 .receipt-preview {
   background: #edf4fc;
   border: 1px solid #b6cee9;
