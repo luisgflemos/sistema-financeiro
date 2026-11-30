@@ -1707,3 +1707,29 @@ select.nature-NEUTRAL {
   padding: 5px 8px;
   font-size: 12px;
 }
+
+.import-report-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.import-report table {
+  min-width: 100%;
+  width: max-content;
+}
+.import-report th,
+.import-report td {
+  min-width: 140px;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+.import-report th:first-child,
+.import-report td:first-child {
+  min-width: 70px;
+}
+.import-report td:last-child {
+  min-width: 210px;
+}

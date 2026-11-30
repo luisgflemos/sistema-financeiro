@@ -61,6 +61,7 @@ export function TableImport({
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [constants, setConstants] = useState<Record<string, string>>({});
   const [report, setReport] = useState<Report | null>(null);
+  const [onlyErrors, setOnlyErrors] = useState(false);
   const [ignoredRows, setIgnoredRows] = useState<number[]>([]);
   const [rowOverrides, setRowOverrides] = useState<
     Record<number, Record<string, string>>
@@ -76,6 +77,7 @@ export function TableImport({
   async function read(next: Source) {
     setPreview(null);
     setReport(null);
+    setOnlyErrors(false);
     setIgnoredRows([]);
     setRowOverrides({});
     setEditingRow(null);
@@ -196,6 +198,12 @@ export function TableImport({
     return [];
   }
 
+  const reviewFields =
+    preview?.fields.filter(
+      (field) =>
+        mapping[field.name] !== undefined ||
+        constants[field.name] !== undefined,
+    ) ?? [];
   const step = committed || report ? 2 : preview ? 1 : 0;
   const guidance = {
     "bank-accounts": [
@@ -689,17 +697,37 @@ export function TableImport({
               desfazer antes de confirmar.
             </p>
           )}
+          <div className="import-report-tools">
+            <strong>
+              Prévia dos cadastros · {report.rows.length} registros
+            </strong>
+            {!committed && (
+              <button
+                type="button"
+                aria-pressed={onlyErrors}
+                onClick={() => setOnlyErrors(!onlyErrors)}
+              >
+                {onlyErrors
+                  ? "Mostrar todos os registros"
+                  : "Mostrar somente pendências"}
+              </button>
+            )}
+          </div>
           <div className="table-scroll import-report">
             <table>
               <thead>
                 <tr>
                   <th>Linha do arquivo</th>
-                  <th>Resultado</th>
+                  {reviewFields.map((field) => (
+                    <th key={field.name}>{field.label}</th>
+                  ))}
+                  <th>Observações</th>
                   {!committed && <th>Resolver</th>}
                 </tr>
               </thead>
               <tbody>
                 {[...report.rows]
+                  .filter((row) => !onlyErrors || row.status === "error")
                   .sort(
                     (a, b) =>
                       Number(b.status === "error") -
@@ -713,6 +741,11 @@ export function TableImport({
                       }
                     >
                       <td>{row.row}</td>
+                      {reviewFields.map((field) => (
+                        <td key={field.name}>
+                          {row.values?.[field.name] || "—"}
+                        </td>
+                      ))}
                       <td>
                         {row.message}
                         {rowOverrides[row.row] && (
@@ -729,7 +762,14 @@ export function TableImport({
                                   disabled={busy}
                                   onClick={() => {
                                     setEditingRow(row.row);
-                                    setRowDraft(row.values ?? {});
+                                    setRowDraft(
+                                      Object.fromEntries(
+                                        Object.keys(mapping).map((field) => [
+                                          field,
+                                          row.values?.[field] ?? "",
+                                        ]),
+                                      ),
+                                    );
                                   }}
                                 >
                                   Corrigir linha {row.row}
@@ -771,6 +811,14 @@ export function TableImport({
                       )}
                     </tr>
                   ))}
+                {onlyErrors && !report.errors && (
+                  <tr>
+                    <td colSpan={reviewFields.length + 3}>
+                      Nenhuma pendência. Mostre todos os registros para conferir
+                      a carga.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

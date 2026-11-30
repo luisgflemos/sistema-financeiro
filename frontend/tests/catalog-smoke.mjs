@@ -342,6 +342,14 @@ try {
   await page
     .getByRole("button", { name: "Validar importação", exact: true })
     .click();
+  await page
+    .locator(".import-report")
+    .getByRole("columnheader", { name: "Nome do Cliente", exact: true })
+    .waitFor();
+  await page
+    .locator(".import-report")
+    .getByText("Cliente novo de teste", { exact: true })
+    .waitFor();
   const errors = page.locator(".import-validation-errors");
   await errors.getByText("Linha 3:", { exact: true }).waitFor();
   assert.match(await errors.innerText(), /Preencha o campo obrigatório/);

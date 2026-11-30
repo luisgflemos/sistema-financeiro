@@ -461,13 +461,13 @@ def process(connection, organization_id, kind, payload):
             )
     source_rows = dict(rows)
     for item in result:
-        if item["status"] == "error":
-            original = source_rows[item["row"]]
-            item["values"] = {
-                field: original[index] if index < len(original) else ""
-                for field, index in payload.mapping.items()
-            }
-            item["values"].update(payload.row_overrides.get(item["row"], {}))
+        original = source_rows[item["row"]]
+        item["values"] = {
+            field: original[index] if index < len(original) else ""
+            for field, index in payload.mapping.items()
+        }
+        item["values"].update(payload.row_overrides.get(item["row"], {}))
+        item["values"].update(payload.constants)
     return {
         "ignored": len(ignored),
         "rows": result,
