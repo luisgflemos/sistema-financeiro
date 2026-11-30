@@ -170,11 +170,9 @@ try {
     page
       .locator(".dre-column-title")
       .getByRole("button", { name: "Loja Beta", exact: true }),
-    page
-      .getByRole("columnheader")
-      .filter({
-        has: page.getByRole("button", { name: "Loja Alfa", exact: true }),
-      }),
+    page.getByRole("columnheader").filter({
+      has: page.getByRole("button", { name: "Loja Alfa", exact: true }),
+    }),
   );
   await page.waitForFunction(
     () =>
