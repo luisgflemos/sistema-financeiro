@@ -181,6 +181,16 @@
   color: white;
   font-weight: 700;
 }
+.dre-matrix .dre-row-total th:first-child {
+  background: #0b1f3b;
+  color: white;
+}
+.dre-matrix th.dre-col-total small {
+  color: #c8d7e8;
+}
+.dre-matrix th.dre-col-total .dre-percent-link {
+  color: #dbeafe;
+}
 .dre-row-total th small {
   color: #c8d7e8;
 }

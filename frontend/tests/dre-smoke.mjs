@@ -101,7 +101,7 @@ try {
   async function total(axis, name, components) {
     await area
       .nth(axis)
-      .getByRole("button", { name: "＋ Totalização", exact: true })
+      .getByRole("button", { name: "+ Totalização", exact: true })
       .click();
     const modal = page.getByRole("dialog", {
       name: "Definir totalização",
@@ -147,7 +147,7 @@ try {
   await total(1, "Lojas Operação", ["Loja Alfa", "Loja Beta"]);
   await area
     .nth(1)
-    .getByRole("button", { name: "＋ Coluna percentual", exact: true })
+    .getByRole("button", { name: "+ Coluna percentual", exact: true })
     .click();
   const pct = page.getByRole("dialog", {
     name: "Definir percentual",

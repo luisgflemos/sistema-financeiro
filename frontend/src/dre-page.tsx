@@ -339,7 +339,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         onDragStart={(e) => dragged(e, item)}
       >
         <span className="dre-grip" aria-hidden="true">
-          ⠿
+          ⋮
         </span>
         <span>{item.label}</span>
         <select
@@ -349,7 +349,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             if (e.target.value) place(item, e.target.value as Axis | "filters");
           }}
         >
-          <option value="">＋</option>
+          <option value="">+</option>
           <option value="rows">Linhas</option>
           <option value="columns">Colunas</option>
           <option value="filters">Filtros</option>
@@ -458,7 +458,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         onToggle={(e) => setBuilderOpen(e.currentTarget.open)}
       >
         <summary>
-          Organizar a DRE <small>Arraste os campos ou use ＋ na lista</small>
+          Organizar a DRE <small>Arraste os campos ou use + na lista</small>
         </summary>
         <div className="dre-areas">
           {(["rows", "columns"] as Axis[]).map((axis) => (
@@ -474,7 +474,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                   type="button"
                   onClick={() => openEditor({ kind: "total", axis })}
                 >
-                  ＋ Totalização
+                  + Totalização
                 </button>
               </header>
               {!layout[axis].length && <p>Arraste os campos para cá</p>}
@@ -488,7 +488,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                     onDrop={(e) => dropped(e, axis, index)}
                     className={"dre-chip dre-chip-" + item.kind}
                   >
-                    <span aria-hidden="true">⠿</span>
+                    <span aria-hidden="true">⋮</span>
                     <span>{item.label}</span>
                     <div>
                       {(item.kind === "total" || item.kind === "percent") && (
@@ -544,7 +544,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                   type="button"
                   onClick={() => openEditor({ kind: "percent", axis })}
                 >
-                  ＋ Coluna percentual
+                  + Coluna percentual
                 </button>
               )}
             </div>
@@ -686,7 +686,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                             })
                           }
                         >
-                          ＋ %
+                          + %
                         </button>
                       )}
                       {c.components && (
