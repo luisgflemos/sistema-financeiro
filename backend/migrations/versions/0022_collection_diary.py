@@ -10,6 +10,7 @@ depends_on = None
 
 def upgrade():
     op.execute("""
+        LOCK TABLE planned_entries IN ACCESS EXCLUSIVE MODE;
         ALTER TABLE cash_entry_dates
             ADD COLUMN title text NOT NULL DEFAULT 'Revisão de Fluxo de Caixa',
             ADD COLUMN source text NOT NULL DEFAULT 'CASH_FLOW'

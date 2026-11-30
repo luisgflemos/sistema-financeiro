@@ -198,7 +198,7 @@ try {
     .getByRole("button", { name: "Lançamentos", exact: true })
     .click();
   await checkColumns([
-    "Vencimento",
+    "Vencimento Original",
     "Descrição",
     "Previsto",
     "Realizado",
