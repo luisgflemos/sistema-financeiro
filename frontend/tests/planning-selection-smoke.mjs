@@ -125,16 +125,16 @@ try {
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "Alterar vencimento em lote", exact: true })
+    .getByRole("button", { name: "Revisar datas em lote", exact: true })
     .click();
   await page
-    .getByLabel("Nova data de vencimento", { exact: true })
+    .getByLabel("Nova Data Prevista", { exact: true })
     .fill("2027-06-10");
   await page
     .getByRole("button", { name: "Conferir alteração", exact: true })
     .click();
   await page
-    .getByText("4 lançamentos receberão o vencimento 10/06/2027.", {
+    .getByText("4 lançamentos receberão a Data Revisada 10/06/2027.", {
       exact: true,
     })
     .waitFor();
@@ -151,10 +151,82 @@ try {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   assert.ok(
     (await api(base + "/planned-entries")).rows.every(
-      (r) => r.due_on === "2027-06-10",
+      (r) =>
+        r.revised_on === "2027-06-10" &&
+        r.due_on !== "2027-06-10" &&
+        r.follow_up_count === 1,
     ),
   );
-  console.log("Planning selection and bulk due date browser checks passed");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const recordRow = page
+    .getByRole("row")
+    .filter({ hasText: "Receita selecionável" })
+    .first();
+  await recordRow.getByRole("button", { name: "Editar", exact: true }).click();
+  const editing = page.getByRole("dialog", {
+    name: "Editar Lançamento",
+    exact: true,
+  });
+  assert.equal(
+    await editing
+      .getByLabel("Vencimento Original", { exact: true })
+      .getAttribute("readonly"),
+    "",
+  );
+  await editing
+    .getByRole("button", { name: "Diário de Cobrança · 1", exact: true })
+    .click();
+  const diary = page.getByRole("dialog", {
+    name: "Diário de Cobrança",
+    exact: true,
+  });
+  await diary
+    .getByRole("heading", { name: "Acompanhamentos · 1", exact: true })
+    .waitFor();
+  await diary
+    .getByLabel("Nova Data Prevista", { exact: true })
+    .fill("2027-06-05");
+  await diary
+    .getByLabel("Resumo da conversa", { exact: true })
+    .fill("Contato sintético: antecipou o recebimento.");
+  await diary
+    .getByRole("button", { name: "Registrar acompanhamento", exact: true })
+    .click();
+  await diary
+    .getByRole("heading", { name: "Acompanhamentos · 2", exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-collection-diary.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await diary.evaluate((el) => el.scrollWidth > el.clientWidth + 2),
+    false,
+  );
+  await page.screenshot({
+    path: "import-layout-collection-diary-mobile.png",
+    fullPage: true,
+  });
+  await diary.getByRole("button", { name: "Fechar", exact: true }).click();
+  await editing
+    .getByRole("button", { name: "Diário de Cobrança · 2", exact: true })
+    .waitFor();
+  await editing
+    .getByRole("button", { name: "Salvar Lançamento", exact: true })
+    .click();
+  await editing.waitFor({ state: "hidden" });
+  const revised = (await api(base + "/planned-entries")).rows.find(
+    (r) => r.revised_on === "2027-06-05",
+  );
+  assert.ok(
+    revised &&
+      revised.follow_up_count === 2 &&
+      revised.due_on !== revised.revised_on,
+  );
+  console.log(
+    "Planning selection, immutable due dates and collection diary browser checks passed",
+  );
 } finally {
   await browser.close();
 }

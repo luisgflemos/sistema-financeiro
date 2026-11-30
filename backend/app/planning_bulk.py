@@ -11,8 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.catalog import lock_organization
+from app.collection_diary import append_follow_up
 from app.planning import SUMMARY, audit, present
-from app.statements import actor
 
 router = APIRouter(
     prefix="/organizations/{organization_id}/planned-entry-dates", tags=["Lançamentos"]
@@ -108,40 +108,43 @@ def confirm(organization_id: UUID, payload: Confirm, request: Request):
             if prior["payload_hash"] != digest:
                 raise HTTPException(409, "Esta confirmação já foi utilizada com outros dados.")
             return {"updated": prior["updated"], "repeated": True}
+        if connection.scalar(
+            text(
+                "SELECT 1 FROM cash_entry_dates WHERE organization_id=:org AND request_key=:key LIMIT 1"
+            ),
+            {"org": organization_id, "key": payload.request_key},
+        ):
+            raise HTTPException(409, "Esta confirmação já foi utilizada em outro acompanhamento.")
         rows, editable, dates, revision = selection(connection, organization_id, payload)
         if revision != payload.revision:
             raise HTTPException(409, "Os saldos ou as datas mudaram. Confira a seleção novamente.")
         if not editable:
             raise HTTPException(422, "Selecione lançamentos com saldo em aberto.")
         for row in editable:
-            connection.execute(
-                text("UPDATE planned_entries SET due_on=:day,version=version+1 WHERE id=:id"),
-                {"id": row["id"], "day": payload.due_on},
+            append_follow_up(
+                connection,
+                organization_id,
+                row["id"],
+                payload.due_on,
+                "Revisão de Fluxo de Caixa",
+                payload.request_key,
+                digest,
+                "BULK",
             )
-            # An existing cash schedule must not silently override the new date.
-            if row["id"] in dates:
-                connection.execute(
-                    text(
-                        "INSERT INTO cash_entry_dates(organization_id,entry_id,expected_on,reason,request_key,payload_hash,actor_id) VALUES(:org,:entry,:day,'Vencimento alterado em lote pelo operador',:key,:hash,:actor)"
-                    ),
-                    {
-                        "org": organization_id,
-                        "entry": row["id"],
-                        "day": payload.due_on,
-                        "key": payload.request_key,
-                        "hash": digest,
-                        "actor": actor(connection),
-                    },
-                )
             audit(
                 connection,
                 organization_id,
                 "planned_entries",
                 row["id"],
-                "reschedule_due_date",
-                old={"due_on": row["due_on"], "version": row["version"]},
+                "revise_expected_date",
+                old={
+                    "due_on": row["due_on"],
+                    "revised_on": row["revised_on"],
+                    "version": row["version"],
+                },
                 new={
-                    "due_on": payload.due_on,
+                    "due_on": row["due_on"],
+                    "revised_on": payload.due_on,
                     "version": row["version"] + 1,
                     "batch": payload.request_key,
                 },

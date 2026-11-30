@@ -509,6 +509,26 @@ def test_cash_date_preparation_preserves_due_and_covers_projection(flow_data):
     )
     assert after["monthly"][0]["minimum"] is not None
     assert after["monthly"][0]["minimum_on"]
+    planned = client.get(base + "/planned-entries").json()["rows"][0]
+    diary_path = base + "/planned-entries/" + planned["id"] + "/collection-diary"
+    diary = client.get(diary_path).json()
+    assert diary["rows"][0]["title"] == "Revisão de Fluxo de Caixa"
+    assert diary["entry"]["follow_up_count"] == 1
+    assert (
+        client.post(
+            diary_path,
+            json={
+                "expected_on": "2026-07-08",
+                "summary": "Nova programação após contato.",
+                "expected_version": planned["version"],
+                "request_key": str(uuid4()),
+            },
+        ).status_code
+        == 201
+    )
+    revised = client.get(base + "/cash-flow", params=filters).json()
+    latest = next(r for r in revised["open_entries"] if r["id"] == planned["id"])
+    assert latest["date"] == "2026-07-08" and latest["due_on"] == "2026-06-20"
 
 
 def test_cash_dates_validate_batch_atomically_and_reappear_when_expired(flow_data):

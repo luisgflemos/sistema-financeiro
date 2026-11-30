@@ -26,7 +26,8 @@ from app.transactions import (
 router = APIRouter(prefix="/organizations/{organization_id}/planned-entries", tags=["Lançamentos"])
 
 SUMMARY = """
-    SELECT e.*, COALESCE(s.paid, 0) AS paid, COALESCE(s.finished, false) AS finished,
+    SELECT e.*, d.expected_on AS revised_on, COALESCE(d.follow_up_count,0) AS follow_up_count,
+        COALESCE(d.expected_on,e.due_on) AS expected_on, COALESCE(s.paid, 0) AS paid, COALESCE(s.finished, false) AS finished,
         COALESCE(s.discount, 0) AS discount, COALESCE(s.surcharge, 0) AS surcharge,
         NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id) AS can_delete,
         p.display_name AS party_name, a.label AS account_label,
@@ -38,6 +39,11 @@ SUMMARY = """
         FROM entry_settlements l WHERE l.entry_id=e.id
         AND NOT EXISTS(SELECT 1 FROM settlement_reversals r WHERE r.settlement_id=l.id)
     ) s ON true
+    LEFT JOIN LATERAL (
+        SELECT expected_on, count(*) OVER() AS follow_up_count FROM cash_entry_dates
+        WHERE organization_id=e.organization_id AND entry_id=e.id
+        ORDER BY created_at DESC,id DESC LIMIT 1
+    ) d ON true
     LEFT JOIN parties p ON p.id=e.party_id
     LEFT JOIN bank_accounts a ON a.id=e.account_id
     JOIN categories c ON c.id=e.category_id
@@ -378,10 +384,14 @@ def edit(organization_id: UUID, entry_id: UUID, payload: EditEntry, request: Req
                 409,
                 "Somente lançamentos sem baixas e em aberto podem ser editados. Desvincule as baixas antes de alterar.",
             )
+        if payload.due_on != old["due_on"]:
+            raise HTTPException(
+                422, "Vencimento Original é imutável. Use o Diário de Cobrança para revisar a data."
+            )
         validate_fields(connection, organization_id, payload)
         connection.execute(
             text(
-                """UPDATE planned_entries SET description=:description,due_on=:due_on,direction=:direction,expected_amount=:expected_amount,account_id=:account_id,category_id=:category_id,subcategory_id=:subcategory_id,cost_center_id=:cost_center_id,party_id=:party_id,notes=:notes,version=version+1 WHERE id=:id"""
+                """UPDATE planned_entries SET description=:description,direction=:direction,expected_amount=:expected_amount,account_id=:account_id,category_id=:category_id,subcategory_id=:subcategory_id,cost_center_id=:cost_center_id,party_id=:party_id,notes=:notes,version=version+1 WHERE id=:id"""
             ),
             {**payload.model_dump(exclude={"expected_version"}), "id": entry_id},
         )

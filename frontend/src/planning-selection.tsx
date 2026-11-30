@@ -160,7 +160,7 @@ export function usePlanningSelection({
       setSelected(new Map());
       window.dispatchEvent(new Event("finare:planning-changed"));
       onDone(
-        `${result.updated} lançamento(s) com vencimento alterado para ${brazilDate(day)}.`,
+        `${result.updated} lançamento(s) com Data Revisada em ${brazilDate(day)}.`,
       );
     } catch (e) {
       setPreview(null);
@@ -268,7 +268,7 @@ export function usePlanningSelection({
                 setOpened(true);
               }}
             >
-              Alterar vencimento em lote
+              Revisar datas em lote
             </button>
           </>
         )}
@@ -281,7 +281,7 @@ export function usePlanningSelection({
     ),
     modal: opened && (
       <Modal
-        title="Alterar vencimento em lote"
+        title="Revisar datas em lote"
         busy={busy}
         onClose={() => setOpened(false)}
       >
@@ -291,9 +291,9 @@ export function usePlanningSelection({
           baixas serão preservados.
         </p>
         <label>
-          Nova data de vencimento
+          Nova Data Prevista
           <input
-            aria-label="Nova data de vencimento"
+            aria-label="Nova Data Prevista"
             type="date"
             value={day}
             disabled={busy || Boolean(preview)}
@@ -306,7 +306,7 @@ export function usePlanningSelection({
         {preview && (
           <div className="planning-date-preview">
             <strong>
-              {preview.editable} lançamentos receberão o vencimento{" "}
+              {preview.editable} lançamentos receberão a Data Revisada{" "}
               {brazilDate(preview.due_on)}.
             </strong>
             <p>Saldo em aberto da seleção: {brl(preview.outstanding)}.</p>
@@ -317,8 +317,8 @@ export function usePlanningSelection({
               </p>
             )}
             <p>
-              A data prevista no fluxo de caixa também será alinhada, quando já
-              houver uma programação.
+              Cada título receberá um acompanhamento “Revisão de Fluxo de
+              Caixa”. O Vencimento Original será preservado.
             </p>
           </div>
         )}

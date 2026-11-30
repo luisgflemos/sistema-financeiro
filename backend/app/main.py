@@ -11,6 +11,7 @@ from app.bank_balances import router as bank_balances_router
 from app.cash_flow import router as cash_flow_router
 from app.catalog_import import router as catalog_import_router
 from app.catalogs import router as catalogs_router
+from app.collection_diary import router as collection_diary_router
 from app.customer_groups import router as customer_groups_router
 from app.db import create_database_engine
 from app.fin_actions import router as fin_actions_router
@@ -63,6 +64,7 @@ app.include_router(fin_actions_router)
 app.include_router(fin_knowledge_router)
 app.include_router(planning_router)
 app.include_router(planning_bulk_router)
+app.include_router(collection_diary_router)
 app.include_router(receipt_distribution_router)
 
 

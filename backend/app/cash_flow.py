@@ -18,6 +18,7 @@ from app.cash_forecast import ZERO, add_month, cents, learn, month
 from app.cash_policy import revised_projection
 from app.cash_summary import summarize
 from app.catalog import lock_organization
+from app.collection_diary import append_follow_up
 from app.history_context import load_history
 from app.planning import SUMMARY, NewEntry, audit, occurrence_date, present, validate_fields
 from app.statements import actor
@@ -772,33 +773,16 @@ def schedule_dates(organization_id: UUID, payload: CashDates, request: Request):
                     422,
                     "A previsão deve ser posterior ao saldo de partida e ter horizonte de até 12 meses.",
                 )
-        user = actor(connection)
         for row in payload.rows:
-            identifier = connection.scalar(
-                text(
-                    "INSERT INTO cash_entry_dates(organization_id,entry_id,expected_on,reason,request_key,payload_hash,actor_id) VALUES(:org,:entry,:day,:reason,:key,:hash,:actor) RETURNING id"
-                ),
-                {
-                    "org": organization_id,
-                    "entry": row.id,
-                    "day": row.expected_on,
-                    "reason": payload.reason.strip(),
-                    "key": payload.request_key,
-                    "hash": digest,
-                    "actor": user,
-                },
-            )
-            audit(
+            append_follow_up(
                 connection,
                 organization_id,
-                "cash_entry_dates",
-                identifier,
-                "schedule",
-                new={
-                    "entry_id": str(row.id),
-                    "expected_on": str(row.expected_on),
-                    "reason": payload.reason.strip(),
-                },
+                row.id,
+                row.expected_on,
+                payload.reason.strip(),
+                payload.request_key,
+                digest,
+                "CASH_FLOW",
             )
         return {"updated": len(payload.rows)}
 

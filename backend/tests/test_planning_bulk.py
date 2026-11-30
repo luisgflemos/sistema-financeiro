@@ -41,12 +41,14 @@ def test_selection_spans_pages_and_date_change_is_atomic_audited_and_idempotent(
     assert client.post(path, json=body).json()["updated"] == 105
     assert client.post(path, json=body).json()["repeated"]
     records = client.get(base + "/planned-entries?page_size=500").json()["rows"]
-    assert {r["due_on"] for r in records} == {"2027-04-15"}
+    assert len({r["due_on"] for r in records}) > 1
+    assert {r["revised_on"] for r in records} == {"2027-04-15"}
+    assert all(r["follow_up_count"] == 1 for r in records)
     assert all(r["version"] == 2 and r["expected_amount"] == "100.00" for r in records)
     assert (
         conn.scalar(
             text(
-                "SELECT count(*) FROM audit_events WHERE organization_id=:org AND action='reschedule_due_date'"
+                "SELECT count(*) FROM audit_events WHERE organization_id=:org AND action='revise_expected_date'"
             ),
             {"org": base.split("/")[2]},
         )
@@ -97,11 +99,12 @@ def test_paid_records_are_preserved_partial_date_changes_and_stale_previews_fail
     )
     rows = client.get(base + "/planned-entries").json()["rows"]
     partial = next(r for r in rows if r["id"] == plan["id"])
-    assert (partial["due_on"], partial["paid"], partial["outstanding"]) == (
+    assert (partial["revised_on"], partial["paid"], partial["outstanding"]) == (
         "2027-03-02",
         "100.00",
         "100.00",
     )
+    assert partial["due_on"] == plan["due_on"]
     assert next(r for r in rows if r["id"] == cancelled["id"])["due_on"] == cancelled["due_on"]
 
 

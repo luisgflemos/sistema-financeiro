@@ -8,15 +8,26 @@ import type { RecordData } from "./catalogs";
 import { categoryNature } from "./movement-nature";
 import { SortHeader, useTableSort } from "./table-sort";
 import { MoneyInput, moneyDecimal } from "./money-input";
-import { Pencil, ListChecks, Ban, Trash2, Unlink } from "lucide-react";
+import {
+  Pencil,
+  ListChecks,
+  Ban,
+  Trash2,
+  Unlink,
+  NotebookPen,
+} from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./planning.css";
+import { CollectionDiary } from "./collection-diary";
 import { usePlanningSelection } from "./planning-selection";
 
 export type PlannedEntry = {
   id: string;
   description: string;
   due_on: string;
+  revised_on: string | null;
+  expected_on: string;
+  follow_up_count: number;
   direction: "CREDIT" | "DEBIT";
   expected_amount: string;
   paid: string;
@@ -111,6 +122,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [notice, setNotice] = useState("");
   const [catalogs, setCatalogs] = useState<Record<string, RecordData[]>>({});
   const [form, setForm] = useState(false);
+  const [diary, setDiary] = useState<PlannedEntry | null>(null);
   const [editing, setEditing] = useState<PlannedEntry | null>(null);
   const [draft, setDraft] = useState<Draft>(blank("DEBIT"));
   const [requestKey, setRequestKey] = useState("");
@@ -546,7 +558,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 <tr>
                   {selection.header}
                   {[
-                    ["due_on", "Vencimento"],
+                    ["due_on", "Vencimento Original"],
                     ["description", "Descrição"],
                     ["expected_amount", "Previsto"],
                     ["paid", "Realizado"],
@@ -571,7 +583,14 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 {rows.map((row) => (
                   <tr key={row.id} className={"planning-row-" + row.state}>
                     {selection.cell(row)}
-                    <td>{brazilDate(row.due_on)}</td>
+                    <td>
+                      {brazilDate(row.due_on)}
+                      {row.revised_on && (
+                        <small className="planning-meta">
+                          Revisada: {brazilDate(row.revised_on)}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       <strong>{row.description}</strong>
                       <small className="planning-meta">
@@ -616,6 +635,11 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                     </td>
                     <td>
                       <div className="row-actions">
+                        <ActionButton
+                          label={`Diário de Cobrança · ${row.follow_up_count}`}
+                          icon={NotebookPen}
+                          onClick={() => setDiary(row)}
+                        />
                         {row.state === "open" && (
                           <ActionButton
                             label="Editar"
@@ -714,8 +738,9 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                   />
                 </label>
                 <label>
-                  Vencimento
+                  {editing ? "Vencimento Original" : "Vencimento"}
                   <input
+                    readOnly={Boolean(editing)}
                     required
                     type="date"
                     value={draft.due_on}
@@ -801,6 +826,19 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                     onChange={(e) => update("notes", e.target.value)}
                   />
                 </label>
+                {editing && (
+                  <div className="planning-diary-launch">
+                    <button type="button" onClick={() => setDiary(editing)}>
+                      Diário de Cobrança · {editing.follow_up_count}
+                    </button>
+                    <small>
+                      Data Revisada:{" "}
+                      {editing.revised_on
+                        ? brazilDate(editing.revised_on)
+                        : "Não informada"}
+                    </small>
+                  </div>
+                )}
               </div>
               {!editing && (
                 <p className="planning-recurrence-summary" role="status">
@@ -1036,6 +1074,18 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
             </p>
           )}
         </Modal>
+      )}
+      {diary && (
+        <CollectionDiary
+          organizationId={organizationId}
+          entry={diary}
+          onClose={() => setDiary(null)}
+          onSaved={(updated) => {
+            setDiary(updated);
+            setEditing((old) => (old?.id === updated.id ? updated : old));
+            window.dispatchEvent(new Event("finare:planning-changed"));
+          }}
+        />
       )}
     </>
   );
