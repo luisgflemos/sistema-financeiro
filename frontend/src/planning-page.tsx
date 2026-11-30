@@ -638,6 +638,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                         <ActionButton
                           label={`Diário de Cobrança · ${row.follow_up_count}`}
                           icon={NotebookPen}
+                          tone={row.follow_up_count > 0 ? "info" : "default"}
                           onClick={() => setDiary(row)}
                         />
                         {row.state === "open" && (
@@ -831,7 +832,11 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                     <div className="planning-diary-controls">
                       <button
                         type="button"
-                        className="primary"
+                        className={
+                          editing.follow_up_count > 0
+                            ? "primary diary-followed"
+                            : "primary"
+                        }
                         onClick={() => setDiary(editing)}
                       >
                         Diário de Cobrança · {editing.follow_up_count}

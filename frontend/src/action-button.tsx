@@ -18,7 +18,7 @@ export function ActionButton({
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
-  tone?: "default" | "neutral" | "danger";
+  tone?: "default" | "neutral" | "danger" | "info";
   tooltipAlign?: "start" | "end";
 }) {
   const tooltipId = useId();
