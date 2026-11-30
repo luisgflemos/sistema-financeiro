@@ -624,7 +624,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             <table className="dre-matrix">
               <thead>
                 <tr>
-                  <th>Grupo de Contas</th>
+                <th>Dimensões</th>
                   {colNodes.map((c) => (
                     <th key={c.id} className={"dre-col-" + c.kind}>
                       <div className="dre-column-title">

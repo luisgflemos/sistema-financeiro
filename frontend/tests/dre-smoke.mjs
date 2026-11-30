@@ -172,13 +172,11 @@ try {
   await pct.getByRole("button", { name: "Aplicar", exact: true }).click();
   const table = page.locator(".dre-matrix");
   await table.getByText("100,00%", { exact: true }).waitFor();
-  const margin = table
-    .getByRole("row")
-    .filter({
-      has: page
-        .getByRole("rowheader")
-        .filter({ hasText: "Margem de Contribuição" }),
-    });
+  const margin = table.getByRole("row").filter({
+    has: page
+      .getByRole("rowheader")
+      .filter({ hasText: "Margem de Contribuição" }),
+  });
   assert.match(await margin.innerText(), /120,00/);
   assert.match(await margin.innerText(), /85,71%/);
   await page
