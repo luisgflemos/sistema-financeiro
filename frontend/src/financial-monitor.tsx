@@ -1151,13 +1151,7 @@ export function FinancialMonitor({
                     {detail.rows.map((r) => (
                       <tr key={r.id}>
                         <td>{brazilDate(r.posted_on)}</td>
-                        <td>
-                          {r.raw_description}
-                          <small>
-                            {r.file_name} · Linha {r.source_row}
-                          </small>
-                          {r.notes && <small>{r.notes}</small>}
-                        </td>
+                        <td>{r.raw_description}</td>
                         <td>{r.account_name}</td>
                         <td
                           className={
