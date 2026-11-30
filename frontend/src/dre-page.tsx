@@ -375,9 +375,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         </button>
       </header>
       <div className="panel dre-toolbar">
-        <label>
-          Modelo
+        <div>
+          <label htmlFor="dre-model">Modelo</label>
           <SearchSelect
+            id="dre-model"
+            ariaLabel="Modelo"
             value={model?.id ?? ""}
             onChange={(id) => {
               const selected = models.find((m) => m.id === id);
@@ -399,7 +401,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
               ...models.map((m) => ({ value: m.id, label: m.name })),
             ]}
           />
-        </label>
+        </div>
         <label>
           Nome do modelo
           <input
@@ -913,9 +915,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             )}
             {editor.kind === "percent" ? (
               <>
-                <label>
-                  Coluna de valores
+                <div>
+                  <label htmlFor="dre-value-column">Coluna de valores</label>
                   <SearchSelect
+                    id="dre-value-column"
+                    ariaLabel="Coluna de valores"
                     value={column}
                     onChange={setColumn}
                     options={[
@@ -925,10 +929,14 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                         .map((c) => ({ value: c.id, label: c.label })),
                     ]}
                   />
-                </label>
-                <label>
-                  Totalizador que representa 100%
+                </div>
+                <div>
+                  <label htmlFor="dre-percent-base">
+                    Totalizador que representa 100%
+                  </label>
                   <SearchSelect
+                    id="dre-percent-base"
+                    ariaLabel="Totalizador que representa 100%"
                     value={base}
                     onChange={setBase}
                     options={[
@@ -938,7 +946,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                         .map((r) => ({ value: r.id, label: r.label })),
                     ]}
                   />
-                </label>
+                </div>
                 {!allRows.some((r) => r.kind === "total") && (
                   <p>
                     Crie primeiro uma totalização nas linhas para usá-la como
