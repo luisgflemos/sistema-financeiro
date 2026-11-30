@@ -84,33 +84,47 @@ try {
   const fields = page.getByRole("complementary", {
     name: "Lista de campos da DRE",
   });
-  await fields.getByLabel("Adicionar Classificação", { exact: true }).waitFor();
-  await fields.getByLabel("Adicionar Ano/Mês", { exact: true }).waitFor();
-  assert.equal(
-    await fields.getByLabel("Adicionar Ano", { exact: true }).count(),
-    0,
-  );
-  assert.equal(
-    await fields.getByLabel("Adicionar Mês", { exact: true }).count(),
-    0,
-  );
   await fields
-    .locator(".dre-field-list > details")
-    .nth(0)
-    .locator("summary")
-    .first()
+    .getByRole("button", { name: "Adicionar Receita Sintética", exact: true })
+    .waitFor();
+  assert.equal(await fields.locator("select").count(), 0);
+  assert.equal(await fields.locator("details").count(), 0);
+  assert.equal(
+    await fields
+      .getByText("Receita Sintética detalhado", { exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(await page.locator(".dre-builder, .dre-areas").count(), 0);
+  async function drag(source, target) {
+    const transfer = await page.evaluateHandle(() => new DataTransfer());
+    await source.dispatchEvent("dragstart", { dataTransfer: transfer });
+    await target.dispatchEvent("drop", { dataTransfer: transfer });
+  }
+  await drag(
+    fields.getByRole("button", {
+      name: "Adicionar Receita Sintética",
+      exact: true,
+    }),
+    page.locator(".dre-add-row"),
+  );
+  await page
+    .locator(".dre-matrix")
+    .getByText("Receita Sintética", { exact: true })
+    .waitFor();
+  await fields
+    .getByRole("button", { name: "Adicionar Impostos Sintéticos", exact: true })
     .click();
-  await fields
-    .getByLabel("Adicionar Receita Sintética", { exact: true })
-    .selectOption("rows");
-  await fields
-    .getByLabel("Adicionar Impostos Sintéticos", { exact: true })
-    .selectOption("rows");
-  const area = page.locator(".dre-areas > .dre-drop");
-  async function total(axis, name, components) {
-    await area
-      .nth(axis)
-      .getByRole("button", { name: "+ Totalização", exact: true })
+  async function total(axis, name, components, after) {
+    await page
+      .getByRole("button", {
+        name: after
+          ? `Inserir totalização após ${after}`
+          : axis === 0
+            ? "+ Totalização de linhas"
+            : "+ Totalização de colunas",
+        exact: true,
+      })
       .click();
     const modal = page.getByRole("dialog", {
       name: "Definir totalização",
@@ -127,36 +141,52 @@ try {
       .getByText(name, { exact: true })
       .waitFor();
   }
-  await total(0, "Receita Líquida", [
-    "Receita Sintética",
+  await total(
+    0,
+    "Receita Líquida",
+    ["Receita Sintética", "Impostos Sintéticos"],
     "Impostos Sintéticos",
-  ]);
+  );
   await fields
-    .getByLabel("Adicionar Pessoal Sintético", { exact: true })
-    .selectOption("rows");
+    .getByRole("button", { name: "Adicionar Pessoal Sintético", exact: true })
+    .click();
   await total(0, "Margem de Contribuição", [
     "Receita Líquida",
     "Pessoal Sintético",
   ]);
+  await fields.getByRole("tab", { name: "Centros", exact: true }).click();
+  await drag(
+    fields.getByRole("button", { name: "Adicionar Loja Alfa", exact: true }),
+    page.locator(".dre-add-column"),
+  );
   await fields
-    .locator(".dre-field-list > details")
-    .nth(1)
-    .locator("summary")
-    .first()
+    .getByRole("button", { name: "Adicionar Loja Beta", exact: true })
     .click();
-  const draggable = fields
-    .locator(".dre-field")
-    .filter({ hasText: "Loja Alfa" });
-  const transfer = await page.evaluateHandle(() => new DataTransfer());
-  await draggable.dispatchEvent("dragstart", { dataTransfer: transfer });
-  await area.nth(1).dispatchEvent("drop", { dataTransfer: transfer });
-  await fields
-    .getByLabel("Adicionar Loja Beta", { exact: true })
-    .selectOption("columns");
+  await page
+    .locator(".dre-column-title")
+    .getByRole("button", { name: "Loja Beta", exact: true })
+    .waitFor();
+  await drag(
+    page
+      .locator(".dre-column-title")
+      .getByRole("button", { name: "Loja Beta", exact: true }),
+    page
+      .getByRole("columnheader")
+      .filter({
+        has: page.getByRole("button", { name: "Loja Alfa", exact: true }),
+      }),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".dre-column-title .dre-node-label")
+        ?.textContent === "Loja Beta",
+  );
   await total(1, "Lojas Operação", ["Loja Alfa", "Loja Beta"]);
-  await area
-    .nth(1)
-    .getByRole("button", { name: "+ Coluna percentual", exact: true })
+  await page
+    .getByRole("button", {
+      name: "Adicionar percentual para Lojas Operação",
+      exact: true,
+    })
     .click();
   const pct = page.getByRole("dialog", {
     name: "Definir percentual",
@@ -194,6 +224,49 @@ try {
   await table
     .getByText("Receita Sintética detalhado", { exact: true })
     .waitFor();
+  await drag(
+    fields.getByRole("button", { name: "Adicionar Loja Alfa", exact: true }),
+    page.getByLabel("Filtros da DRE", { exact: true }),
+  );
+  const filter = page.getByRole("dialog", {
+    name: "Filtrar Centro de Custos",
+    exact: true,
+  });
+  await filter
+    .getByRole("checkbox", { name: "Loja Alfa", exact: true })
+    .waitFor();
+  assert.equal(
+    await filter
+      .getByRole("checkbox", { name: "Loja Alfa", exact: true })
+      .isChecked(),
+    true,
+  );
+  await filter.getByRole("button", { name: "Aplicar", exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".dre-row-total:last-of-type")
+        ?.textContent?.includes("70,01") ||
+      [...document.querySelectorAll(".dre-row-total")].some((el) =>
+        el.textContent.includes("77,78%"),
+      ),
+  );
+  await page
+    .getByRole("button", {
+      name: "Remover filtro Centro de Custos",
+      exact: true,
+    })
+    .click();
+  await table.getByText("85,71%", { exact: true }).waitFor();
+  await fields.getByRole("tab", { name: "Períodos", exact: true }).click();
+  await fields
+    .getByRole("button", { name: "Adicionar jan/2026", exact: true })
+    .waitFor();
+  await fields.getByRole("tab", { name: "Contas", exact: true }).click();
+  await page.screenshot({
+    path: "import-layout-dre-builder.png",
+    fullPage: true,
+  });
   await page
     .getByRole("button", { name: "Fechar lista de campos", exact: true })
     .click();
@@ -229,7 +302,7 @@ try {
     false,
   );
   console.log(
-    "DRE drag/drop, custom totals, percentages and persisted models passed",
+    "DRE direct matrix drag/drop, flat fields, in-place totals, filters, percentages and saved models passed",
   );
 } catch (error) {
   await page.screenshot({

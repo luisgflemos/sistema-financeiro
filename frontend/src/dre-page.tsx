@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
 import { brl } from "./currency";
+import {
+  GripVertical,
+  Plus,
+  X,
+  Settings2,
+  Filter as FilterIcon,
+  CalendarDays,
+  Building2,
+  Layers,
+} from "lucide-react";
 import "./dre.css";
 
 type Dimension = "category" | "subcategory" | "center" | "year" | "month";
@@ -53,6 +63,7 @@ type Editor = {
   item?: Item;
   dimension?: Dimension;
   column?: string;
+  index?: number;
 };
 const labels: Record<Dimension, string> = {
   year: "Ano",
@@ -83,12 +94,10 @@ const visible = (
 
 export function DrePage({ organizationId }: { organizationId: string }) {
   const path = `/organizations/${organizationId}/dre`;
-  const [builderOpen, setBuilderOpen] = useState(true);
-  const [fieldPosition, setFieldPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
-  const moving = useRef<{ x: number; y: number } | null>(null);
+  const [fieldTab, setFieldTab] = useState<"category" | "center" | "month">(
+    "category",
+  );
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>(fresh);
   const [refresh, setRefresh] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
@@ -174,6 +183,26 @@ export function DrePage({ organizationId }: { organizationId: string }) {
     index?: number,
     from?: Axis,
   ) {
+    if (item.dimension === "category" && target === "columns") {
+      setError(
+        "As classificações ficam nas linhas. Arraste para a primeira coluna da tabela.",
+      );
+      return;
+    }
+    if (
+      target === "rows" &&
+      item.dimension &&
+      !["category", "subcategory"].includes(item.dimension)
+    ) {
+      setError("Use centros de custos e períodos nas colunas ou nos filtros.");
+      return;
+    }
+    if (from && from !== target && ["total", "percent"].includes(item.kind)) {
+      setError(
+        "Reordene a totalização no mesmo eixo ou crie outra no eixo desejado.",
+      );
+      return;
+    }
     if (target === "filters") {
       if (!item.dimension) return;
       const existing = layout.filters.find(
@@ -190,12 +219,24 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           { dimension: item.dimension, values },
         ],
       });
+      openEditor({ kind: "filter", axis: "rows", dimension: item.dimension });
+      setRefs(values);
       return;
     }
     if (item.kind === "percent" && target !== "columns") {
       setError("Percentuais ficam nas colunas.");
       return;
     }
+    if (
+      !from &&
+      layout[target].some(
+        (n) =>
+          n.kind === item.kind &&
+          n.dimension === item.dimension &&
+          n.value === item.value,
+      )
+    )
+      return;
     const next = {
       ...layout,
       rows: [...layout.rows],
@@ -225,6 +266,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   ) {
     e.preventDefault();
     e.stopPropagation();
+    setDropTarget(null);
     try {
       const data = JSON.parse(e.dataTransfer.getData("application/finare-dre"));
       place(data.item, target, index, data.from);
@@ -264,12 +306,15 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           : { column_ref: column, base_ref: base }),
       };
       const list = layout[editor.axis];
-      change({
-        ...layout,
-        [editor.axis]: editor.item
-          ? list.map((n) => (n.id === item.id ? item : n))
-          : [...list, item],
-      });
+      const next = [...list];
+      if (editor.item)
+        next.splice(
+          next.findIndex((n) => n.id === item.id),
+          1,
+          item,
+        );
+      else next.splice(editor.index ?? next.length, 0, item);
+      change({ ...layout, [editor.axis]: next });
     }
     setEditor(null);
   }
@@ -290,7 +335,6 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       setModel(saved);
       setModels((old) => [...old.filter((m) => m.id !== saved.id), saved]);
       setNotice("Modelo salvo.");
-      setBuilderOpen(false);
       setRequestKey(uid());
     } catch (e) {
       setError((e as Error).message);
@@ -298,7 +342,8 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       setSaving(false);
     }
   }
-  const rowNodes = report ? visible(report.rows, expanded) : [];
+  const rowNodes =
+    report && layout.rows.length ? visible(report.rows, expanded) : [];
   const colNodes = report ? visible(report.columns, expanded) : [];
   const allRows = report ? flatten(report.rows) : [];
   const allColumns = report ? flatten(report.columns) : [];
@@ -307,7 +352,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         0,
         editor.item
           ? layout[editor.axis].findIndex((n) => n.id === editor.item?.id)
-          : undefined,
+          : editor.index,
       )
     : [];
   const totalOptions = (
@@ -330,32 +375,107 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       return next;
     });
   }
-  function field(item: Item, nested = false) {
+  function owner(axis: Axis, node: Tree) {
+    return layout[axis].find(
+      (item) =>
+        node.id === item.id ||
+        node.id.startsWith(item.id + ":") ||
+        node.id.startsWith(item.id + "/"),
+    );
+  }
+  function removeItem(axis: Axis, item: Item) {
+    const referenced = (id: string) =>
+      id === item.id ||
+      id.startsWith(item.id + ":") ||
+      id.startsWith(item.id + "/");
+    const dependent = layout[axis].find((n) => n.refs?.some(referenced));
+    if (dependent) {
+      setError(
+        `Retire ${item.label} dos componentes de ${dependent.label} antes de remover.`,
+      );
+      return;
+    }
+    change({ ...layout, [axis]: layout[axis].filter((n) => n.id !== item.id) });
+  }
+  function moveKey(e: React.KeyboardEvent, axis: Axis, item: Item) {
+    if (
+      !e.altKey ||
+      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    const index = layout[axis].findIndex((n) => n.id === item.id);
+    const target = index + (["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 1);
+    if (target < 0 || target >= layout[axis].length) return;
+    const next = [...layout[axis]];
+    [next[index], next[target]] = [next[target], next[index]];
+    change({ ...layout, [axis]: next });
+  }
+  function targetProps(target: Axis | "filters", index?: number) {
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDropTarget(target + (index ?? "end"));
+      },
+      onDragLeave: () => setDropTarget(null),
+      onDrop: (e: React.DragEvent) => dropped(e, target, index),
+    };
+  }
+  function field(item: Item) {
+    const target = item.dimension === "category" ? "rows" : "columns";
+    const used = layout[target].some(
+      (n) =>
+        n.dimension === item.dimension &&
+        n.value === item.value &&
+        n.kind === item.kind,
+    );
+    const Icon =
+      item.dimension === "category"
+        ? Layers
+        : item.dimension === "center"
+          ? Building2
+          : CalendarDays;
     return (
-      <div
-        className={"dre-field " + (nested ? "dre-field-child" : "")}
+      <button
+        type="button"
+        className={"dre-field-button" + (used ? " is-used" : "")}
         key={item.id}
         draggable
+        aria-label={`Adicionar ${item.label}`}
+        title={`Arraste para ${target === "rows" ? "uma linha" : "uma coluna"} ou para os filtros. Clique para adicionar.`}
         onDragStart={(e) => dragged(e, item)}
+        onDragEnd={() => setDropTarget(null)}
+        onClick={() => place(item, target)}
       >
-        <span className="dre-grip" aria-hidden="true">
-          ⋮
-        </span>
+        <Icon size={16} />
         <span>{item.label}</span>
-        <select
-          aria-label={`Adicionar ${item.label}`}
-          value=""
-          onChange={(e) => {
-            if (e.target.value) place(item, e.target.value as Axis | "filters");
-          }}
-        >
-          <option value="">+</option>
-          <option value="rows">Linhas</option>
-          <option value="columns">Colunas</option>
-          <option value="filters">Filtros</option>
-        </select>
-      </div>
+        <GripVertical size={14} className="dre-grip" />
+      </button>
     );
+  }
+  const fieldItems = options(fieldTab)
+    .filter((o) =>
+      o.label.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+    )
+    .map((o) => ({
+      id: fieldTab + o.value,
+      kind: "member" as const,
+      dimension: fieldTab,
+      value: o.value,
+      label: o.label,
+    }));
+  function addAllFields() {
+    const axis = fieldTab === "category" ? "rows" : "columns";
+    const added = fieldItems
+      .filter(
+        (item) =>
+          !layout[axis].some(
+            (n) => n.dimension === item.dimension && n.value === item.value,
+          ),
+      )
+      .map((item) => ({ ...item, id: uid() }));
+    change({ ...layout, [axis]: [...layout[axis], ...added] });
   }
   return (
     <section className="dre-page">
@@ -384,13 +504,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             onChange={(id) => {
               const selected = models.find((m) => m.id === id);
               if (selected) {
-                setBuilderOpen(false);
                 setModel(selected);
                 setName(selected.name);
                 change(selected.config);
                 setExpanded(new Set());
               } else {
-                setBuilderOpen(true);
                 setModel(null);
                 setName("Minha DRE");
                 change(fresh());
@@ -435,7 +553,6 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         <button
           type="button"
           onClick={() => {
-            setBuilderOpen(true);
             setModel(null);
             setName("Minha DRE");
             change(fresh());
@@ -452,436 +569,515 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           {saving ? "Salvando…" : "Salvar modelo"}
         </button>
       </div>
-      <details
-        className="panel dre-builder"
-        open={builderOpen}
-        onToggle={(e) => setBuilderOpen(e.currentTarget.open)}
-      >
-        <summary>
-          Organizar a DRE <small>Arraste os campos ou use + na lista</small>
-        </summary>
-        <div className="dre-areas">
-          {(["rows", "columns"] as Axis[]).map((axis) => (
-            <div
-              className="dre-drop"
-              key={axis}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => dropped(e, axis)}
-            >
-              <header>
-                <strong>{axis === "rows" ? "Linhas" : "Colunas"}</strong>
-                <button
-                  type="button"
-                  onClick={() => openEditor({ kind: "total", axis })}
-                >
-                  + Totalização
-                </button>
-              </header>
-              {!layout[axis].length && <p>Arraste os campos para cá</p>}
-              <ol>
-                {layout[axis].map((item, index) => (
-                  <li
-                    key={item.id}
-                    draggable
-                    onDragStart={(e) => dragged(e, item, axis)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => dropped(e, axis, index)}
-                    className={"dre-chip dre-chip-" + item.kind}
-                  >
-                    <span aria-hidden="true">⋮</span>
-                    <span>{item.label}</span>
-                    <div>
-                      {(item.kind === "total" || item.kind === "percent") && (
-                        <button
-                          type="button"
-                          aria-label={`Editar ${item.label}`}
-                          onClick={() =>
-                            openEditor({
-                              kind: item.kind as "total" | "percent",
-                              axis,
-                              item,
-                            })
-                          }
-                        >
-                          Editar
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Mover ${item.label} para cima`}
-                        disabled={!index}
-                        onClick={() => {
-                          const list = [...layout[axis]];
-                          [list[index - 1], list[index]] = [
-                            list[index],
-                            list[index - 1],
-                          ];
-                          change({ ...layout, [axis]: list });
-                        }}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remover ${item.label}`}
-                        onClick={() =>
-                          change({
-                            ...layout,
-                            [axis]: layout[axis].filter(
-                              (n) => n.id !== item.id,
-                            ),
-                          })
-                        }
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              {axis === "columns" && (
-                <button
-                  type="button"
-                  onClick={() => openEditor({ kind: "percent", axis })}
-                >
-                  + Coluna percentual
-                </button>
-              )}
-            </div>
-          ))}
+      <div className={"dre-workbench" + (fieldsOpen ? " has-fields" : "")}>
+        <div className="dre-canvas">
           <div
-            className="dre-drop"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => dropped(e, "filters")}
+            className={
+              "panel dre-filter-band" +
+              (dropTarget === "filtersend" ? " is-drop-target" : "")
+            }
+            aria-label="Filtros da DRE"
+            {...targetProps("filters")}
+          >
+            <FilterIcon size={16} />
+            <span className="dre-filter-label">Filtros</span>
+            {!layout.filters.length && (
+              <span className="dre-filter-hint">
+                Arraste um campo para filtrar a visão
+              </span>
+            )}
+            <div className="dre-filter-items">
+              {layout.filters.map((f) => (
+                <div className="dre-filter-chip" key={f.dimension}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openEditor({
+                        kind: "filter",
+                        axis: "rows",
+                        dimension: f.dimension,
+                      })
+                    }
+                  >
+                    {labels[f.dimension]} ·{" "}
+                    {f.values.length
+                      ? `${f.values.length} selecionados`
+                      : "Todos"}
+                  </button>
+                  <button
+                    type="button"
+                    title="Remover filtro"
+                    aria-label={`Remover filtro ${labels[f.dimension]}`}
+                    onClick={() =>
+                      change({
+                        ...layout,
+                        filters: layout.filters.filter(
+                          (v) => v.dimension !== f.dimension,
+                        ),
+                      })
+                    }
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+          {error && (
+            <p className="error" role="alert">
+              {error} A prévia anterior foi preservada; ajuste os campos para
+              atualizar.
+            </p>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {report?.pending.count ? (
+            <p className="dre-warning">
+              {report.pending.count} movimentos ainda sem identificação completa
+              não compõem a DRE.
+            </p>
+          ) : null}
+          {report?.warnings.map((w) => (
+            <p className="dre-warning" key={w}>
+              {w}
+            </p>
+          ))}
+          <section
+            className="panel dre-result"
+            aria-label="Matriz da DRE"
+            aria-busy={loading}
           >
             <header>
-              <strong>Filtros</strong>
-            </header>
-            {!layout.filters.length && <p>Arraste uma dimensão para filtrar</p>}
-            {layout.filters.map((f) => (
-              <div className="dre-chip" key={f.dimension}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openEditor({
-                      kind: "filter",
-                      axis: "rows",
-                      dimension: f.dimension,
-                    })
-                  }
-                >
-                  {labels[f.dimension]} ·{" "}
-                  {f.values.length
-                    ? `${f.values.length} selecionados`
-                    : "Todos"}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Remover filtro ${labels[f.dimension]}`}
-                  onClick={() =>
-                    change({
-                      ...layout,
-                      filters: layout.filters.filter(
-                        (v) => v.dimension !== f.dimension,
-                      ),
-                    })
-                  }
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </details>
-      {error && (
-        <p className="error" role="alert">
-          {error} A prévia anterior foi preservada; ajuste os campos para
-          atualizar.
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {report?.pending.count ? (
-        <p className="dre-warning">
-          {report.pending.count} movimentos ainda sem identificação completa não
-          compõem a DRE.
-        </p>
-      ) : null}
-      {report?.warnings.map((w) => (
-        <p className="dre-warning" key={w}>
-          {w}
-        </p>
-      ))}
-      <section
-        className="panel dre-result"
-        aria-label="Matriz da DRE"
-        aria-busy={loading}
-      >
-        <header>
-          <strong>{name || "DRE"}</strong>
-          <span>
-            {loading ? "Atualizando…" : "Soma dos valores realizados · BRL"}
-          </span>
-          <button
-            type="button"
-            className="primary"
-            disabled={loading}
-            onClick={() => setRefresh((v) => v + 1)}
-          >
-            Atualizar
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setExpanded(new Set([...allRows, ...allColumns].map((n) => n.id)))
-            }
-          >
-            Expandir tudo
-          </button>
-          <button type="button" onClick={() => setExpanded(new Set())}>
-            Recolher tudo
-          </button>
-        </header>
-        {!layout.rows.length && (
-          <p className="dre-empty">
-            Comece adicionando classificações às linhas. Depois, crie seus
-            totalizadores.
-          </p>
-        )}
-        {report && (
-          <div className="dre-scroll">
-            <table className="dre-matrix">
-              <thead>
-                <tr>
-                  <th>Dimensões</th>
-                  {colNodes.map((c) => (
-                    <th key={c.id} className={"dre-col-" + c.kind}>
-                      <div className="dre-column-title">
-                        {c.children.length > 0 && (
-                          <button
-                            type="button"
-                            aria-label={`${expanded.has(c.id) ? "Recolher" : "Expandir"} coluna ${c.label}`}
-                            onClick={() => toggle(c.id)}
-                          >
-                            {expanded.has(c.id) ? "−" : "+"}
-                          </button>
-                        )}
-                        {c.label}
-                      </div>
-                      {c.kind === "percent" ? (
-                        <small>
-                          Base:{" "}
-                          {allRows.find((r) => r.id === c.base_ref)?.label}
-                        </small>
-                      ) : (
-                        <button
-                          className="dre-percent-link"
-                          type="button"
-                          aria-label={`Adicionar percentual para ${c.label}`}
-                          onClick={() =>
-                            openEditor({
-                              kind: "percent",
-                              axis: "columns",
-                              column: c.id,
-                            })
-                          }
-                        >
-                          + %
-                        </button>
-                      )}
-                      {c.components && (
-                        <small title={c.components.join(" + ")}>
-                          {c.components.join(" + ")}
-                        </small>
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rowNodes.map((r) => (
-                  <tr key={r.id} className={"dre-row-" + r.kind}>
-                    <th scope="row">
-                      <div style={{ paddingLeft: r.depth * 18 }}>
-                        {r.children.length > 0 && (
-                          <button
-                            type="button"
-                            aria-label={`${expanded.has(r.id) ? "Recolher" : "Expandir"} ${r.label}`}
-                            onClick={() => toggle(r.id)}
-                          >
-                            {expanded.has(r.id) ? "−" : "+"}
-                          </button>
-                        )}
-                        <span>{r.label}</span>
-                      </div>
-                      {r.components && (
-                        <small title={r.components.join(" + ")}>
-                          {r.components.join(" + ")}
-                        </small>
-                      )}
-                    </th>
-                    {colNodes.map((c) => {
-                      const value = report.values[r.id]?.[c.id];
-                      return (
-                        <td
-                          key={c.id}
-                          className={
-                            c.kind === "percent"
-                              ? "dre-percent"
-                              : c.kind === "total"
-                                ? "dre-col-total"
-                                : ""
-                          }
-                          title={
-                            value === null
-                              ? "O totalizador escolhido como base tem valor zero neste recorte."
-                              : undefined
-                          }
-                        >
-                          {value == null
-                            ? "—"
-                            : c.kind === "percent"
-                              ? value.replace(".", ",") + "%"
-                              : brl(value)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      {fieldsOpen && (
-        <aside
-          className="dre-fields panel"
-          aria-label="Lista de campos da DRE"
-          style={
-            fieldPosition ? { ...fieldPosition, right: "auto" } : undefined
-          }
-        >
-          <header
-            title="Arraste para mover a lista de campos"
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
-              const rect =
-                e.currentTarget.parentElement!.getBoundingClientRect();
-              moving.current = {
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top,
-              };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (!moving.current) return;
-              const width =
-                e.currentTarget.parentElement!.getBoundingClientRect().width;
-              setFieldPosition({
-                left: Math.max(
-                  8,
-                  Math.min(
-                    window.innerWidth - width - 8,
-                    e.clientX - moving.current.x,
-                  ),
-                ),
-                top: Math.max(
-                  8,
-                  Math.min(
-                    window.innerHeight - 120,
-                    e.clientY - moving.current.y,
-                  ),
-                ),
-              });
-            }}
-            onPointerUp={() => {
-              moving.current = null;
-            }}
-          >
-            <strong>Lista de campos</strong>
-            <button
-              type="button"
-              aria-label="Fechar lista de campos"
-              onClick={() => setFieldsOpen(false)}
-            >
-              ×
-            </button>
-          </header>
-          <input
-            aria-label="Pesquisar campos da DRE"
-            placeholder="Pesquisar campos…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <div className="dre-field-list">
-            {(["category", "center", "month"] as Dimension[]).map((dim) => (
-              <details key={dim} open={!!search}>
-                <summary>
-                  {field({
-                    id: "field-" + dim,
-                    kind: "field",
-                    dimension: dim,
-                    label: labels[dim],
-                  })}
-                </summary>
-                {options(dim)
-                  .filter((o) =>
-                    o.label
-                      .toLocaleLowerCase()
-                      .includes(search.toLocaleLowerCase()),
+              <strong>{name || "DRE"}</strong>
+              <span>
+                {loading ? "Atualizando…" : "Soma dos valores realizados · BRL"}
+              </span>
+              <button
+                type="button"
+                className="primary"
+                disabled={loading}
+                onClick={() => setRefresh((v) => v + 1)}
+              >
+                Atualizar
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setExpanded(
+                    new Set([...allRows, ...allColumns].map((n) => n.id)),
                   )
-                  .map((o) =>
-                    dim === "category" ? (
-                      <details key={o.value}>
-                        <summary>
-                          {field(
-                            {
-                              id: o.value,
-                              kind: "member",
-                              dimension: dim,
-                              value: o.value,
-                              label: o.label,
-                            },
-                            true,
-                          )}
-                        </summary>
-                        {(report?.catalogs.subcategories ?? [])
-                          .filter((s) => s.category_id === o.value)
-                          .map((s) =>
-                            field(
-                              {
-                                id: s.id,
-                                kind: "member",
-                                dimension: "subcategory",
-                                value: s.id,
-                                label: s.name,
-                              },
-                              true,
+                }
+              >
+                Expandir tudo
+              </button>
+              <button type="button" onClick={() => setExpanded(new Set())}>
+                Recolher tudo
+              </button>
+            </header>
+
+            {report && (
+              <div className="dre-scroll">
+                <table className="dre-matrix">
+                  <thead>
+                    <tr>
+                      <th
+                        scope="col"
+                        className="dre-row-heading"
+                        {...targetProps("rows")}
+                      >
+                        <div>
+                          <Layers size={16} />
+                          <span>Classificação</span>
+                        </div>
+                        <small>Arraste para inserir ou reordenar</small>
+                      </th>
+                      {colNodes.map((c) => (
+                        <th
+                          key={c.id}
+                          scope="col"
+                          className={
+                            "dre-col-" +
+                            c.kind +
+                            (dropTarget ===
+                            "columns" +
+                              layout.columns.findIndex(
+                                (i) => i.id === owner("columns", c)?.id,
+                              )
+                              ? " is-drop-target"
+                              : "")
+                          }
+                          {...targetProps(
+                            "columns",
+                            layout.columns.findIndex(
+                              (i) => i.id === owner("columns", c)?.id,
                             ),
                           )}
-                      </details>
-                    ) : (
-                      field(
-                        {
-                          id: dim + o.value,
-                          kind: "member",
-                          dimension: dim,
-                          value: o.value,
-                          label: o.label,
-                        },
-                        true,
-                      )
-                    ),
-                  )}
-              </details>
-            ))}
-          </div>
-          <small>
-            Classificações incluem subclasses expansíveis. Campos consecutivos
-            formam uma hierarquia. Valores: soma da transação.
-          </small>
-        </aside>
-      )}
+                        >
+                          <div className="dre-column-title">
+                            {c.children.length > 0 && (
+                              <button
+                                type="button"
+                                aria-label={`${expanded.has(c.id) ? "Recolher" : "Expandir"} coluna ${c.label}`}
+                                onClick={() => toggle(c.id)}
+                              >
+                                {expanded.has(c.id) ? "−" : "+"}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="dre-node-label"
+                              draggable={!!owner("columns", c)}
+                              title="Arraste para reordenar. Alt + setas também move."
+                              onDragStart={(e) => {
+                                const item = owner("columns", c);
+                                if (item) dragged(e, item, "columns");
+                              }}
+                              onKeyDown={(e) => {
+                                const item = owner("columns", c);
+                                if (item) moveKey(e, "columns", item);
+                              }}
+                            >
+                              {c.label}
+                            </button>
+                            {owner("columns", c) && (
+                              <div className="dre-node-actions">
+                                {["total", "percent"].includes(c.kind) && (
+                                  <button
+                                    type="button"
+                                    title="Configurar"
+                                    aria-label={`Editar ${c.label}`}
+                                    onClick={() =>
+                                      openEditor({
+                                        kind: c.kind as "total" | "percent",
+                                        axis: "columns",
+                                        item: owner("columns", c),
+                                      })
+                                    }
+                                  >
+                                    <Settings2 size={13} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title="Remover coluna"
+                                  aria-label={`Remover coluna ${c.label}`}
+                                  onClick={() =>
+                                    removeItem("columns", owner("columns", c)!)
+                                  }
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {c.kind === "percent" ? (
+                            <small>
+                              Base:{" "}
+                              {allRows.find((r) => r.id === c.base_ref)?.label}
+                            </small>
+                          ) : (
+                            <button
+                              className="dre-percent-link"
+                              type="button"
+                              aria-label={`Adicionar percentual para ${c.label}`}
+                              onClick={() =>
+                                openEditor({
+                                  kind: "percent",
+                                  axis: "columns",
+                                  column: c.id,
+                                })
+                              }
+                            >
+                              + %
+                            </button>
+                          )}
+                          {c.components && (
+                            <small title={c.components.join(" + ")}>
+                              {c.components.join(" + ")}
+                            </small>
+                          )}
+                        </th>
+                      ))}
+                      <th
+                        scope="col"
+                        className={
+                          "dre-add-column" +
+                          (dropTarget === "columnsend" ? " is-drop-target" : "")
+                        }
+                        aria-label="Adicionar colunas"
+                        {...targetProps("columns")}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFieldsOpen(true);
+                            setFieldTab("center");
+                          }}
+                        >
+                          <Plus size={17} /> Arraste uma coluna
+                        </button>
+                        <button
+                          type="button"
+                          className="dre-total-add"
+                          onClick={() =>
+                            openEditor({ kind: "total", axis: "columns" })
+                          }
+                        >
+                          + Totalização de colunas
+                        </button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rowNodes.map((r) => (
+                      <tr
+                        key={r.id}
+                        className={
+                          "dre-row-" +
+                          r.kind +
+                          (dropTarget ===
+                          "rows" +
+                            layout.rows.findIndex(
+                              (i) => i.id === owner("rows", r)?.id,
+                            )
+                            ? " is-drop-target"
+                            : "")
+                        }
+                        {...targetProps(
+                          "rows",
+                          layout.rows.findIndex(
+                            (i) => i.id === owner("rows", r)?.id,
+                          ),
+                        )}
+                      >
+                        <th scope="row">
+                          <div style={{ paddingLeft: r.depth * 18 }}>
+                            {r.children.length > 0 && (
+                              <button
+                                type="button"
+                                aria-label={`${expanded.has(r.id) ? "Recolher" : "Expandir"} ${r.label}`}
+                                onClick={() => toggle(r.id)}
+                              >
+                                {expanded.has(r.id) ? "−" : "+"}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="dre-node-label"
+                              draggable={r.depth === 0 && !!owner("rows", r)}
+                              title={
+                                r.depth === 0
+                                  ? "Arraste para reordenar. Alt + setas também move."
+                                  : undefined
+                              }
+                              onDragStart={(e) => {
+                                const item = owner("rows", r);
+                                if (item && r.depth === 0)
+                                  dragged(e, item, "rows");
+                              }}
+                              onKeyDown={(e) => {
+                                const item = owner("rows", r);
+                                if (item && r.depth === 0)
+                                  moveKey(e, "rows", item);
+                              }}
+                            >
+                              {r.label}
+                            </button>
+                            {r.depth === 0 && owner("rows", r) && (
+                              <div className="dre-node-actions">
+                                {r.kind === "total" && (
+                                  <button
+                                    type="button"
+                                    title="Configurar totalização"
+                                    aria-label={`Editar ${r.label}`}
+                                    onClick={() =>
+                                      openEditor({
+                                        kind: "total",
+                                        axis: "rows",
+                                        item: owner("rows", r),
+                                      })
+                                    }
+                                  >
+                                    <Settings2 size={13} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title="Inserir totalização abaixo"
+                                  aria-label={`Inserir totalização após ${r.label}`}
+                                  onClick={() =>
+                                    openEditor({
+                                      kind: "total",
+                                      axis: "rows",
+                                      index:
+                                        layout.rows.findIndex(
+                                          (i) => i.id === owner("rows", r)?.id,
+                                        ) + 1,
+                                    })
+                                  }
+                                >
+                                  <Plus size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Remover linha"
+                                  aria-label={`Remover linha ${r.label}`}
+                                  onClick={() =>
+                                    removeItem("rows", owner("rows", r)!)
+                                  }
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {r.components && (
+                            <small title={r.components.join(" + ")}>
+                              {r.components.join(" + ")}
+                            </small>
+                          )}
+                        </th>
+                        {colNodes.map((c) => {
+                          const value = report.values[r.id]?.[c.id];
+                          return (
+                            <td
+                              key={c.id}
+                              className={
+                                c.kind === "percent"
+                                  ? "dre-percent"
+                                  : c.kind === "total"
+                                    ? "dre-col-total"
+                                    : ""
+                              }
+                              title={
+                                value === null
+                                  ? "O totalizador escolhido como base tem valor zero neste recorte."
+                                  : undefined
+                              }
+                            >
+                              {value == null
+                                ? "—"
+                                : c.kind === "percent"
+                                  ? value.replace(".", ",") + "%"
+                                  : brl(value)}
+                            </td>
+                          );
+                        })}
+                        <td className="dre-empty-column" aria-hidden="true" />
+                      </tr>
+                    ))}
+                    <tr
+                      className={
+                        "dre-add-row" +
+                        (dropTarget === "rowsend" ? " is-drop-target" : "")
+                      }
+                      aria-label="Adicionar linhas"
+                      {...targetProps("rows")}
+                    >
+                      <th scope="row">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFieldsOpen(true);
+                            setFieldTab("category");
+                          }}
+                        >
+                          <Plus size={17} /> Arraste uma classificação
+                        </button>
+                      </th>
+                      <td colSpan={colNodes.length + 1}>
+                        <button
+                          type="button"
+                          className="dre-total-add"
+                          onClick={() =>
+                            openEditor({ kind: "total", axis: "rows" })
+                          }
+                        >
+                          + Totalização de linhas
+                        </button>
+                        <span>
+                          As subclassificações acompanham a classificação.
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+        {fieldsOpen && (
+          <aside
+            className="dre-fields panel"
+            aria-label="Lista de campos da DRE"
+          >
+            <header>
+              <div>
+                <strong>Montar minha DRE</strong>
+                <small>Arraste os botões para a tabela</small>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar lista de campos"
+                title="Fechar lista de campos"
+                onClick={() => setFieldsOpen(false)}
+              >
+                <X size={17} />
+              </button>
+            </header>
+            <div
+              className="dre-field-tabs"
+              role="tablist"
+              aria-label="Campos disponíveis"
+            >
+              {(["category", "center", "month"] as const).map((dim) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={fieldTab === dim}
+                  key={dim}
+                  onClick={() => {
+                    setFieldTab(dim);
+                    setSearch("");
+                  }}
+                >
+                  {dim === "category"
+                    ? "Contas"
+                    : dim === "center"
+                      ? "Centros"
+                      : "Períodos"}
+                </button>
+              ))}
+            </div>
+            <input
+              aria-label="Pesquisar campos da DRE"
+              placeholder={
+                fieldTab === "category"
+                  ? "Buscar classificação…"
+                  : fieldTab === "center"
+                    ? "Buscar centro de custos…"
+                    : "Buscar período…"
+              }
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <div className="dre-fields-caption">
+              <strong>{labels[fieldTab]}</strong>
+              <button type="button" onClick={addAllFields}>
+                Adicionar todos
+              </button>
+            </div>
+            <div className="dre-field-list">
+              {fieldItems.map((item) => field(item))}
+              {!fieldItems.length && <p>Nenhum campo encontrado.</p>}
+            </div>
+            <small>
+              {fieldTab === "category"
+                ? "Clique para adicionar uma linha. As subclasses só aparecem na tabela, quando você expandir."
+                : "Clique para adicionar uma coluna. Para filtrar, arraste até a faixa de filtros."}
+            </small>
+          </aside>
+        )}
+      </div>
       {editor && (
         <Modal
           title={
