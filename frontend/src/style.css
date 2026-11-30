@@ -1733,3 +1733,33 @@ select.nature-NEUTRAL {
 .import-report td:last-child {
   min-width: 210px;
 }
+
+.import-wizard:has(.import-review) .import-filebar {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.import-review-heading h3 {
+  margin: 0;
+}
+.import-review-heading p {
+  margin: 5px 0 12px;
+}
+.import-review .import-totals {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.import-review .import-totals > div {
+  padding: 8px 12px;
+  gap: 3px;
+}
+.import-review .import-totals strong {
+  font-size: 24px;
+}
+.import-validation-errors {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.import-review .import-report {
+  max-height: 45vh;
+}

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage();
 try {
-  const page = await browser.newPage();
   await page.goto("http://127.0.0.1:5173");
   assert.equal(await page.title(), "Finare | Cadastros");
   await page.getByText("Finare", { exact: true }).waitFor();
@@ -361,8 +361,10 @@ try {
     .locator(".import-report")
     .getByText("Cliente novo de teste", { exact: true })
     .waitFor();
-  const errors = page.locator(".import-validation-errors");
-  await errors.getByText("Linha 3:", { exact: true }).waitFor();
+  const errors = page
+    .locator(".import-report tbody tr")
+    .filter({ hasText: "Preencha o campo obrigatório" });
+  await errors.waitFor();
   assert.match(await errors.innerText(), /Preencha o campo obrigatório/);
   assert.equal(
     await page
@@ -391,7 +393,7 @@ try {
   await page
     .getByRole("button", { name: "Desfazer resolução da linha 3", exact: true })
     .click();
-  await errors.getByText("Linha 3:", { exact: true }).waitFor();
+  await errors.waitFor();
   await page
     .getByRole("button", { name: "Corrigir linha 3", exact: true })
     .click();

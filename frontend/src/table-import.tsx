@@ -673,19 +673,11 @@ export function TableImport({
                   : `estas ${report.errors} linhas`}{" "}
                 na revisão:
               </strong>
-              <ul>
-                {report.rows
-                  .filter((row) => row.status === "error")
-                  .map((row) => (
-                    <li key={row.row}>
-                      <strong>Linha {row.row}:</strong> {row.message}
-                    </li>
-                  ))}
-              </ul>
-              <p>
-                Nenhum cadastro deste lote foi gravado. Use Corrigir linha ou
-                Ignorar linha para resolver as pendências aqui.
-              </p>
+              <span>
+                {" "}
+                Use Corrigir linha ou Ignorar linha nas pendências destacadas
+                abaixo. Nenhum cadastro foi gravado.
+              </span>
             </div>
           )}
           {!!report.ignored && (
@@ -717,12 +709,14 @@ export function TableImport({
             <table>
               <thead>
                 <tr>
-                  <th>Linha do arquivo</th>
+                  <th scope="col">Linha do arquivo</th>
                   {reviewFields.map((field) => (
-                    <th key={field.name}>{field.label}</th>
+                    <th scope="col" key={field.name}>
+                      {field.label}
+                    </th>
                   ))}
-                  <th>Observações</th>
-                  {!committed && <th>Resolver</th>}
+                  <th scope="col">Observações</th>
+                  {!committed && <th scope="col">Resolver</th>}
                 </tr>
               </thead>
               <tbody>
