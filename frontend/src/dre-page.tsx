@@ -56,7 +56,7 @@ type Editor = {
 };
 const labels: Record<Dimension, string> = {
   year: "Ano",
-  month: "Mês",
+  month: "Ano/Mês",
   category: "Classificação",
   subcategory: "Subclassificação",
   center: "Centro de Custos",
@@ -814,69 +814,67 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             onChange={(e) => setSearch(e.target.value)}
           />
           <div className="dre-field-list">
-            {(["category", "center", "year", "month"] as Dimension[]).map(
-              (dim) => (
-                <details key={dim} open={!!search}>
-                  <summary>
-                    {field({
-                      id: "field-" + dim,
-                      kind: "field",
-                      dimension: dim,
-                      label: labels[dim],
-                    })}
-                  </summary>
-                  {options(dim)
-                    .filter((o) =>
-                      o.label
-                        .toLocaleLowerCase()
-                        .includes(search.toLocaleLowerCase()),
-                    )
-                    .map((o) =>
-                      dim === "category" ? (
-                        <details key={o.value}>
-                          <summary>
-                            {field(
+            {(["category", "center", "month"] as Dimension[]).map((dim) => (
+              <details key={dim} open={!!search}>
+                <summary>
+                  {field({
+                    id: "field-" + dim,
+                    kind: "field",
+                    dimension: dim,
+                    label: labels[dim],
+                  })}
+                </summary>
+                {options(dim)
+                  .filter((o) =>
+                    o.label
+                      .toLocaleLowerCase()
+                      .includes(search.toLocaleLowerCase()),
+                  )
+                  .map((o) =>
+                    dim === "category" ? (
+                      <details key={o.value}>
+                        <summary>
+                          {field(
+                            {
+                              id: o.value,
+                              kind: "member",
+                              dimension: dim,
+                              value: o.value,
+                              label: o.label,
+                            },
+                            true,
+                          )}
+                        </summary>
+                        {(report?.catalogs.subcategories ?? [])
+                          .filter((s) => s.category_id === o.value)
+                          .map((s) =>
+                            field(
                               {
-                                id: o.value,
+                                id: s.id,
                                 kind: "member",
-                                dimension: dim,
-                                value: o.value,
-                                label: o.label,
+                                dimension: "subcategory",
+                                value: s.id,
+                                label: s.name,
                               },
                               true,
-                            )}
-                          </summary>
-                          {(report?.catalogs.subcategories ?? [])
-                            .filter((s) => s.category_id === o.value)
-                            .map((s) =>
-                              field(
-                                {
-                                  id: s.id,
-                                  kind: "member",
-                                  dimension: "subcategory",
-                                  value: s.id,
-                                  label: s.name,
-                                },
-                                true,
-                              ),
-                            )}
-                        </details>
-                      ) : (
-                        field(
-                          {
-                            id: dim + o.value,
-                            kind: "member",
-                            dimension: dim,
-                            value: o.value,
-                            label: o.label,
-                          },
-                          true,
-                        )
-                      ),
-                    )}
-                </details>
-              ),
-            )}
+                            ),
+                          )}
+                      </details>
+                    ) : (
+                      field(
+                        {
+                          id: dim + o.value,
+                          kind: "member",
+                          dimension: dim,
+                          value: o.value,
+                          label: o.label,
+                        },
+                        true,
+                      )
+                    ),
+                  )}
+              </details>
+            ))}
           </div>
           <small>
             Classificações incluem subclasses expansíveis. Campos consecutivos

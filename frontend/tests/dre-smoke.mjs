@@ -85,6 +85,15 @@ try {
     name: "Lista de campos da DRE",
   });
   await fields.getByLabel("Adicionar Classificação", { exact: true }).waitFor();
+  await fields.getByLabel("Adicionar Ano/Mês", { exact: true }).waitFor();
+  assert.equal(
+    await fields.getByLabel("Adicionar Ano", { exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await fields.getByLabel("Adicionar Mês", { exact: true }).count(),
+    0,
+  );
   await fields
     .locator(".dre-field-list > details")
     .nth(0)

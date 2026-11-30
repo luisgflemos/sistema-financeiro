@@ -630,6 +630,24 @@ export function TableImport({
               <span>Linhas com erro</span>
             </div>
           </div>
+          {!!report.errors && (
+            <div role="alert" className="import-validation-errors">
+              <strong>Corrija estas {report.errors} linhas no arquivo:</strong>
+              <ul>
+                {report.rows
+                  .filter((row) => row.status === "error")
+                  .map((row) => (
+                    <li key={row.row}>
+                      <strong>Linha {row.row}:</strong> {row.message}
+                    </li>
+                  ))}
+              </ul>
+              <p>
+                Nenhum cadastro deste lote foi gravado. Corrija o arquivo e
+                envie novamente para validar a carga completa.
+              </p>
+            </div>
+          )}
           <div className="table-scroll import-report">
             <table>
               <thead>
@@ -639,15 +657,23 @@ export function TableImport({
                 </tr>
               </thead>
               <tbody>
-                {report.rows.map((row) => (
-                  <tr
-                    key={row.row}
-                    className={row.status === "error" ? "import-row-error" : ""}
-                  >
-                    <td>{row.row}</td>
-                    <td>{row.message}</td>
-                  </tr>
-                ))}
+                {[...report.rows]
+                  .sort(
+                    (a, b) =>
+                      Number(b.status === "error") -
+                      Number(a.status === "error"),
+                  )
+                  .map((row) => (
+                    <tr
+                      key={row.row}
+                      className={
+                        row.status === "error" ? "import-row-error" : ""
+                      }
+                    >
+                      <td>{row.row}</td>
+                      <td>{row.message}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -660,7 +686,9 @@ export function TableImport({
             {committed
               ? "Os cadastros já estão disponíveis na Finare."
               : report
-                ? "A gravação será feita após sua confirmação."
+                ? report.errors
+                  ? "A carga está bloqueada pelas linhas com erro indicadas acima."
+                  : "A gravação será feita após sua confirmação."
                 : "Confira o mapeamento antes de continuar."}
           </span>
           <div className="actions">

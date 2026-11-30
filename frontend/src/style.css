@@ -1674,3 +1674,23 @@ select.nature-NEUTRAL {
     grid-row: 3;
   }
 }
+
+.import-validation-errors {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.import-validation-errors ul {
+  max-height: 200px;
+  overflow: auto;
+  padding-left: 22px;
+}
+.import-validation-errors li + li {
+  margin-top: 8px;
+}
+.import-validation-errors p {
+  margin-bottom: 0;
+}

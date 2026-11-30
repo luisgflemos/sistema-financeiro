@@ -327,6 +327,39 @@ try {
     .click();
   await page.getByRole("button", { name: "Limpar pesquisa" }).click();
 
+  await page.getByRole("button", { name: "Importar", exact: true }).click();
+  await page.getByLabel("Arquivo CSV ou XLSX").setInputFiles({
+    name: "clientes-validacao.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Nome;Tipo\nCliente novo de teste;Cliente\n;Cliente\n"),
+  });
+  await page.getByRole("heading", { name: "Associar colunas" }).waitFor();
+  const confirmMappings = page.getByRole("button", {
+    name: "Confirmar sugestões",
+    exact: true,
+  });
+  if (await confirmMappings.count()) await confirmMappings.click();
+  await page
+    .getByRole("button", { name: "Validar importação", exact: true })
+    .click();
+  const errors = page.locator(".import-validation-errors");
+  await errors.getByText("Linha 3:", { exact: true }).waitFor();
+  assert.match(await errors.innerText(), /Preencha o campo obrigatório/);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Confirmar importação", exact: true })
+      .count(),
+    0,
+  );
+  assert.match(
+    await page.locator(".import-report tbody tr").first().innerText(),
+    /^3/,
+  );
+  await page.screenshot({
+    path: "import-layout-validation-errors.png",
+    fullPage: true,
+  });
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await open("Clientes e Fornecedores");

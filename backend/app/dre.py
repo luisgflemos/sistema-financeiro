@@ -93,9 +93,14 @@ def prepare(source):
         names[dim] = {str(r["id"]): r["name"] for r in source["catalogs"][table]}
     names["center"][""] = "Sem centro de custos"
     names["year"] = {f["year"]: f["year"] for f in facts}
-    names["month"] = {f["month"]: f["month"][5:7] + "/" + f["month"][:4] for f in facts}
+    names["month"] = {f["month"]: month_label(f["month"]) for f in facts}
     parents = {str(r["id"]): str(r["category_id"]) for r in source["catalogs"]["subcategories"]}
     return facts, names, parents
+
+
+def month_label(value):
+    months = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+    return months[int(value[5:7]) - 1] + "/" + value[:4]
 
 
 def add_period(names, dimension, value):
@@ -105,7 +110,7 @@ def add_period(names, dimension, value):
             names[dimension][value] = value
         elif dimension == "month" and len(value) == 7:
             date.fromisoformat(value + "-01")
-            names[dimension][value] = value[5:7] + "/" + value[:4]
+            names[dimension][value] = month_label(value)
         else:
             raise ValueError()
     except (ValueError, TypeError):

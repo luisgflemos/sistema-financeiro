@@ -157,7 +157,7 @@ def test_period_hierarchy_filters_and_zero_percentage_base():
         ),
     )
     assert report["values"]["p"]["pct"] is None
-    assert report["columns"][0]["children"][0]["label"] == "01/2026"
+    assert report["columns"][0]["children"][0]["label"] == "jan/2026"
     with pytest.raises(HTTPException):
         matrix(source(), Layout.model_validate({"rows": [member("bad", "center", "foreign")]}))
 
@@ -206,3 +206,22 @@ def test_saved_models_are_scoped_versioned_idempotent_and_do_not_change_bank_dat
         )
         == 1
     )
+
+
+def test_year_month_is_one_dimension_without_mixing_years():
+    data = source()
+    data["rows"][0]["months"]["2027-01-01"] = "30.00"
+    result = matrix(
+        data,
+        Layout.model_validate(
+            {
+                "columns": [
+                    {"id": "periods", "kind": "field", "label": "Ano/Mês", "dimension": "month"}
+                ],
+            }
+        ),
+    )
+    assert [column["label"] for column in result["columns"]] == ["jan/2026", "fev/2026", "jan/2027"]
+    assert all(not column["children"] for column in result["columns"])
+    assert result["values"]["all"]["periods:2026-01"] == "120.00"
+    assert result["values"]["all"]["periods:2027-01"] == "30.00"
