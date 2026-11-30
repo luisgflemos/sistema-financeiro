@@ -43,7 +43,7 @@ for (const [key, name, kind] of [
 const a = await api(base + "/cost-centers", { name: "Loja Alfa" });
 const b = await api(base + "/cost-centers", { name: "Loja Beta" });
 const csv =
-  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n15/01/2026;VENDA A;A;100,01;100,01\n15/01/2026;VENDA B;B;49,99;150,00\n15/01/2026;IMPOSTO;T;-10,00;140,00\n15/01/2026;PESSOAL;P;-20,00;120,00\n";
+  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n15/01/2026;PESSOAL;P;-20,00;120,00\n15/01/2026;IMPOSTO;T;-10,00;140,00\n15/01/2026;VENDA B;B;49,99;150,00\n15/01/2026;VENDA A;A;100,01;100,01\n";
 const files = [
   {
     file_name: "dre-sintetica.csv",
