@@ -828,15 +828,21 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 </label>
                 {editing && (
                   <div className="planning-diary-launch">
-                    <button type="button" onClick={() => setDiary(editing)}>
-                      Diário de Cobrança · {editing.follow_up_count}
-                    </button>
-                    <small>
-                      Data Revisada:{" "}
-                      {editing.revised_on
-                        ? brazilDate(editing.revised_on)
-                        : "Não informada"}
-                    </small>
+                    <div className="planning-diary-controls">
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => setDiary(editing)}
+                      >
+                        Diário de Cobrança · {editing.follow_up_count}
+                      </button>
+                      <span className="planning-revised-date" role="status">
+                        Data Revisada:{" "}
+                        {editing.revised_on
+                          ? brazilDate(editing.revised_on)
+                          : "Não informada"}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>

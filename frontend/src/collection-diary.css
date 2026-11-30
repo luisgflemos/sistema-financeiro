@@ -81,20 +81,50 @@
 }
 .planning-diary-launch {
   grid-column: span 2;
-  align-self: center;
+  align-self: stretch;
   display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding-left: 8px;
+  grid-template-rows: 24px 1fr;
 }
-.planning-diary-launch small {
-  color: var(--muted);
+.planning-diary-controls {
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.planning-diary-controls > button,
+.planning-revised-date {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.planning-revised-date {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  cursor: default;
+}
+.planning-form input[readonly] {
+  background: #f1f5f9;
+  color: #475569;
 }
 @media (max-width: 520px) {
   .diary-form-row {
     grid-template-columns: 1fr;
   }
   .planning-diary-launch {
-    padding-left: 0;
+    grid-template-rows: 1fr;
+  }
+  .planning-diary-controls {
+    grid-row: 1;
+    align-items: stretch;
+  }
+  .planning-diary-controls > * {
+    flex: 1 1 100%;
   }
 }
