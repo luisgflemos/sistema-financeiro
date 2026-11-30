@@ -322,7 +322,7 @@ export function usePlanningSelection({
             </p>
           </div>
         )}
-        <div className="actions">
+        <div className="actions planning-date-actions">
           {preview ? (
             <>
               <button

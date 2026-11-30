@@ -52,6 +52,9 @@
   border-radius: 8px;
   background: #edf4fc;
 }
+.planning-date-actions {
+  margin-top: 16px;
+}
 @media (max-width: 650px) {
   .planning-selection > button {
     width: 100%;
