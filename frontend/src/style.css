@@ -1694,3 +1694,16 @@ select.nature-NEUTRAL {
 .import-validation-errors p {
   margin-bottom: 0;
 }
+
+.import-row-editor {
+  display: grid;
+  gap: 14px;
+}
+.import-report .actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.import-report .actions button {
+  padding: 5px 8px;
+  font-size: 12px;
+}

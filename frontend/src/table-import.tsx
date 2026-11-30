@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
 import type { CatalogId } from "./catalogs";
 
@@ -30,7 +31,13 @@ type Preview = {
   ambiguities: Record<string, Suggestion[]>;
 };
 type Report = {
-  rows: { row: number; status: string; message: string }[];
+  rows: {
+    row: number;
+    status: string;
+    message: string;
+    values?: Record<string, string>;
+  }[];
+  ignored?: number;
   new: number;
   duplicates: number;
   errors: number;
@@ -54,6 +61,12 @@ export function TableImport({
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [constants, setConstants] = useState<Record<string, string>>({});
   const [report, setReport] = useState<Report | null>(null);
+  const [ignoredRows, setIgnoredRows] = useState<number[]>([]);
+  const [rowOverrides, setRowOverrides] = useState<
+    Record<number, Record<string, string>>
+  >({});
+  const [editingRow, setEditingRow] = useState<number | null>(null);
+  const [rowDraft, setRowDraft] = useState<Record<string, string>>({});
   const [committed, setCommitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +76,9 @@ export function TableImport({
   async function read(next: Source) {
     setPreview(null);
     setReport(null);
+    setIgnoredRows([]);
+    setRowOverrides({});
+    setEditingRow(null);
     const data = await api<Preview>(`${path}/preview`, {
       method: "POST",
       body: JSON.stringify(next),
@@ -118,13 +134,23 @@ export function TableImport({
     }
   }
 
-  async function execute(action: "validate" | "commit") {
+  async function execute(
+    action: "validate" | "commit",
+    nextIgnored = ignoredRows,
+    nextOverrides = rowOverrides,
+  ) {
     setBusy(true);
     setError("");
     try {
       const data = await api<Report>(`${path}/${action}`, {
         method: "POST",
-        body: JSON.stringify({ ...source, mapping, constants }),
+        body: JSON.stringify({
+          ...source,
+          mapping,
+          constants,
+          ignored_rows: nextIgnored,
+          row_overrides: nextOverrides,
+        }),
       });
       setReport(data);
       if (action === "commit") setCommitted(true);
@@ -632,7 +658,13 @@ export function TableImport({
           </div>
           {!!report.errors && (
             <div role="alert" className="import-validation-errors">
-              <strong>Corrija estas {report.errors} linhas no arquivo:</strong>
+              <strong>
+                Corrija{" "}
+                {report.errors === 1
+                  ? "esta linha"
+                  : `estas ${report.errors} linhas`}{" "}
+                no arquivo:
+              </strong>
               <ul>
                 {report.rows
                   .filter((row) => row.status === "error")
@@ -648,12 +680,22 @@ export function TableImport({
               </p>
             </div>
           )}
+          {!!report.ignored && (
+            <p role="status">
+              <strong>
+                {report.ignored} linha(s) ignorada(s) por sua escolha.
+              </strong>{" "}
+              Somente os novos cadastros válidos serão gravados. Você pode
+              desfazer antes de confirmar.
+            </p>
+          )}
           <div className="table-scroll import-report">
             <table>
               <thead>
                 <tr>
                   <th>Linha do arquivo</th>
                   <th>Resultado</th>
+                  {!committed && <th>Resolver</th>}
                 </tr>
               </thead>
               <tbody>
@@ -671,7 +713,62 @@ export function TableImport({
                       }
                     >
                       <td>{row.row}</td>
-                      <td>{row.message}</td>
+                      <td>
+                        {row.message}
+                        {rowOverrides[row.row] && (
+                          <small> · Corrigida pelo operador</small>
+                        )}
+                      </td>
+                      {!committed && (
+                        <td>
+                          <div className="actions">
+                            {row.status === "error" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setEditingRow(row.row);
+                                    setRowDraft(row.values ?? {});
+                                  }}
+                                >
+                                  Corrigir linha {row.row}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    const next = [...ignoredRows, row.row];
+                                    setIgnoredRows(next);
+                                    void execute("validate", next);
+                                  }}
+                                >
+                                  Ignorar linha {row.row}
+                                </button>
+                              </>
+                            )}
+                            {(row.status === "ignored" ||
+                              rowOverrides[row.row]) && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  const next = ignoredRows.filter(
+                                    (number) => number !== row.row,
+                                  );
+                                  const edits = { ...rowOverrides };
+                                  delete edits[row.row];
+                                  setIgnoredRows(next);
+                                  setRowOverrides(edits);
+                                  void execute("validate", next, edits);
+                                }}
+                              >
+                                Desfazer resolução da linha {row.row}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
               </tbody>
@@ -680,6 +777,54 @@ export function TableImport({
         </section>
       )}
 
+      {editingRow !== null && (
+        <Modal
+          title={`Corrigir linha ${editingRow}`}
+          onClose={() => setEditingRow(null)}
+        >
+          <form
+            className="import-row-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const edits = { ...rowOverrides, [editingRow]: rowDraft };
+              setRowOverrides(edits);
+              setEditingRow(null);
+              void execute("validate", ignoredRows, edits);
+            }}
+          >
+            <p>
+              A correção será usada apenas nesta importação. Cadastros
+              existentes não serão sobrescritos.
+            </p>
+            {preview?.fields
+              .filter((field) => mapping[field.name] !== undefined)
+              .map((field) => (
+                <label key={field.name}>
+                  {field.label}
+                  <input
+                    required={field.required}
+                    maxLength={2000}
+                    value={rowDraft[field.name] ?? ""}
+                    onChange={(event) =>
+                      setRowDraft({
+                        ...rowDraft,
+                        [field.name]: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            <div className="actions">
+              <button type="submit" className="primary">
+                Aplicar e validar
+              </button>
+              <button type="button" onClick={() => setEditingRow(null)}>
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {(preview || report) && (
         <footer className="import-footer">
           <span>

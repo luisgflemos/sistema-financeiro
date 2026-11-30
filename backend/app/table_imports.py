@@ -1,11 +1,13 @@
 import base64
 import binascii
 import csv
+import hashlib
 import io
+import json
 import re
 from typing import Literal
 from unicodedata import normalize
-from uuid import UUID
+from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -25,6 +27,7 @@ from app.catalogs import (
 )
 from app.codes import next_catalog_code
 from app.import_mapping import suggest_mapping
+from app.statements import actor
 
 router = APIRouter(prefix="/organizations/{organization_id}/table-imports", tags=["Importações"])
 Kind = Literal["bank-accounts", "categories", "cost-centers", "parties"]
@@ -96,6 +99,8 @@ class Source(BaseModel):
 class MappedSource(Source):
     mapping: dict[str, int] = Field(max_length=30)
     constants: dict[str, str] = Field(default_factory=dict, max_length=2)
+    ignored_rows: list[int] = Field(default_factory=list, max_length=MAX_ROWS)
+    row_overrides: dict[int, dict[str, str]] = Field(default_factory=dict, max_length=MAX_ROWS)
 
 
 def key(value) -> str:
@@ -312,12 +317,13 @@ def insert_record(connection, organization_id, table, model, values, parent=None
     return current, True
 
 
-def row_values(kind, row, mapping, constants):
+def row_values(kind, row, mapping, constants, overrides=None):
     values = {field: row[index] if index < len(row) else "" for field, index in mapping.items()}
+    values.update(overrides or {})
     values.update(constants)
-    for field, _, required, _ in FIELDS[kind]:
+    for field, label, required, _ in FIELDS[kind]:
         if required and not values.get(field):
-            raise ValueError("Preencha o campo obrigatório: " + field)
+            raise ValueError("Preencha o campo obrigatório: " + label)
     values["active"] = boolean(values.get("active", ""))
     values = {field: value for field, value in values.items() if value != ""}
     if kind == "categories":
@@ -378,11 +384,33 @@ def process(connection, organization_id, kind, payload):
     allowed_constants = {"active", "type"} if kind == "parties" else {"active"}
     if set(payload.constants) - allowed_constants or set(payload.constants) & set(payload.mapping):
         raise HTTPException(422, "Escolha coluna ou valor fixo para cada campo.")
+    row_numbers = {number for number, _ in rows}
+    ignored = set(payload.ignored_rows)
+    if not ignored.issubset(row_numbers) or not set(payload.row_overrides).issubset(row_numbers):
+        raise HTTPException(422, "A resolução contém linhas que não existem neste arquivo.")
+    if any(set(values) - set(payload.mapping) for values in payload.row_overrides.values()):
+        raise HTTPException(422, "Corrija somente os campos associados às colunas do arquivo.")
+    if any(
+        len(value) > 2000 for values in payload.row_overrides.values() for value in values.values()
+    ):
+        raise HTTPException(422, "O limite por campo corrigido é 2000 caracteres.")
     result = []
     for number, row in rows:
+        if number in ignored:
+            result.append(
+                {
+                    "row": number,
+                    "status": "ignored",
+                    "message": "Ignorada pelo operador. Não será importada.",
+                }
+            )
+            continue
+
         try:
             with connection.begin_nested():
-                values = row_values(kind, row, payload.mapping, payload.constants)
+                values = row_values(
+                    kind, row, payload.mapping, payload.constants, payload.row_overrides.get(number)
+                )
                 sub_name = values.pop("sub_name", None)
                 sub_description = values.pop("sub_description", None)
                 parent_name = values.pop("parent", None)
@@ -431,7 +459,17 @@ def process(connection, organization_id, kind, payload):
                     "message": "O registro conflita com os dados existentes.",
                 }
             )
+    source_rows = dict(rows)
+    for item in result:
+        if item["status"] == "error":
+            original = source_rows[item["row"]]
+            item["values"] = {
+                field: original[index] if index < len(original) else ""
+                for field, index in payload.mapping.items()
+            }
+            item["values"].update(payload.row_overrides.get(item["row"], {}))
     return {
+        "ignored": len(ignored),
         "rows": result,
         "new": sum(row["status"] == "new" for row in result),
         "duplicates": sum(row["status"] == "duplicate" for row in result),
@@ -458,6 +496,30 @@ def commit(organization_id: UUID, kind: Kind, payload: MappedSource, request: Re
         if result["errors"]:
             raise HTTPException(
                 422, "Há erros na carga. Valide o arquivo novamente antes de gravar."
+            )
+        if payload.ignored_rows or payload.row_overrides:
+            connection.execute(
+                text("""INSERT INTO audit_events
+                (organization_id,actor_id,entity_type,entity_id,action,new_json)
+                VALUES (:org,:actor,'table_imports',:id,'resolve_import_rows',CAST(:data AS jsonb))"""),
+                {
+                    "org": organization_id,
+                    "actor": actor(connection),
+                    "id": uuid4(),
+                    "data": json.dumps(
+                        {
+                            "kind": kind,
+                            "file_hash": hashlib.sha256(
+                                base64.b64decode(payload.content)
+                            ).hexdigest(),
+                            "ignored_rows": sorted(set(payload.ignored_rows)),
+                            "corrected_fields": {
+                                number: sorted(values)
+                                for number, values in payload.row_overrides.items()
+                            },
+                        }
+                    ),
+                },
             )
         return result
 

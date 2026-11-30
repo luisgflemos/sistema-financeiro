@@ -359,6 +359,41 @@ try {
     path: "import-layout-validation-errors.png",
     fullPage: true,
   });
+  await page
+    .getByRole("button", { name: "Ignorar linha 3", exact: true })
+    .click();
+  await page.getByText(/1 linha\(s\) ignorada/).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Confirmar importação", exact: true })
+      .isEnabled(),
+    true,
+  );
+  await page
+    .getByRole("button", { name: "Desfazer resolução da linha 3", exact: true })
+    .click();
+  await errors.getByText("Linha 3:", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Corrigir linha 3", exact: true })
+    .click();
+  const correction = page.getByRole("dialog", {
+    name: "Corrigir linha 3",
+    exact: true,
+  });
+  await correction
+    .getByLabel("Nome do Cliente", { exact: true })
+    .fill("Cliente corrigido na revisão");
+  await correction
+    .getByRole("button", { name: "Aplicar e validar", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Tudo pronto para importar", exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Confirmar importação", exact: true })
+    .click();
+  await page.getByText(/Importação concluída/).waitFor();
+  await page.getByRole("button", { name: "Concluir", exact: true }).click();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

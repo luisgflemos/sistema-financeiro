@@ -176,3 +176,56 @@ def test_preview_exposes_explanation_and_candidates(import_endpoint):
     assert data["mapping"]["display_name"] == 0
     assert "display_name" in data["suggestions"]
     assert len(data["ambiguities"]["contact_phone"]) == 2
+
+
+def test_resolve_import_conflicts_by_skipping_and_correcting_rows(import_endpoint):
+    client, connection, endpoint = import_endpoint
+    source = csv_source(
+        ["Nome", "Tipo", "CPF/CNPJ"],
+        [
+            ["Cliente original", "Cliente", "12.345.678/0001-00"],
+            ["Outro nome para mesmo cliente", "Cliente", "12.345.678/0001-00"],
+            ["", "Cliente", ""],
+        ],
+    )
+    payload = {**source, "mapping": {"display_name": 0, "type": 1, "tax_id": 2}}
+    initial = connection.scalar(text("SELECT count(*) FROM parties"))
+    report = client.post(endpoint + "/parties/validate", json=payload).json()
+    assert report["errors"] == 2
+    assert report["rows"][1]["values"]["display_name"] == "Outro nome para mesmo cliente"
+    assert client.post(endpoint + "/parties/commit", json=payload).status_code == 422
+    assert connection.scalar(text("SELECT count(*) FROM parties")) == initial
+    resolved = {
+        **payload,
+        "ignored_rows": [3],
+        "row_overrides": {"4": {"display_name": "Cliente corrigido"}},
+    }
+    report = client.post(endpoint + "/parties/validate", json=resolved).json()
+    assert (report["errors"], report["ignored"], report["new"]) == (0, 1, 2)
+    assert connection.scalar(text("SELECT count(*) FROM parties")) == initial
+    saved = client.post(endpoint + "/parties/commit", json=resolved)
+    assert saved.status_code == 200, saved.text
+    assert connection.scalar(text("SELECT count(*) FROM parties")) == initial + 2
+    assert (
+        connection.scalar(
+            text(
+                "SELECT count(*) FROM parties WHERE display_name = 'Outro nome para mesmo cliente'"
+            )
+        )
+        == 0
+    )
+    assert client.post(endpoint + "/parties/commit", json=resolved).json()["duplicates"] == 2
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM audit_events WHERE action='resolve_import_rows'")
+        )
+        >= 1
+    )
+    for bad in [
+        {"ignored_rows": [9999]},
+        {"row_overrides": {"9999": {"display_name": "X"}}},
+        {"row_overrides": {"4": {"organization_id": "X"}}},
+    ]:
+        assert (
+            client.post(endpoint + "/parties/validate", json={**payload, **bad}).status_code == 422
+        )
