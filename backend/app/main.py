@@ -14,6 +14,7 @@ from app.catalogs import router as catalogs_router
 from app.collection_diary import router as collection_diary_router
 from app.customer_groups import router as customer_groups_router
 from app.db import create_database_engine
+from app.dre import router as dre_router
 from app.fin_actions import router as fin_actions_router
 from app.fin_knowledge import router as fin_knowledge_router
 from app.financial_monitor import router as financial_monitor_router
@@ -45,6 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Finare", lifespan=lifespan)
 app.include_router(cash_flow_router)
 app.include_router(financial_monitor_router)
+app.include_router(dre_router)
 app.include_router(bank_accounts_router)
 app.include_router(bank_balances_router)
 app.include_router(catalogs_router)

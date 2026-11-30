@@ -13,6 +13,7 @@ import { Modal } from "./modal";
 import { Brand } from "./brand";
 import { CashFlowPage } from "./cash-flow-page";
 import { FinancialMonitor } from "./financial-monitor";
+import { DrePage } from "./dre-page";
 import { CatalogWorkspace } from "./catalog-workspace";
 import { catalogIds, catalogs } from "./catalogs";
 import { TransactionsWorkspace } from "./transactions-workspace";
@@ -94,7 +95,7 @@ function App({ onLogout }: { onLogout?: () => void }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [catalog, setCatalog] = useState<
-    CatalogId | "transactions" | "cash-flow" | "financial-monitor"
+    CatalogId | "transactions" | "cash-flow" | "financial-monitor" | "dre"
   >("bank-accounts");
   const [lastCatalog, setLastCatalog] = useState<CatalogId>("bank-accounts");
   const [openMenu, setOpenMenu] = useState<
@@ -272,6 +273,16 @@ function App({ onLogout }: { onLogout?: () => void }) {
               >
                 Fluxo de Caixa
               </button>
+              <button
+                type="button"
+                aria-current={catalog === "dre" ? "page" : undefined}
+                onClick={() => {
+                  setCatalog("dre");
+                  setCreating(false);
+                }}
+              >
+                DRE
+              </button>
             </div>
           )}
         </nav>
@@ -279,7 +290,9 @@ function App({ onLogout }: { onLogout?: () => void }) {
       <main>
         <header className="toolbar">
           <span className="toolbar-title">
-            {catalog === "cash-flow" || catalog === "financial-monitor"
+            {catalog === "cash-flow" ||
+            catalog === "financial-monitor" ||
+            catalog === "dre"
               ? "Gerencial"
               : catalog === "transactions"
                 ? "Transações"
@@ -350,6 +363,8 @@ function App({ onLogout }: { onLogout?: () => void }) {
                 Nova organização
               </button>
             </>
+          ) : catalog === "dre" ? (
+            <DrePage key={organizationId} organizationId={organizationId} />
           ) : catalog === "financial-monitor" ? (
             <FinancialMonitor
               key={organizationId}
@@ -380,13 +395,15 @@ function App({ onLogout }: { onLogout?: () => void }) {
           key={organizationId}
           organizationId={organizationId}
           screen={
-            catalog === "financial-monitor"
-              ? "Acompanhamento Financeiro"
-              : catalog === "cash-flow"
-                ? "Fluxo de Caixa"
-                : catalog === "transactions"
-                  ? "Transações"
-                  : catalogs[catalog].label
+            catalog === "dre"
+              ? "DRE"
+              : catalog === "financial-monitor"
+                ? "Acompanhamento Financeiro"
+                : catalog === "cash-flow"
+                  ? "Fluxo de Caixa"
+                  : catalog === "transactions"
+                    ? "Transações"
+                    : catalogs[catalog].label
           }
         />
       )}
