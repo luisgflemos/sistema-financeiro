@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
@@ -83,6 +83,12 @@ const visible = (
 
 export function DrePage({ organizationId }: { organizationId: string }) {
   const path = `/organizations/${organizationId}/dre`;
+  const [builderOpen, setBuilderOpen] = useState(true);
+  const [fieldPosition, setFieldPosition] = useState<{
+    left: number;
+    top: number;
+  } | null>(null);
+  const moving = useRef<{ x: number; y: number } | null>(null);
   const [layout, setLayout] = useState<Layout>(fresh);
   const [report, setReport] = useState<Report | null>(null);
   const [models, setModels] = useState<Model[]>([]);
@@ -283,6 +289,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       setModel(saved);
       setModels((old) => [...old.filter((m) => m.id !== saved.id), saved]);
       setNotice("Modelo salvo.");
+      setBuilderOpen(false);
       setRequestKey(uid());
     } catch (e) {
       setError((e as Error).message);
@@ -374,6 +381,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             onChange={(id) => {
               const selected = models.find((m) => m.id === id);
               if (selected) {
+                setBuilderOpen(false);
                 setModel(selected);
                 setName(selected.name);
                 change(selected.config);
@@ -419,6 +427,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         <button
           type="button"
           onClick={() => {
+            setBuilderOpen(true);
             setModel(null);
             setName("Minha DRE");
             change(fresh());
@@ -435,7 +444,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           {saving ? "Salvando…" : "Salvar modelo"}
         </button>
       </div>
-      <details className="panel dre-builder" open>
+      <details
+        className="panel dre-builder"
+        open={builderOpen}
+        onToggle={(e) => setBuilderOpen(e.currentTarget.open)}
+      >
         <summary>
           Organizar a DRE <small>Arraste os campos ou use ＋ na lista</small>
         </summary>
@@ -624,7 +637,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             <table className="dre-matrix">
               <thead>
                 <tr>
-                <th>Dimensões</th>
+                  <th>Dimensões</th>
                   {colNodes.map((c) => (
                     <th key={c.id} className={"dre-col-" + c.kind}>
                       <div className="dre-column-title">
@@ -725,8 +738,50 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         )}
       </section>
       {fieldsOpen && (
-        <aside className="dre-fields panel" aria-label="Lista de campos da DRE">
-          <header>
+        <aside
+          className="dre-fields panel"
+          aria-label="Lista de campos da DRE"
+          style={
+            fieldPosition ? { ...fieldPosition, right: "auto" } : undefined
+          }
+        >
+          <header
+            title="Arraste para mover a lista de campos"
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest("button")) return;
+              const rect =
+                e.currentTarget.parentElement!.getBoundingClientRect();
+              moving.current = {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top,
+              };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!moving.current) return;
+              const width =
+                e.currentTarget.parentElement!.getBoundingClientRect().width;
+              setFieldPosition({
+                left: Math.max(
+                  8,
+                  Math.min(
+                    window.innerWidth - width - 8,
+                    e.clientX - moving.current.x,
+                  ),
+                ),
+                top: Math.max(
+                  8,
+                  Math.min(
+                    window.innerHeight - 120,
+                    e.clientY - moving.current.y,
+                  ),
+                ),
+              });
+            }}
+            onPointerUp={() => {
+              moving.current = null;
+            }}
+          >
             <strong>Lista de campos</strong>
             <button
               type="button"

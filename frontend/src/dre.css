@@ -315,3 +315,17 @@
     max-width: 220px;
   }
 }
+.dre-page > .page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.dre-page > .page-heading h1 {
+  margin: 0;
+}
+.dre-fields > header {
+  cursor: move;
+  touch-action: none;
+}
