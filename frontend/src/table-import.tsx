@@ -671,7 +671,7 @@ export function TableImport({
                 {report.errors === 1
                   ? "esta linha"
                   : `estas ${report.errors} linhas`}{" "}
-                no arquivo:
+                na revisão:
               </strong>
               <ul>
                 {report.rows
@@ -683,8 +683,8 @@ export function TableImport({
                   ))}
               </ul>
               <p>
-                Nenhum cadastro deste lote foi gravado. Corrija o arquivo e
-                envie novamente para validar a carga completa.
+                Nenhum cadastro deste lote foi gravado. Use Corrigir linha ou
+                Ignorar linha para resolver as pendências aqui.
               </p>
             </div>
           )}

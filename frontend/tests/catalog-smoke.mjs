@@ -343,6 +343,17 @@ try {
     .getByRole("button", { name: "Validar importação", exact: true })
     .click();
   await page
+    .getByRole("region", { name: "Resultado da validação", exact: true })
+    .waitFor();
+  console.log(
+    "Import review headers",
+    await page.locator(".import-report th").allTextContents(),
+  );
+  await page.screenshot({
+    path: "import-layout-resolution-review.png",
+    fullPage: true,
+  });
+  await page
     .locator(".import-report")
     .getByRole("columnheader", { name: "Nome do Cliente", exact: true })
     .waitFor();
@@ -414,6 +425,13 @@ try {
     true,
     "A página deve caber na largura de um celular",
   );
+} catch (error) {
+  console.log("Catalog test failure", await page.locator("body").innerText());
+  await page.screenshot({
+    path: "import-layout-catalog-failure.png",
+    fullPage: true,
+  });
+  throw error;
 } finally {
   await browser.close();
 }
