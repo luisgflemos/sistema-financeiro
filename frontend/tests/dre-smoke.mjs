@@ -261,6 +261,12 @@ try {
     .getByRole("button", { name: "Adicionar jan/2026", exact: true })
     .waitFor();
   await fields.getByRole("tab", { name: "Contas", exact: true }).click();
+  assert.equal(
+    await fields
+      .getByRole("tab", { name: "Contas", exact: true })
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(11, 31, 59)",
+  );
   await page.screenshot({
     path: "import-layout-dre-builder.png",
     fullPage: true,

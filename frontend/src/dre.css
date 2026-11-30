@@ -124,7 +124,8 @@
   background: transparent;
   border: 0;
 }
-.dre-field-tabs [aria-selected="true"] {
+.dre-fields .dre-field-tabs button[aria-selected="true"],
+.dre-fields .dre-field-tabs button[aria-selected="true"]:hover:not(:disabled) {
   background: #0b1f3b;
   color: white;
   box-shadow: 0 1px 4px #0b1f3b22;
@@ -511,5 +512,17 @@
   }
   .dre-add-row td > span {
     display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .dre-matrix thead th {
+    position: static;
+    top: auto;
+  }
+  .dre-matrix thead th:first-child {
+    position: sticky;
+    top: auto;
+    left: 0;
   }
 }
