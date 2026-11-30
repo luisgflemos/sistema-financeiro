@@ -222,6 +222,12 @@ try {
   console.log(
     "DRE drag/drop, custom totals, percentages and persisted models passed",
   );
+} catch (error) {
+  await page.screenshot({
+    path: "import-layout-dre-failure.png",
+    fullPage: true,
+  });
+  throw error;
 } finally {
   await browser.close();
 }

@@ -90,6 +90,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   } | null>(null);
   const moving = useRef<{ x: number; y: number } | null>(null);
   const [layout, setLayout] = useState<Layout>(fresh);
+  const [refresh, setRefresh] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [model, setModel] = useState<Model | null>(null);
@@ -145,7 +146,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [path, layout]);
+  }, [path, layout, refresh]);
   function change(next: Layout) {
     setLayout(next);
     setRequestKey(uid());
@@ -386,6 +387,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                 setName(selected.name);
                 change(selected.config);
                 setExpanded(new Set());
+              } else {
+                setBuilderOpen(true);
+                setModel(null);
+                setName("Minha DRE");
+                change(fresh());
               }
             }}
             options={[
@@ -614,6 +620,14 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           <span>
             {loading ? "Atualizando…" : "Soma dos valores realizados · BRL"}
           </span>
+          <button
+            type="button"
+            className="primary"
+            disabled={loading}
+            onClick={() => setRefresh((v) => v + 1)}
+          >
+            Atualizar
+          </button>
           <button
             type="button"
             onClick={() =>
