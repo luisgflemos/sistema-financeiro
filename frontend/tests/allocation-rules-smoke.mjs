@@ -62,6 +62,9 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
   });
+  page.on("pageerror", (error) =>
+    console.error("RATEIO UI ERROR", error.message),
+  );
   await page.goto("http://127.0.0.1:5173");
   await page.evaluate(
     (id) => localStorage.setItem("autovisao.organization", id),
@@ -274,7 +277,19 @@ try {
     name: "Visualizar Rateio",
     exact: true,
   });
-  await details.getByRole("table").waitFor();
+  try {
+    await details.getByRole("table").waitFor({ timeout: 10000 });
+  } catch (error) {
+    console.error(
+      "RATEIO DIALOG",
+      await details.innerText().catch(() => page.locator("body").innerText()),
+    );
+    await page.screenshot({
+      path: "import-layout-history-rateio-error.png",
+      fullPage: true,
+    });
+    throw error;
+  }
   assert.match(await details.innerText(), /60,01/);
   assert.match(await details.innerText(), /40,00/);
   await details.getByText("Compartilhado Matriz", { exact: true }).waitFor();
