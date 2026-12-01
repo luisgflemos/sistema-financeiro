@@ -150,7 +150,13 @@ def test_recurring_command_asks_missing_inputs_then_resumes_without_dimensions(
     assert entry["expected_amount"] == "500.00"
     assert entry["account_id"] is None and entry["cost_center_id"] is None
     assert result["cash_proposal"] is None
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 0
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM planned_entries WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
     assert len(calls) == 4
     assert calls[1]["text"]["format"]["schema"] == answer_schema(cash_flow=cash)
 
@@ -196,7 +202,13 @@ def test_cash_command_repairs_format_or_asks_question_without_generic_failure(
     assert (result["action_proposal"] is None) == clarify
     assert result["cash_proposal"] is None
     assert len(calls) == 3
-    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 0
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM planned_entries WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
 
 
 def test_entry_missing_inputs_never_require_optional_dimensions():
