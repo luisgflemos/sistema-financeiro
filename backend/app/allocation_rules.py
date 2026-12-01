@@ -594,7 +594,7 @@ def transaction_details(organization_id: UUID, transaction_id: UUID, request: Re
                 {"tx": transaction_id, "org": organization_id},
             ).mappings()
         ]
-        allocated = sum((r["amount"] for r in applications), ZERO)
+        allocated = sum((Decimal(r["amount"]) for r in applications), ZERO)
         return {
             "transaction": {**dict(transaction), "amount": str(transaction["amount"])},
             "allocated_amount": str(allocated),
