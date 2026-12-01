@@ -182,6 +182,38 @@ try {
   const report = await api(base + "/financial-monitor");
   assert.equal(report.totals.debit, "-100.01");
   assert.equal(report.rows.length, 2);
+  // The same subclassification can have direct and allocated amounts.
+  await api(base + "/subcategories", {
+    name: "Subclasse sem movimento",
+    category_id: category.id,
+  });
+  const directFiles = [
+    {
+      file_name: "direta.csv",
+      content: Buffer.from(
+        "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n03/01/2026;DESPESA DIRETA;D1;-12,34;\n",
+      ).toString("base64"),
+    },
+  ];
+  const directPreview = await api(base + "/statements/preview", {
+    files: directFiles,
+  });
+  await api(base + "/statements/commit", {
+    files: directFiles,
+    token: directPreview.token,
+  });
+  const directTx = (await api(base + "/transactions")).rows.find(
+    (r) => r.raw_description === "DESPESA DIRETA",
+  );
+  await api(
+    base + "/transactions/" + directTx.id + "/identification",
+    {
+      category_id: category.id,
+      subcategory_id: sub.id,
+      cost_center_id: centers[1].id,
+    },
+    "PUT",
+  );
   await nav.getByRole("button", { name: "DRE", exact: true }).click();
   const fields = page.getByRole("complementary", {
     name: "Lista de campos da DRE",

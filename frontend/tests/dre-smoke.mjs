@@ -390,6 +390,14 @@ try {
   assert.equal(await usedMonth.isDisabled(), true);
   await usedMonth.getByText("Em uso", { exact: true }).waitFor();
   await page
+    .locator(".dre-result")
+    .getByText("Atualizando...", { exact: true })
+    .waitFor({ state: "hidden" });
+  await page.screenshot({
+    path: "import-layout-dre-period-used.png",
+    fullPage: true,
+  });
+  await page
     .getByRole("button", { name: "Remover coluna jan/2026", exact: true })
     .click();
   assert.equal(await usedMonth.isDisabled(), false);
@@ -400,6 +408,10 @@ try {
       .evaluate((el) => getComputedStyle(el).backgroundColor),
     "rgb(11, 31, 59)",
   );
+  await page
+    .locator(".dre-result")
+    .getByText("Atualizando...", { exact: true })
+    .waitFor({ state: "hidden" });
   await page.screenshot({
     path: "import-layout-dre-builder.png",
     fullPage: true,
