@@ -254,6 +254,46 @@ try {
     path: "import-layout-allocation-dre.png",
     fullPage: true,
   });
+  await nav.getByRole("button", { name: "Transações", exact: true }).click();
+  await nav.getByRole("button", { name: "Histórico", exact: true }).click();
+  const historyRow = page
+    .getByRole("row")
+    .filter({ hasText: "DESPESA SINTETICA" });
+  await historyRow.getByText("Rateado", { exact: true }).waitFor();
+  await historyRow
+    .getByRole("button", { name: /Identificar movimento de/ })
+    .click();
+  const review = page.getByRole("dialog", {
+    name: "Revisar Identificação",
+    exact: true,
+  });
+  await review
+    .getByRole("button", { name: "Visualizar Rateio", exact: true })
+    .click();
+  const details = page.getByRole("dialog", {
+    name: "Visualizar Rateio",
+    exact: true,
+  });
+  await details.getByRole("table").waitFor();
+  assert.match(await details.innerText(), /60,01/);
+  assert.match(await details.innerText(), /40,00/);
+  await details.getByText("Compartilhado Matriz", { exact: true }).waitFor();
+  await page.screenshot({
+    path: "import-layout-history-rateio-details.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.screenshot({
+    path: "import-layout-history-rateio-mobile.png",
+    fullPage: true,
+  });
+  await details.getByRole("button", { name: "Fechar", exact: true }).click();
+  await review.waitFor();
   console.log(
     "Critérios abertos, percentuais, aplicação auditada e linha Rateio roxa na DRE: OK",
   );

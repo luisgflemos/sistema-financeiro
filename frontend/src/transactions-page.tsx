@@ -1,3 +1,4 @@
+import { AllocationMovementDetails } from "./allocation-movement-details";
 import { useEffect, useState } from "react";
 import {
   Sparkles,
@@ -49,6 +50,7 @@ type Movement = {
   notes: string | null;
   planning_description: string | null;
   allocation_count: number;
+  rateio_count: number;
   party_name: string | null;
   category_name: string | null;
   cost_center_name: string | null;
@@ -134,6 +136,7 @@ export function TransactionsPage({
   const [aiEnabled, setAiEnabled] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [selected, setSelected] = useState<Movement | null>(null);
+  const [rateioView, setRateioView] = useState<Movement | null>(null);
   const [aiFields, setAiFields] = useState<Set<keyof Draft>>(new Set());
   const [editedFields, setEditedFields] = useState<Set<keyof Draft>>(new Set());
   const [rechecking, setRechecking] = useState(false);
@@ -959,6 +962,11 @@ export function TransactionsPage({
                                 ? "Já existente"
                                 : "Pendente"}
                       </span>
+                      {row.rateio_count > 0 && (
+                        <span className="transaction-state transaction-state-rateio">
+                          Rateado
+                        </span>
+                      )}
                     </td>
                     <td>
                       <ActionButton
@@ -1117,6 +1125,17 @@ export function TransactionsPage({
                   ? "Não informado"
                   : brl(selected.raw_payload.saldo)}
               </small>
+              {selected.rateio_count > 0 && (
+                <div className="transaction-header-action">
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => setRateioView(selected)}
+                  >
+                    Visualizar Rateio
+                  </button>
+                </div>
+              )}
               {!linkMode &&
                 selected.editable &&
                 draft.movement_kind === "NORMAL" && (
@@ -1411,6 +1430,14 @@ export function TransactionsPage({
             </p>
           )}
         </Modal>
+      )}
+      {rateioView && (
+        <AllocationMovementDetails
+          key={organizationId + ":" + rateioView.id}
+          organizationId={organizationId}
+          transactionId={rateioView.id}
+          onClose={() => setRateioView(null)}
+        />
       )}
     </>
   );

@@ -149,6 +149,26 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
         ).json()
         assert selected["ids"] == [tx["id"]]
 
+    details = client.get(base + "/allocation-rules/transactions/" + tx["id"])
+    assert details.status_code == 200, details.text
+    details = details.json()
+    assert details["allocated_amount"] == "30.00" and details["remaining_amount"] == "0.00"
+    assert details["applications"][0]["subcategory_id"] == values["subcategory_id"]
+    assert sum(
+        Decimal(share["amount"]) for share in details["applications"][0]["shares"]
+    ) == Decimal("30.00")
+    assert (
+        client.get(
+            "/organizations/" + str(uuid4()) + "/allocation-rules/transactions/" + tx["id"]
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            base + "/transactions", params={"state": "all", "query": tx["raw_description"]}
+        ).json()["rows"][0]["rateio_count"]
+        == 1
+    )
     report = client.get(base + "/financial-monitor", params=period).json()
     allocated = [r for r in report["rows"] if r.get("is_rateio")]
     assert len(allocated) == 2
@@ -192,6 +212,14 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
         json={"reason": "Revisão sintética"},
     )
     assert response.status_code == 200, response.text
+    current = client.get(base + "/allocation-rules/transactions/" + tx["id"]).json()
+    assert current["applications"] == [] and current["allocated_amount"] == "0.00"
+    assert (
+        client.get(
+            base + "/transactions", params={"state": "all", "query": tx["raw_description"]}
+        ).json()["rows"][0]["rateio_count"]
+        == 0
+    )
     amounts = connection.execute(
         text(
             "SELECT cost_center_id,allocated_amount FROM managerial_identifications WHERE transaction_id=:tx"

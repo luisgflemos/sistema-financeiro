@@ -94,3 +94,5 @@ DRE: classificações já utilizadas ficam bloqueadas na lista de campos, com de
 Rateio histórico: resolução assistida de base zerada por parcela; confirmação da base do próprio mês, percentuais manuais justificados ou adiamento explícito sem bloquear as demais. Decisões preservadas em snapshots/auditoria, com prévia recalculada e critério original mantido.
 
 DRE: expansão de despesas em grupos de apropriação direta e de rateio com subclassificações, ocultação de itens zerados no recorte e preservação das referências de totalizadores salvos. Selo Em uso e bloqueio padronizados também para centros e períodos.
+
+Histórico: indicador Rateado e consulta Visualizar Rateio dentro do movimento, com origem/destinos, base congelada, percentuais, valores e exceções. Somente aplicações vigentes, com consulta isolada por organização e sem recalcular os critérios.

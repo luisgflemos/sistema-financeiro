@@ -564,6 +564,46 @@ def listing(
         return {"catalogs": names, "rules": rules, "applications": applications}
 
 
+@router.get("/transactions/{transaction_id}")
+def transaction_details(organization_id: UUID, transaction_id: UUID, request: Request):
+    with request.app.state.database.connect() as connection:
+        transaction = (
+            connection.execute(
+                text("""SELECT t.id,t.posted_on,t.raw_description,t.direction,t.amount,a.label AS account_name
+            FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
+            WHERE t.id=:tx AND a.organization_id=:org"""),
+                {"tx": transaction_id, "org": organization_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not transaction:
+            raise HTTPException(404, "Movimento não encontrado nesta organização.")
+        names = catalogs(connection, organization_id)
+        applications = [
+            dict(r)
+            for r in connection.execute(
+                text("""SELECT a.id,a.created_at,a.amount,a.snapshot,a.shares,
+                (SELECT i.category_id FROM managerial_identifications i WHERE i.rateio_application_id=a.id LIMIT 1) AS category_id,
+                (SELECT i.subcategory_id FROM managerial_identifications i WHERE i.rateio_application_id=a.id LIMIT 1) AS subcategory_id
+            FROM allocation_applications a
+            WHERE a.organization_id=:org AND a.id IN (
+                SELECT DISTINCT i.rateio_application_id FROM managerial_identifications i
+                WHERE i.organization_id=:org AND i.transaction_id=:tx AND i.rateio_application_id IS NOT NULL)
+            ORDER BY a.sequence"""),
+                {"tx": transaction_id, "org": organization_id},
+            ).mappings()
+        ]
+        allocated = sum((r["amount"] for r in applications), ZERO)
+        return {
+            "transaction": {**dict(transaction), "amount": str(transaction["amount"])},
+            "allocated_amount": str(allocated),
+            "remaining_amount": str(transaction["amount"] - allocated),
+            "applications": applications,
+            "catalogs": {k: names[k] for k in ("categories", "subcategories", "cost_centers")},
+        }
+
+
 @router.post("")
 def save(organization_id: UUID, payload: Rule, request: Request):
     with request.app.state.database.begin() as connection:

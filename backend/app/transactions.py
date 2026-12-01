@@ -412,6 +412,7 @@ def list_transactions(
                 i.cost_center_id, i.movement_kind, i.notes, i.method, i.customer_group_id,
                 CASE WHEN NOT t.editable THEN 'duplicate' WHEN i.id IS NOT NULL THEN 'identified'
                     WHEN s.id IS NOT NULL THEN 'suggested' ELSE 'pending' END AS state,
+                (SELECT count(DISTINCT mi.rateio_application_id) FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.rateio_application_id IS NOT NULL) AS rateio_count,
                 s.id AS suggestion_id, s.payload AS suggestion, s.reason, s.confidence,
                 (SELECT count(*) FROM receipt_allocations ra JOIN receipt_distributions rd ON rd.id=ra.distribution_id WHERE rd.identification_id=i.id) AS allocation_count,
                 (SELECT e.description FROM entry_settlements l JOIN planned_entries e ON e.id=l.entry_id
