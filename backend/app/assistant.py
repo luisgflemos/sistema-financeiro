@@ -24,7 +24,7 @@ from app.assistant_context import (
 )
 from app.cash_flow import CashFilters, ProjectionRule, validate_projection_rule
 from app.cash_flow import report as cash_report
-from app.fin_action_schema import answer_schema, normalize_action
+from app.fin_action_schema import answer_schema, entry_clarification, normalize_action
 from app.fin_actions import (
     ACTION_INSTRUCTIONS,
     action_catalogs,
@@ -204,7 +204,7 @@ def generate_answer(messages, context):
                     + DIALOGUE_INSTRUCTIONS
                     + (
                         """
-No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposal":null}.
+No Fluxo de Caixa, retorne SOMENTE JSON: {"answer":"resposta legível", "proposal":null, "action":null}.
 Se o usuário pedir claramente uma intervenção na projeção, pode preparar proposal:
 {"refs":["G1"],"from_on":"AAAA-MM-DD","until_on":"AAAA-MM-DD","operation":"EXCLUDE|PERCENT|AMOUNT|FIXED|RESET","value":null,"reason":"motivo"}.
 Use exclusivamente refs de projection_groups; selecione todos os grupos explicitamente pedidos.
@@ -237,11 +237,13 @@ Não afirme ter aplicado nada: o usuário precisa revisar o impacto e confirmar 
                                     "type": "json_schema",
                                     "name": "fin_answer",
                                     "strict": True,
-                                    "schema": answer_schema(),
+                                    "schema": answer_schema(
+                                        cash_flow=bool(context.get("cash_flow"))
+                                    ),
                                 }
                             }
                         }
-                        if context.get("capabilities") and not context.get("cash_flow")
+                        if context.get("capabilities")
                         else {}
                     ),
                     "input": [
@@ -700,6 +702,12 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
     mode = context.get("dialogue_mode")
     if mode in ("ANALYZE", "SUGGEST", "CANCEL_DRAFT", "DISCUSS_TEACHING"):
         raw_action = None
+    clarification = entry_clarification(raw_action)
+    if clarification:
+        answer = clarification
+        raw_action = None
+        if payload.cash_flow:
+            raw_answer = json.dumps({"answer": answer, "proposal": None})
     if raw_action or mode == "PREPARE_TEACHING":
         failure = None
         for attempt in range(2):
@@ -715,7 +723,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 break
             except (ValueError, TypeError, KeyError, HTTPException) as error:
                 failure = error
-                if attempt or payload.cash_flow:
+                if attempt:
                     break
                 if isinstance(error, ValidationError):
                     issue = "; ".join(
@@ -741,8 +749,17 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                         .strip()
                     )
                     raw_action = normalize_action(repaired.get("action"))
-                    if not payload.cash_flow and isinstance(repaired.get("answer"), str):
+                    if isinstance(repaired.get("answer"), str):
                         answer = readable_text(repaired["answer"][:3000], catalog_names(context))
+                        raw_answer = json.dumps(repaired, ensure_ascii=False)
+                    clarification = entry_clarification(raw_action)
+                    if clarification:
+                        answer = clarification
+                        raw_answer = json.dumps({"answer": answer, "proposal": None})
+                        raw_action = None
+                    if raw_action is None:
+                        failure = None
+                        break
                 except (ValueError, TypeError, HTTPException):
                     break
         if action_proposal:

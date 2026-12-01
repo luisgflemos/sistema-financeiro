@@ -408,7 +408,7 @@ def editable_draft(draft, catalogs, knowledge):
 
 ACTION_INSTRUCTIONS = """
 Você pode PREPARAR propostas, nunca executar nem afirmar que salvou. Uma sugestão clara sobre como o negócio funciona já permite preparar uma prévia, sem comando especial. Perguntas investigativas têm action null, preservando a proposta em discussão.
-Retorne JSON com answer e action. action é null, {"kind":"TEACH","payload":{"teachings":[...]}} ou {"kind":"CREATE_ENTRIES|KNOWLEDGE_STATE","payload_json":"JSON serializado"}.
+Retorne JSON com answer e action. action é null, {"kind":"TEACH","payload":{"teachings":[...]}} ou {"kind":"CREATE_ENTRIES","payload":{...}} ou {"kind":"KNOWLEDGE_STATE","payload_json":"JSON serializado"}.
 KNOWLEDGE_STATE permite ativar/desativar um ensinamento: {"title":"título exato","enabled":false}. Só proponha quando o usuário pedir claramente essa mudança.
 TEACH: usuário orienta um critério definido no diálogo. Use o objeto payload estruturado (não uma string JSON), que contém {"teachings":[
 {"title":"título curto","explanation":"o que foi ensinado e seu escopo","kind":"RULE|PATTERN",
@@ -431,11 +431,14 @@ payment_patterns contém distribuições calculadas de dias e valores sobre todo
 Pode propor uma janela a partir dessas contagens se explicar que é proposta para validação; não confunda ocorrência com causalidade.
 Limite cada regra à classificação/subclassificação explicitamente discutida e ao sentido crédito/débito.
 Uma regra pode sugerir um único campo; não exija que todos sejam conhecidos. Várias terminações com saídas diferentes pedem regras separadas na mesma proposta.
-CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorrente. payload_json:
+CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorrente. Use payload estruturado, sem string JSON:
 {"description":"...","due_on":"AAAA-MM-DD","direction":"CREDIT|DEBIT","expected_amount":"500.00",
 "frequency":"ONCE|WEEKLY|MONTHLY|YEARLY","occurrences":12,"category":"nome","subcategory":"nome",
 "cost_center":"nome ou null","party":null,"account":null,"notes":null}.
 Pergunte somente os dados que faltam. Não invente valor, data inicial, quantidade, classificações ou centro.
+Quando faltar dado obrigatório, use action null e faça uma pergunta curta pelos dados ausentes, retomando os demais dados do diálogo. Dia 25 define o dia mensal, mas sozinho não define o mês de início; não escolha um mês por conta própria.
+Exemplo: "Conta de Luz por 4 meses, dia 25, Despesas Estruturais > Conta de Luz, sem CC e conta bancária" pede apenas valor e mês inicial. Não peça centro de custos, conta ou cliente: são opcionais e "sem CC" é uma decisão válida. Ao receber "500 reais, começando em dezembro", retome todo o pedido e prepare as quatro ocorrências sem fazer o operador repetir.
+Não use o grupo aberto no Fluxo de Caixa como classificação de um novo lançamento explicitamente diferente. Um pedido de criar obrigação não é uma alteração da estimativa do fluxo.
 today é a data atual do sistema; use-a para interpretar datas relativas que o usuário definir claramente.
 unconfirmed_proposal é a proposta anterior em revisão, ainda não gravada. Use-a para entender pedidos como "troque o valor" ou "aumente a janela"; devolva a proposta completa corrigida para nova confirmação. Se o usuário apenas pedir para conferir um dado, responda primeiro com a consulta, sem forçar reconstrução do ensinamento. Não pergunte 'quer que eu prepare?' quando a orientação e a intenção de ensinar já estão claras.
 Classificações podem ser resolvidas por nomes citados ou padrão inequívoco do histórico disponível, sempre mostrando a proposta. Se houver ambiguidade, pergunte.

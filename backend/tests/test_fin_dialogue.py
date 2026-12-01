@@ -11,6 +11,7 @@ from test_transactions import dimensions, imported
 
 from app import assistant
 from app.assistant_context import readable_context
+from app.fin_action_schema import answer_schema, entry_clarification, normalize_action
 from app.fin_actions import editable_draft
 from app.fin_studies import empty_query, run_study
 
@@ -84,6 +85,129 @@ def provider(monkeypatch, replies):
     monkeypatch.setattr(assistant.httpx, "Client", Provider)
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
     return calls
+
+
+def named_entry(**changes):
+    return {
+        "description": "Energia sintética",
+        "due_on": "2027-01-25",
+        "direction": "DEBIT",
+        "expected_amount": "500.00",
+        "frequency": "MONTHLY",
+        "occurrences": 4,
+        "category": "Classificação sintética EXPENSE",
+        "subcategory": "Sub sintética",
+        "cost_center": None,
+        "account": None,
+        "party": None,
+        "notes": None,
+        **changes,
+    }
+
+
+@pytest.mark.parametrize("cash", [False, True])
+def test_recurring_command_asks_missing_inputs_then_resumes_without_dimensions(
+    statements, monkeypatch, cash
+):
+    client, connection, base, _ = statements
+    dimensions(client, base, "EXPENSE")
+    incomplete = named_entry(due_on=None, expected_amount=None)
+    calls = provider(
+        monkeypatch,
+        [
+            {"mode": "CREATE_ENTRIES", "investigate_history": True, "queries": []},
+            {
+                "answer": "Vou preparar.",
+                "proposal": None,
+                "action": {"kind": "CREATE_ENTRIES", "payload": incomplete},
+            },
+            {"mode": "CREATE_ENTRIES", "queries": []},
+            {
+                "answer": "Confira as quatro despesas.",
+                "proposal": None,
+                "action": {"kind": "CREATE_ENTRIES", "payload": named_entry()},
+            },
+        ],
+    )
+    messages = [{"role": "user", "content": "Lance energia por 4 meses no dia 25, sem CC e conta."}]
+    context = {"cash_flow": {}} if cash else {}
+    response = client.post(base + "/assistant/chat", json={"messages": messages, **context})
+    assert response.status_code == 200, response.text
+    first = response.json()
+    assert first["action_proposal"] is None
+    assert "valor de cada lançamento" in first["answer"]
+    assert "mês de início" in first["answer"]
+    assert "Não consegui" not in first["answer"]
+    messages += [
+        {"role": "assistant", "content": first["answer"]},
+        {"role": "user", "content": "500 reais, começando em janeiro de 2027."},
+    ]
+    response = client.post(base + "/assistant/chat", json={"messages": messages, **context})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    entry = result["action_proposal"]["payload"]
+    assert entry["occurrences"] == 4 and entry["due_on"] == "2027-01-25"
+    assert entry["expected_amount"] == "500.00"
+    assert entry["account_id"] is None and entry["cost_center_id"] is None
+    assert result["cash_proposal"] is None
+    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 0
+    assert len(calls) == 4
+    assert calls[1]["text"]["format"]["schema"] == answer_schema(cash_flow=cash)
+
+
+@pytest.mark.parametrize("clarify", [False, True])
+def test_cash_command_repairs_format_or_asks_question_without_generic_failure(
+    statements, monkeypatch, clarify
+):
+    client, connection, base, _ = statements
+    dimensions(client, base, "EXPENSE")
+    repaired = (
+        {"answer": "Qual será o valor de cada parcela?", "action": None, "proposal": None}
+        if clarify
+        else {
+            "answer": "Confira a recorrência antes de confirmar.",
+            "proposal": None,
+            "action": {"kind": "CREATE_ENTRIES", "payload": named_entry()},
+        }
+    )
+    calls = provider(
+        monkeypatch,
+        [
+            {"mode": "CREATE_ENTRIES", "queries": []},
+            {
+                "answer": "Vou preparar.",
+                "proposal": None,
+                "action": {"kind": "CREATE_ENTRIES", "payload": named_entry(invalid=True)},
+            },
+            repaired,
+        ],
+    )
+    response = client.post(
+        base + "/assistant/chat",
+        json={
+            "messages": [{"role": "user", "content": "Crie quatro despesas de energia."}],
+            "cash_flow": {},
+        },
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert "Não consegui" not in result["answer"]
+    assert repaired["answer"] in result["answer"]
+    assert (result["action_proposal"] is None) == clarify
+    assert result["cash_proposal"] is None
+    assert len(calls) == 3
+    assert connection.scalar(text("SELECT count(*) FROM planned_entries")) == 0
+
+
+def test_entry_missing_inputs_never_require_optional_dimensions():
+    raw = normalize_action({"kind": "CREATE_ENTRIES", "payload": named_entry()})
+    assert entry_clarification(raw) is None
+    raw = normalize_action(
+        {"kind": "CREATE_ENTRIES", "payload": named_entry(expected_amount=None, due_on=None)}
+    )
+    question = entry_clarification(raw)
+    assert "valor" in question and "mês de início" in question
+    assert "centro" not in question and "conta" not in question
 
 
 def test_studies_use_every_confirmed_record_and_expose_counterexamples():

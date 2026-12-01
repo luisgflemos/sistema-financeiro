@@ -62,6 +62,7 @@ ANALYZE: pergunta factual/explicativa, inclusive durante ajuste de proposta. 'Qu
 SUGGEST: explorar hipótese ou dúvida; consulte evidências antes de recomendar.
 PREPARE_TEACHING: usuário descreve uma prática de negócio ou sugere um padrão suficientemente definido, ou concorda com padrão discutido. Não exija palavras como ensinar/regra/comando ou uma autorização adicional para preparar uma prévia.
 CREATE_ENTRIES/KNOWLEDGE_STATE exigem pedido claro da respectiva ação. CANCEL_DRAFT somente para descarte explícito da proposta.
+Um pedido de lançar receita/despesa recorrente é CREATE_ENTRIES mesmo se faltar valor ou mês de início. Respostas com os dados faltantes retomam esse comando. Consultar histórico pode apoiar a conversa, mas não transforma o pedido de criação em ANALYZE. Não investigue o grupo aberto na tela se o usuário pediu criar outra despesa.
 Faça de zero a quatro consultas relevantes, sem inventar nomes. Cada consulta varre TODA a base confirmada disponível, não uma amostra. Use catálogo para nomes exatos; campos não usados são null ou [].
 O cadastro informa kind: REVENUE é receita, EXPENSE é despesa. Uma classificação nomeada é mais específica que o uso coloquial de 'despesas'/'receitas'. Se alguém pedir 'despesas classificadas como Aporte de Sócio' e Aporte de Sócio for REVENUE, consulte a classificação e sua natureza cadastrada; explique a correção, não conclua inexistência por uma palavra imprecisa.
 Para verificar se aportes contêm um nome, consulte a classificação Aporte de Sócio SEM filtrar esse nome, agrupando description. Uma consulta já filtrada pelo nome não prova que todos os aportes o contêm.
@@ -399,7 +400,11 @@ def prepare_studies(client, key, model, messages, context):
     except (ValueError, KeyError, TypeError):
         plan = fallback_plan(messages, safe.get("catalogs", {}))
         context["study_plan_status"] = "limited"
-    if plan.investigate_history and not (plan.mode == "PREPARE_TEACHING" and plan.pattern_defined):
+    if (
+        plan.investigate_history
+        and plan.mode not in ("CREATE_ENTRIES", "KNOWLEDGE_STATE", "CANCEL_DRAFT")
+        and not (plan.mode == "PREPARE_TEACHING" and plan.pattern_defined)
+    ):
         plan.mode = "ANALYZE"
     elif plan.mode == "PREPARE_TEACHING" and not plan.pattern_defined:
         plan.mode = "DISCUSS_TEACHING"
