@@ -234,3 +234,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.allocation-scope-list {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  align-content: start;
+}
