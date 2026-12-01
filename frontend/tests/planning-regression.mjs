@@ -194,6 +194,7 @@ try {
     .click();
   await firstRow.waitFor({ state: "hidden" });
   assert.equal((await api(base + "/planned-entries?state=active")).total, 3);
+  await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
   await page
     .getByLabel("Situação dos lançamentos", { exact: true })
     .fill("Todas");

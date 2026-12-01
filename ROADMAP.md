@@ -83,3 +83,8 @@
 ### Critérios de Rateio — implementação de dezembro/2026
 
 Cadastro no Gerencial com origem e destinos livres, classificação inteira ou subclasse, divisão igual, percentuais explicados ou bases históricas de receitas/despesas/classificações. Simulação, confirmação idempotente, snapshots, reversão e linha Rateio roxa na DRE. Arquivo bancário e saldos originais preservados.
+
+
+### Cabeçalho de Lançamentos
+
+Períodos navegáveis e personalizados, busca e conta, filtros recolhíveis por dimensões e data, indicadores de vencidos/hoje/a vencer/realizados/total, com dados calculados no servidor antes da paginação e seleção em lote limitada à consulta. Diário e vencimento original preservados.

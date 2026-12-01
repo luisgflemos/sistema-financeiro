@@ -207,3 +207,234 @@ button.planning-danger:hover:not(:disabled) {
     padding: 8px;
   }
 }
+
+.planning-header {
+  padding: 14px 16px 0;
+}
+.planning-header-main {
+  display: grid;
+  grid-template-columns: minmax(230px, 1.25fr) minmax(190px, 1fr) minmax(
+      170px,
+      0.8fr
+    ) auto;
+  align-items: end;
+  gap: 14px;
+}
+.planning-header-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.planning-header-field > label,
+.planning-period > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.planning-header .catalog-search {
+  margin: 0;
+}
+.planning-header .catalog-search input {
+  height: 38px;
+}
+.planning-more-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.planning-header-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 12px;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.planning-header .planning-clear {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #087348;
+  font-size: 13px;
+}
+.planning-more-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 0 14px;
+}
+.planning-header .planning-overview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+}
+.planning-overview-card {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--line);
+  padding: 10px 8px;
+  background: white;
+  text-align: center;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.planning-overview-card:last-child {
+  border-right: 0;
+}
+.planning-overview-card > span {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+.planning-overview-card > strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.planning-overview-card > small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.planning-overview-card > small > span {
+  display: block;
+  margin: 0;
+  font-size: 11px;
+}
+.planning-overview-overdue > strong,
+.planning-overview-due_today > strong {
+  color: #bd333e;
+}
+.planning-overview-upcoming > strong {
+  color: #a16b00;
+}
+.planning-overview-realized > strong {
+  color: #087c4e;
+}
+.planning-overview-total > strong {
+  color: #1d558c;
+}
+.planning-overview-card[aria-pressed="true"] {
+  background: #f0f8f4;
+  box-shadow: inset 0 3px #18b45b;
+}
+.planning-period {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  position: relative;
+}
+.planning-period-controls {
+  display: flex;
+  border: 1px solid #bfcadd;
+  border-radius: 7px;
+}
+.planning-period-controls > button {
+  min-width: 34px;
+  min-height: 38px;
+  padding: 6px;
+  border: 0;
+  border-radius: 0;
+  background: #f5f8fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.planning-period-controls > .planning-period-trigger {
+  flex: 1;
+  gap: 8px;
+  text-transform: capitalize;
+  font-size: 13px;
+  color: #17613e;
+}
+.planning-period-dismiss {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  opacity: 0;
+  z-index: 49;
+  cursor: default;
+}
+.planning-period-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px #0b1f3b26;
+  z-index: 50;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.planning-period-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.planning-period-presets button {
+  border: 0;
+  padding: 8px;
+  text-align: left;
+  min-height: 34px;
+  font-size: 13px;
+}
+.planning-period-presets button:hover {
+  background: #edf8f0;
+}
+.planning-period-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.planning-period-dates input {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 1050px) {
+  .planning-header-main {
+    grid-template-columns: minmax(220px, 1fr) minmax(180px, 1fr);
+  }
+  .planning-more-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .planning-header {
+    padding: 12px 10px 0;
+  }
+  .planning-header-main,
+  .planning-more-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .planning-header .planning-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 8px;
+  }
+  .planning-overview-card {
+    border-bottom: 1px solid var(--line);
+  }
+  .planning-overview-total {
+    grid-column: 1/-1;
+  }
+  .planning-period-menu {
+    width: 100%;
+  }
+}

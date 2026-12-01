@@ -266,6 +266,42 @@ def create_entries(connection, organization_id, payload):
     return {"created": len(dates), "repeated": False}
 
 
+def planning_overview(rows):
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    groups = {
+        name: {"count": 0, "receivable": Decimal(0), "payable": Decimal(0)}
+        for name in ("overdue", "due_today", "upcoming", "realized", "total")
+    }
+    for row in rows:
+        if row["state"] == "cancelled":
+            continue
+        side = "receivable" if row["direction"] == "CREDIT" else "payable"
+        groups["total"][side] += Decimal(row["expected_amount"])
+        groups["total"]["count"] += 1
+        if Decimal(row["paid"]) > 0:
+            groups["realized"][side] += Decimal(row["paid"])
+            groups["realized"]["count"] += 1
+        if Decimal(row["outstanding"]) > 0:
+            key = (
+                "overdue"
+                if row["due_on"] < today
+                else "due_today"
+                if row["due_on"] == today
+                else "upcoming"
+            )
+            groups[key][side] += Decimal(row["outstanding"])
+            groups[key]["count"] += 1
+    return {
+        name: {
+            "count": value["count"],
+            "receivable": f"{value['receivable']:.2f}",
+            "payable": f"{value['payable']:.2f}",
+            "net": f"{value['receivable'] - value['payable']:.2f}",
+        }
+        for name, value in groups.items()
+    }
+
+
 @router.get("")
 def listing(
     organization_id: UUID,
@@ -280,6 +316,8 @@ def listing(
         "upcoming",
         "overdue",
         "paid",
+        "due_today",
+        "with_payments",
     ] = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     query: str = Query(default="", max_length=200),
@@ -290,17 +328,60 @@ def listing(
     ] = "due_on",
     sort_order: Literal["asc", "desc"] = "asc",
     selection_only: bool = False,
+    start: date | None = None,
+    end: date | None = None,
+    date_basis: Literal["due_on", "expected_on"] = "due_on",
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
+    subcategory_id: UUID | None = None,
+    cost_center_id: UUID | None = None,
+    party_id: UUID | None = None,
 ):
     with request.app.state.database.connect() as connection:
         if not connection.scalar(
             text("SELECT 1 FROM organizations WHERE id=:org"), {"org": organization_id}
         ):
             raise HTTPException(404, "Organização não encontrada.")
+        if start and end and start > end:
+            raise HTTPException(422, "A data inicial deve vir antes da data final.")
+        for value, table in (
+            (account_id, "bank_accounts"),
+            (category_id, "categories"),
+            (cost_center_id, "cost_centers"),
+            (party_id, "parties"),
+        ):
+            if value and not connection.scalar(
+                text(f"SELECT 1 FROM {table} WHERE id=:id AND organization_id=:org"),
+                {"id": value, "org": organization_id},
+            ):
+                raise HTTPException(422, "Selecione filtros desta organização.")
+        if subcategory_id and not connection.scalar(
+            text(
+                "SELECT 1 FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=:id AND c.organization_id=:org AND (CAST(:category AS uuid) IS NULL OR c.id=:category)"
+            ),
+            {"id": subcategory_id, "org": organization_id, "category": category_id},
+        ):
+            raise HTTPException(
+                422, "A subclassificação deve pertencer à classificação e à organização."
+            )
         params = {"org": organization_id, "direction": direction}
         sql = (
             SUMMARY
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
+        date_column = "e.due_on" if date_basis == "due_on" else "COALESCE(d.expected_on,e.due_on)"
+        for value, clause, key in (
+            (start, date_column + ">=:start", "start"),
+            (end, date_column + "<=:end", "end"),
+            (account_id, "e.account_id=:account", "account"),
+            (category_id, "e.category_id=:category", "category"),
+            (subcategory_id, "e.subcategory_id=:sub", "sub"),
+            (cost_center_id, "e.cost_center_id=:center", "center"),
+            (party_id, "e.party_id=:party", "party"),
+        ):
+            if value is not None:
+                sql += " AND " + clause
+                params[key] = value
         words = "".join(
             c for c in unicodedata.normalize("NFD", query.lower()) if not unicodedata.combining(c)
         ).split()
@@ -311,7 +392,15 @@ def listing(
             present(row)
             for row in connection.execute(text(sql + " ORDER BY e.due_on,e.id"), params).mappings()
         ]
-        if state == "active":
+        overview = planning_overview(rows)
+        today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        if state == "due_today":
+            rows = [r for r in rows if r["state"] in ("open", "partial") and r["due_on"] == today]
+        elif state == "with_payments":
+            rows = [r for r in rows if r["state"] != "cancelled" and Decimal(r["paid"]) > 0]
+        elif state == "upcoming":
+            rows = [r for r in rows if r["state"] in ("open", "partial") and r["due_on"] > today]
+        elif state == "active":
             rows = [row for row in rows if row["state"] != "cancelled"]
         elif state == "open":
             rows = [row for row in rows if row["state"] in ("open", "partial")]
@@ -369,6 +458,7 @@ def listing(
             "rows": rows[start : start + page_size],
             "total": len(rows),
             "totals": totals,
+            "overview": overview,
         }
 
 

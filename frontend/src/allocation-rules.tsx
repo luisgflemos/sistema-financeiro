@@ -292,7 +292,7 @@ export function AllocationRulesPage({
     options: { value: string; label: string }[],
     onChange: (value: string) => void,
   ) => (
-    <div>
+    <div className="allocation-field">
       <label htmlFor={id}>{label}</label>
       <SearchSelect
         id={id}

@@ -85,6 +85,18 @@ try {
     await modal.getByRole("option", { name: option, exact: true }).click();
   }
   await choose("Centro de Custos de Origem", "Compartilhado Matriz");
+  const sourceBox = await modal
+    .getByLabel("Centro de Custos de Origem", { exact: true })
+    .boundingBox();
+  const nameBox = await modal
+    .getByLabel("Nome do critério", { exact: true })
+    .boundingBox();
+  assert.ok(
+    Math.abs(sourceBox.y - nameBox.y) < 1 &&
+      Math.abs(sourceBox.height - nameBox.height) < 1,
+    "Origem e nome do critério devem estar alinhados",
+  );
+
   await modal
     .getByLabel("Nome do critério", { exact: true })
     .fill("Distribuição das Lojas");

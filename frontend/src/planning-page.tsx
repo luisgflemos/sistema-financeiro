@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
-import { CatalogSearch } from "./catalog-search";
+import {
+  PlanningHeader,
+  emptyPlanningFilters,
+  type PlanningOverview,
+} from "./planning-header";
+import { allPlanningDates } from "./planning-period";
 import { brl, brazilDate } from "./statement-import";
 import type { RecordData } from "./catalogs";
 import { categoryNature } from "./movement-nature";
@@ -96,14 +101,9 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const base = "/organizations/" + organizationId;
   const [rows, setRows] = useState<PlannedEntry[]>([]);
   const [total, setTotal] = useState(0);
-  const [totals, setTotals] = useState({
-    expected: "0",
-    paid: "0",
-    receivable: "0",
-    payable: "0",
-    expected_net: "0",
-    paid_net: "0",
-  });
+  const [overview, setOverview] = useState<PlanningOverview>({});
+  const [period, setPeriod] = useState(allPlanningDates);
+  const [filters, setFilters] = useState(emptyPlanningFilters);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [state, setState] = useState("active");
@@ -215,14 +215,19 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       sort_order: sorting.order.direction,
     });
     if (direction) params.set("direction", direction);
-    api<{ rows: PlannedEntry[]; total: number; totals: typeof totals }>(
+    if (period.start) params.set("start", period.start);
+    if (period.end) params.set("end", period.end);
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
+    api<{ rows: PlannedEntry[]; total: number; overview: PlanningOverview }>(
       base + "/planned-entries?" + params,
       { signal: controller.signal },
     )
       .then((data) => {
         setRows(data.rows);
         setTotal(data.total);
-        setTotals(data.totals);
+        setOverview(data.overview);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
@@ -231,7 +236,17 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [base, search, state, direction, page, refresh, sorting.order]);
+  }, [
+    base,
+    search,
+    state,
+    direction,
+    page,
+    refresh,
+    sorting.order,
+    period,
+    filters,
+  ]);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all(
@@ -453,7 +468,14 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
     organizationId,
     rows,
     total,
-    filters: { state, query: search, direction },
+    filters: {
+      state,
+      query: search,
+      direction,
+      start: period.start,
+      end: period.end,
+      ...filters,
+    },
     refresh,
     onDone: setNotice,
   });
@@ -475,21 +497,6 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           </button>
         </div>
       </div>
-      <div className="planning-summary">
-        {[
-          ["Saldo previsto original", totals.expected_net],
-          ["Saldo realizado vinculado", totals.paid_net],
-          ["A receber em aberto", totals.receivable],
-          ["A pagar em aberto", totals.payable],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>
-              {brl(value, label === "A pagar em aberto" ? "DEBIT" : undefined)}
-            </strong>
-          </div>
-        ))}
-      </div>
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -501,43 +508,43 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
         </p>
       )}
       <section className="panel catalog-list">
-        <div className="planning-toolbar">
-          <div>
-            <h2>Lançamentos</h2>
-            <small>{total} registros</small>
-          </div>
-          <CatalogSearch value={query} onChange={setQuery} />
-          <SearchSelect
-            ariaLabel="Situação dos lançamentos"
-            value={state}
-            onChange={(value) => {
-              setState(value);
-              setPage(1);
-            }}
-            options={[
-              { value: "active", label: "Sem cancelados" },
-              { value: "all", label: "Todas as situações" },
-              ...Object.entries(labels).map(([value, label]) => ({
-                value,
-                label,
-              })),
-              { value: "partial", label: "Com baixa parcial" },
-            ]}
-          />
-          <SearchSelect
-            ariaLabel="Natureza dos lançamentos"
-            value={direction}
-            onChange={(value) => {
-              setDirection(value);
-              setPage(1);
-            }}
-            options={[
-              { value: "", label: "Receitas e despesas" },
-              { value: "CREDIT", label: "Receitas" },
-              { value: "DEBIT", label: "Despesas" },
-            ]}
-          />
-        </div>
+        <PlanningHeader
+          period={period}
+          onPeriod={(value) => {
+            setPeriod(value);
+            setPage(1);
+          }}
+          query={query}
+          onQuery={setQuery}
+          filters={filters}
+          onFilters={(value) => {
+            setFilters(value);
+            setPage(1);
+          }}
+          state={state}
+          onState={(value) => {
+            setState(value);
+            setPage(1);
+          }}
+          direction={direction}
+          onDirection={(value) => {
+            setDirection(value);
+            setPage(1);
+          }}
+          catalogs={catalogs}
+          overview={overview}
+          total={total}
+          loading={loading}
+          onClear={() => {
+            setPeriod(allPlanningDates);
+            setFilters(emptyPlanningFilters);
+            setState("active");
+            setDirection("");
+            setQuery("");
+            setSearch("");
+            setPage(1);
+          }}
+        />
         {selection.toolbar}
         {loading ? (
           <p className="empty" role="status">

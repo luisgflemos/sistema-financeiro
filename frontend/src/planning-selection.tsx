@@ -40,17 +40,11 @@ export function usePlanningSelection({
   organizationId: string;
   rows: PlannedEntry[];
   total: number;
-  filters: { state: string; query: string; direction: string };
+  filters: Record<string, string>;
   refresh: number;
   onDone: (message: string) => void;
 }) {
-  const scope = [
-    organizationId,
-    filters.state,
-    filters.query,
-    filters.direction,
-    refresh,
-  ].join("|");
+  const scope = JSON.stringify([organizationId, filters, refresh]);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const [selected, setSelected] = useState(new Map<string, Selected>());
@@ -65,13 +59,7 @@ export function usePlanningSelection({
     setOpened(false);
     setPreview(null);
     setError("");
-  }, [
-    organizationId,
-    filters.state,
-    filters.query,
-    filters.direction,
-    refresh,
-  ]);
+  }, [scope]);
   const values = [...selected.values()];
   const signed = (
     r: Selected,
