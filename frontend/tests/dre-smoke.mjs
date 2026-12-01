@@ -185,7 +185,10 @@ try {
       });
     }
     if (name === "Margem de Contribuição") {
-      await modal.getByText("Totalização anterior", { exact: true }).waitFor();
+      await modal
+        .locator(".is-total")
+        .getByRole("checkbox", { name: "Receita Líquida", exact: true })
+        .waitFor();
     }
     await modal.getByRole("button", { name: "Aplicar", exact: true }).click();
     await page
