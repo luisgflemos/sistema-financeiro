@@ -83,6 +83,13 @@ for (const row of imported) {
   );
 }
 
+await api(base + "/allocation-rules", {
+  name: "Critério sintético de período",
+  source_center_id: centerB.id,
+  category_id: expense.id,
+  method: "EQUAL",
+  targets: [{ center_id: centerA.id }],
+});
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({
@@ -180,8 +187,14 @@ try {
     .getByRole("button", { name: "Simular Distribuição", exact: true })
     .click();
   await modal
-    .getByText("Nenhum movimento elegível neste período.", { exact: false })
+    .getByRole("button", { name: "Confirmar Aplicação", exact: true })
     .waitFor();
+  assert.equal(
+    await modal
+      .getByRole("button", { name: "Confirmar Aplicação", exact: true })
+      .isDisabled(),
+    false,
+  );
   await page.screenshot({
     path: "import-layout-global-period-allocation.png",
     fullPage: true,
