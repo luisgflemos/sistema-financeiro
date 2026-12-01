@@ -737,7 +737,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                               type="button"
                               className="dre-node-label"
                               draggable={!!owner("columns", c)}
-                              title="Arraste para reordenar. Alt + setas também move."
+                              title={
+                                c.components?.length
+                                  ? "Composição: " + c.components.join(" + ")
+                                  : "Arraste para reordenar. Alt + setas também move."
+                              }
                               onDragStart={(e) => {
                                 const item = owner("columns", c);
                                 if (item) dragged(e, item, "columns");
@@ -800,11 +804,6 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                             >
                               + %
                             </button>
-                          )}
-                          {c.components && (
-                            <small title={c.components.join(" + ")}>
-                              {c.components.join(" + ")}
-                            </small>
                           )}
                         </th>
                       ))}
@@ -876,9 +875,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                               className="dre-node-label"
                               draggable={r.depth === 0 && !!owner("rows", r)}
                               title={
-                                r.depth === 0
-                                  ? "Arraste para reordenar. Alt + setas também move."
-                                  : undefined
+                                r.components?.length
+                                  ? "Composição: " + r.components.join(" + ")
+                                  : r.depth === 0
+                                    ? "Arraste para reordenar. Alt + setas também move."
+                                    : undefined
                               }
                               onDragStart={(e) => {
                                 const item = owner("rows", r);
@@ -941,11 +942,6 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                               </div>
                             )}
                           </div>
-                          {r.components && (
-                            <small title={r.components.join(" + ")}>
-                              {r.components.join(" + ")}
-                            </small>
-                          )}
                         </th>
                         {colNodes.map((c) => {
                           const value = report.values[r.id]?.[c.id];

@@ -235,6 +235,15 @@ try {
         ?.textContent === "Loja Beta",
   );
   await total(1, "Lojas Operação", ["Loja Alfa", "Loja Beta"]);
+  const totalHeading = page
+    .locator(".dre-column-title")
+    .getByRole("button", { name: "Lojas Operação", exact: true });
+  assert.match(
+    await totalHeading.getAttribute("title"),
+    /Composição:.*Loja Alfa.*Loja Beta/,
+  );
+  assert.equal(await page.locator(".dre-matrix th small[title]").count(), 0);
+
   await page
     .getByRole("button", {
       name: "Adicionar percentual para Lojas Operação",
