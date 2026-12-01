@@ -1,3 +1,4 @@
+import { PeriodSelector } from "./period-selector";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -554,30 +555,15 @@ export function BankBalancesPage({
               />
             </div>
             <div className="bank-ledger-dates">
-              <label>
-                De
-                <input
-                  type="date"
-                  aria-label="Extrato de"
-                  value={start}
-                  onChange={(e) => {
-                    setStart(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
-              <label>
-                Até
-                <input
-                  type="date"
-                  aria-label="Extrato até"
-                  value={end}
-                  onChange={(e) => {
-                    setEnd(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
+              <PeriodSelector
+                start={start}
+                end={end}
+                onChange={(range) => {
+                  setStart(range.start);
+                  setEnd(range.end);
+                  setPage(1);
+                }}
+              />
               <small>
                 {isAll
                   ? "Sem data inicial: desde a referência de abertura de cada conta. Pesquise também pelo nome da conta."

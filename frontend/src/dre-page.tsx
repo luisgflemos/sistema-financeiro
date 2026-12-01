@@ -1,3 +1,4 @@
+import { PeriodSelector } from "./period-selector";
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "./action-button";
 import { api } from "./api";
@@ -647,24 +648,17 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             }}
           />
         </label>
-        <label>
-          De
-          <input
-            type="date"
-            value={layout.start ?? ""}
-            onChange={(e) =>
-              change({ ...layout, start: e.target.value || null })
-            }
-          />
-        </label>
-        <label>
-          Até
-          <input
-            type="date"
-            value={layout.end ?? ""}
-            onChange={(e) => change({ ...layout, end: e.target.value || null })}
-          />
-        </label>
+        <PeriodSelector
+          start={layout.start}
+          end={layout.end}
+          onChange={(range) =>
+            change({
+              ...layout,
+              start: range.start || null,
+              end: range.end || null,
+            })
+          }
+        />
         <button
           type="button"
           className="primary"

@@ -100,3 +100,5 @@ Histórico: indicador Rateado e consulta Visualizar Rateio dentro do movimento, 
 DRE: totalizações intencionais com bordas contínuas e sombra discreta nas linhas e colunas, preservando as cores por natureza e a leitura dos cruzamentos.
 
 DRE: visualização em tela inteira com botão à esquerda do título e saída por botão/Esc; matriz ocupa a área útil, sem controles de montagem, preservando filtros e modelo. Navegação por teclado e restauração da página validadas.
+
+Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanhamento e rateio histórico, com Todo Período inicial. Comparações preservam equivalência e limites. Lançamentos segue mês atual e Fluxo de Caixa mantém o horizonte aprovado.

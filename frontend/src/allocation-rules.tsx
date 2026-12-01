@@ -1,3 +1,5 @@
+import { PeriodSelector } from "./period-selector";
+import { planningToday } from "./planning-period-model";
 import {
   AllocationResolutionCard,
   type AllocationResolution,
@@ -69,6 +71,7 @@ type Application = {
   latest: boolean;
 };
 type Data = {
+  bounds?: { first: string | null; last: string | null };
   catalogs: {
     categories: Catalog[];
     subcategories: Catalog[];
@@ -129,8 +132,8 @@ export function AllocationRulesPage({
   const [targetSearch, setTargetSearch] = useState("");
   const [basisSearch, setBasisSearch] = useState("");
   const [period, setPeriod] = useState({
-    start: new Date().getFullYear() + "-01-01",
-    end: new Date().toLocaleDateString("en-CA"),
+    start: "",
+    end: "",
     rule_id: "",
     replace_existing: false,
   });
@@ -224,6 +227,9 @@ export function AllocationRulesPage({
   }
   const periodPayload = (choices: AllocationResolution[] = resolutions) => ({
     ...period,
+    start: period.start || data?.bounds?.first || planningToday(),
+    end:
+      period.end && period.end < planningToday() ? period.end : planningToday(),
     rule_id: period.rule_id || null,
     resolutions: choices,
   });
@@ -1003,32 +1009,21 @@ export function AllocationRulesPage({
           onClose={() => setApplying(false)}
         >
           <div className="allocation-form">
-            <div className="allocation-form-grid">
-              <label>
-                De
-                <input
-                  type="date"
-                  value={period.start}
-                  onChange={(e) => {
-                    setResolutions([]);
-                    setPeriod({ ...period, start: e.target.value });
-                    setPreview(null);
-                  }}
-                />
-              </label>
-              <label>
-                Até
-                <input
-                  type="date"
-                  value={period.end}
-                  onChange={(e) => {
-                    setResolutions([]);
-                    setPeriod({ ...period, end: e.target.value });
-                    setPreview(null);
-                  }}
-                />
-              </label>
-            </div>
+            <PeriodSelector
+              minDate={data.bounds?.first ?? undefined}
+              maxDate={planningToday()}
+              start={period.start}
+              end={period.end}
+              onChange={(range) => {
+                setPeriod({ ...period, ...range });
+                setResolutions([]);
+                setPreview(null);
+              }}
+            />
+            <small>
+              Todo Período considera o histórico disponível. Somente movimentos
+              realizados até hoje são incluídos.
+            </small>
             {selector(
               "allocation-rule-filter",
               "Critério",
@@ -1059,7 +1054,7 @@ export function AllocationRulesPage({
             </label>
             <button
               className="primary"
-              disabled={busy || !period.start || !period.end}
+              disabled={busy}
               onClick={() => void simulate()}
             >
               Simular Distribuição

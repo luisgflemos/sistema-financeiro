@@ -1,3 +1,4 @@
+import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -78,10 +79,9 @@ try {
     await page.getByRole("combobox", { name: "Cenário", exact: true }).count(),
     0,
   );
-  assert.equal(
-    await page.getByLabel("Acompanhamento de", { exact: true }).inputValue(),
-    "2026-01-15",
-  );
+  await page
+    .getByRole("button", { name: "Todo Período", exact: true })
+    .waitFor();
   const table = page.locator(".monitor-pivot");
   assert.equal(
     await table.locator("thead th").first().innerText(),
@@ -164,12 +164,7 @@ try {
   await page
     .getByRole("option", { name: "Água Sintética", exact: true })
     .click();
-  await page
-    .getByLabel("Acompanhamento de", { exact: true })
-    .fill("2026-02-01");
-  await page
-    .getByLabel("Acompanhamento até", { exact: true })
-    .fill("2026-02-28");
+  await selectPeriod(page, "2026-02-01", "2026-02-28");
   await page.getByText("1 movimentos na seleção", { exact: true }).waitFor();
   assert.match(await table.locator("tfoot").innerText(), /-R\$\s+500,00/);
   await page

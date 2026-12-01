@@ -212,3 +212,8 @@
 .bank-account-cards > button.bank-total-card:hover {
   background: #163653;
 }
+
+.bank-ledger-dates > .period-selector {
+  flex: 0 1 22rem;
+  width: 22rem;
+}

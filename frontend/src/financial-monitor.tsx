@@ -1,3 +1,4 @@
+import { PeriodSelector } from "./period-selector";
 import { Fragment, useEffect, useState } from "react";
 import { Plus, Minus, Search, CircleHelp } from "lucide-react";
 import { api } from "./api";
@@ -369,60 +370,39 @@ export function FinancialMonitor({
           .toISOString()
           .slice(0, 10)
       : firstAvailable;
-    function edit(
-      key: "start" | "end" | "previous_start" | "previous_end",
-      value: string,
-    ) {
-      const next = { ...comparisonDraft!, [key]: value };
-      setComparisonMessage("");
-      if (preset === "year" && previous)
-        setComparisonDraft(afterPreviousYear(next));
-      else {
-        if (previous && next.previous_end >= next.start) {
-          next.start = "";
-          next.end = "";
-        }
-        setComparisonDraft(next);
-      }
-    }
     return (
-      <fieldset className="monitor-period-dates">
-        <legend>{previous ? "Período Base" : "Período Comparado"}</legend>
-        <label>
-          De
-          <input
-            type="date"
-            aria-label={
-              previous ? "Período de comparação de" : "Acompanhamento de"
+      <div className="monitor-period-dates">
+        <PeriodSelector
+          label={previous ? "Período Base" : "Período Comparado"}
+          start={comparisonDraft[startKey]}
+          end={comparisonDraft[endKey]}
+          minDate={previous ? firstAvailable : currentMinimum}
+          maxDate={previous ? previousLimit : (availability.last ?? undefined)}
+          allowAll={false}
+          openEnded={false}
+          readOnly={readOnly}
+          onChange={(range) => {
+            const next = {
+              ...comparisonDraft,
+              [startKey]: range.start,
+              [endKey]: range.end,
+            };
+            setComparisonMessage("");
+            if (preset === "year" && previous)
+              setComparisonDraft(afterPreviousYear(next));
+            else {
+              if (previous && next.previous_end >= next.start) {
+                next.start = "";
+                next.end = "";
+              }
+              setComparisonDraft(next);
             }
-            value={comparisonDraft[startKey]}
-            min={previous ? firstAvailable : currentMinimum}
-            max={
-              previous
-                ? comparisonDraft.previous_end || previousLimit
-                : (availability.last ?? undefined)
-            }
-            readOnly={readOnly}
-            onChange={(e) => edit(startKey, e.target.value)}
-          />
-        </label>
-        <label>
-          Até
-          <input
-            type="date"
-            aria-label={
-              previous ? "Período de comparação até" : "Acompanhamento até"
-            }
-            value={comparisonDraft[endKey]}
-            min={comparisonDraft[startKey]}
-            max={previous ? previousLimit : (availability.last ?? undefined)}
-            readOnly={readOnly}
-            onChange={(e) => edit(endKey, e.target.value)}
-          />
-        </label>
-      </fieldset>
+          }}
+        />
+      </div>
     );
   }
+
   const previousSum = (rows: Group[]) =>
     rows.reduce((n, g) => n + cents(g.previous ?? "0.00"), 0n);
   const expenseRows = (rows: Group[]) =>
@@ -760,29 +740,17 @@ export function FinancialMonitor({
           </div>
         ))}
         {!comparisonDraft && (
-          <>
-            <label>
-              De
-              <input
-                aria-label="Acompanhamento de"
-                type="date"
-                value={filters.start ?? data?.start ?? ""}
-                max={filters.end ?? data?.end}
-                onChange={(e) => change("start", e.target.value)}
-              />
-            </label>
-            <label>
-              Até
-              <input
-                aria-label="Acompanhamento até"
-                type="date"
-                value={filters.end ?? data?.end ?? ""}
-                max={new Date().toLocaleDateString("sv-SE")}
-                min={filters.start ?? data?.start}
-                onChange={(e) => change("end", e.target.value)}
-              />
-            </label>
-          </>
+          <PeriodSelector
+            start={filters.start}
+            end={filters.end}
+            onChange={(range) =>
+              setFilters((old) => ({
+                ...old,
+                start: range.start || undefined,
+                end: range.end || undefined,
+              }))
+            }
+          />
         )}
         {!comparisonDraft && (
           <button

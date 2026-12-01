@@ -1,0 +1,85 @@
+.planning-period {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  position: relative;
+}
+.planning-period-controls {
+  display: flex;
+  border: 1px solid #bfcadd;
+  border-radius: 7px;
+}
+.planning-period-controls > button {
+  min-width: 34px;
+  min-height: 38px;
+  padding: 6px;
+  border: 0;
+  border-radius: 0;
+  background: #f5f8fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.planning-period-controls > .planning-period-trigger {
+  flex: 1;
+  gap: 8px;
+  text-transform: capitalize;
+  font-size: 13px;
+  color: #17613e;
+}
+.planning-period-dismiss {
+  position: fixed;
+  inset: 0;
+  border: 0;
+  opacity: 0;
+  z-index: 49;
+  cursor: default;
+}
+.planning-period-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px #0b1f3b26;
+  z-index: 50;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.planning-period-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.planning-period-presets button {
+  border: 0;
+  padding: 8px;
+  text-align: left;
+  min-height: 34px;
+  font-size: 13px;
+}
+.planning-period-presets button:hover {
+  background: #edf8f0;
+}
+.planning-period-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.planning-period-dates input {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .planning-period-menu {
+    width: 100%;
+  }
+}
+.period-selector {
+  min-width: 0;
+}

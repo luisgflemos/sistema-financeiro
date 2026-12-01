@@ -1,3 +1,4 @@
+import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -229,7 +230,7 @@ try {
   await choose("Personalizado");
   assert.equal(
     await page.locator(".monitor-comparison-controls input[type=date]").count(),
-    4,
+    0,
   );
   assert.equal(
     await page
@@ -243,9 +244,7 @@ try {
       .count(),
     1,
   );
-  await page
-    .getByLabel("Período de comparação até", { exact: true })
-    .fill("2026-05-31");
+  await selectPeriod(page, "2025-01-01", "2026-05-31", "Período Base");
   await page.getByRole("button", { name: "Comparar", exact: true }).click();
   await page
     .getByRole("alert")
@@ -273,18 +272,8 @@ try {
     fullPage: true,
   });
   await choose("Personalizado");
-  await page
-    .getByLabel("Acompanhamento de", { exact: true })
-    .fill("2026-01-01");
-  await page
-    .getByLabel("Acompanhamento até", { exact: true })
-    .fill("2026-03-31");
-  await page
-    .getByLabel("Período de comparação de", { exact: true })
-    .fill("2025-01-01");
-  await page
-    .getByLabel("Período de comparação até", { exact: true })
-    .fill("2025-03-31");
+  await selectPeriod(page, "2025-01-01", "2025-03-31", "Período Base");
+  await selectPeriod(page, "2026-01-01", "2026-03-31", "Período Comparado");
   await page.getByRole("button", { name: "Comparar", exact: true }).click();
   await page
     .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
@@ -296,15 +285,17 @@ try {
   await choose("Mesmo período do ano anterior");
   assert.equal(
     await page
-      .getByLabel("Acompanhamento até", { exact: true })
-      .getAttribute("readonly"),
-    "",
+      .getByRole("group", { name: "Período Comparado", exact: true })
+      .locator(".planning-period-trigger")
+      .isDisabled(),
+    true,
   );
   assert.equal(
     await page
-      .getByLabel("Período de comparação até", { exact: true })
-      .getAttribute("readonly"),
-    null,
+      .getByRole("group", { name: "Período Base", exact: true })
+      .locator(".planning-period-trigger")
+      .isDisabled(),
+    false,
   );
   await choose("Personalizado");
   await page.setViewportSize({ width: 390, height: 844 });

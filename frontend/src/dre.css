@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns:
     minmax(150px, 1fr) minmax(150px, 1fr)
-    145px 145px auto auto;
+    minmax(250px, 1.3fr) auto auto;
   gap: 10px;
   padding: 12px;
   align-items: end;
@@ -801,4 +801,10 @@
 }
 .dre-result.is-full-view .dre-node-label {
   cursor: default;
+}
+
+@media (max-width: 640px) {
+  .dre-toolbar > .period-selector {
+    grid-column: 1/-1;
+  }
 }

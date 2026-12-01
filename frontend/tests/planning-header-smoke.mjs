@@ -97,9 +97,7 @@ try {
   );
   await allPlanningPeriods(page);
   await page.getByRole("row").filter({ hasText: "Receita Janeiro" }).waitFor();
-  await page
-    .getByRole("button", { name: "Todo o período", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Todo Período", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Escolher período", exact: true })
     .getByLabel("Escolher mês do período", { exact: true })

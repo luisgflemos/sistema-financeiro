@@ -1,8 +1,6 @@
 .monitor-filters {
   display: grid;
-  grid-template-columns:
-    repeat(4, minmax(120px, 1fr)) repeat(2, minmax(140px, 0.7fr))
-    auto;
+  grid-template-columns: repeat(4, minmax(120px, 1fr)) minmax(240px, 1.3fr) auto;
   gap: 0.65rem;
   align-items: end;
   padding: 0.75rem;
@@ -456,5 +454,18 @@
   }
   .monitor-comparison-controls > button {
     grid-column: 1 / -1;
+  }
+}
+
+.monitor-period-dates > .period-selector {
+  width: 100%;
+}
+.monitor-period-dates {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .monitor-filters > .period-selector {
+    grid-column: 1/-1;
   }
 }

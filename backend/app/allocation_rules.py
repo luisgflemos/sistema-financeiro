@@ -561,7 +561,21 @@ def listing(
                 {"org": organization_id},
             ).mappings()
         ]
-        return {"catalogs": names, "rules": rules, "applications": applications}
+        bounds = (
+            connection.execute(
+                text("""SELECT min(t.posted_on) AS first,max(t.posted_on) AS last
+            FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id WHERE a.organization_id=:org"""),
+                {"org": organization_id},
+            )
+            .mappings()
+            .one()
+        )
+        return {
+            "catalogs": names,
+            "rules": rules,
+            "applications": applications,
+            "bounds": dict(bounds),
+        }
 
 
 @router.get("/transactions/{transaction_id}")

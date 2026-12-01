@@ -1,3 +1,4 @@
+import { PeriodSelector } from "./period-selector";
 import { AllocationMovementDetails } from "./allocation-movement-details";
 import { useEffect, useState } from "react";
 import {
@@ -723,28 +724,15 @@ export function TransactionsPage({
               }}
             />
           </div>
-          <label>
-            De
-            <input
-              type="date"
-              value={start}
-              onChange={(event) => {
-                setStart(event.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-          <label>
-            Até
-            <input
-              type="date"
-              value={end}
-              onChange={(event) => {
-                setEnd(event.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
+          <PeriodSelector
+            start={start}
+            end={end}
+            onChange={(range) => {
+              setStart(range.start);
+              setEnd(range.end);
+              setPage(1);
+            }}
+          />
           <div>
             <label htmlFor="transaction-direction">Movimento</label>
             <SearchSelect
