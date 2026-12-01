@@ -372,10 +372,10 @@ export function StatementImport({
                     )}
                     {item.account_id && (
                       <small className="statement-match">
-                        <Check size={15} aria-hidden="true" /> Conta
+                        <Check size={15} aria-hidden="true" />
                         {file.mapping
-                          ? "conferida pelo operador"
-                          : "identificada pelo cabeçalho"}
+                          ? "Conta conferida pelo operador"
+                          : "Conta identificada pelo cabeçalho"}
                       </small>
                     )}
                   </div>
