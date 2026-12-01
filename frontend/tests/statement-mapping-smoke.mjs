@@ -50,15 +50,13 @@ try {
   page.on("request", (request) => {
     if (request.url().endsWith("/statements/preview")) checks++;
   });
-  await page
-    .getByLabel("Arquivos de extrato", { exact: true })
-    .setInputFiles({
-      name: "outro-banco.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "Data;Descrição;Documento;Valor;Saldo\n02/01/2026;ENTRADA SINTETICA;001;100,00;150,00\n03/01/2026;SAIDA SINTETICA;002;-30,00;120,00\n",
-      ),
-    });
+  await page.getByLabel("Arquivos de extrato", { exact: true }).setInputFiles({
+    name: "outro-banco.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Data;Descrição;Documento;Valor;Saldo\n02/01/2026;ENTRADA SINTETICA;001;100,00;150,00\n03/01/2026;SAIDA SINTETICA;002;-30,00;120,00\n",
+    ),
+  });
   const mapper = page.getByRole("region", {
     name: "Mapear colunas do extrato",
   });
