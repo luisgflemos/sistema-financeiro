@@ -564,13 +564,14 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         </label>
         <button
           type="button"
+          className="primary"
           onClick={() => {
             setModel(null);
             setName("Minha DRE");
             change(fresh());
           }}
         >
-          Novo
+          Limpar
         </button>
         <button
           type="button"
