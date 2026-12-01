@@ -4,6 +4,11 @@ import { FileUp, Check, Trash2 } from "lucide-react";
 import { ActionButton } from "./action-button";
 import { api } from "./api";
 import { SearchSelect } from "./search-select";
+import {
+  StatementMapping,
+  type ColumnMapping,
+  type LayoutInfo,
+} from "./statement-mapping";
 
 type Upload = {
   file_name: string;
@@ -11,6 +16,7 @@ type Upload = {
   account_id?: string;
   decisions: Record<string, "new" | "skip">;
   selected_dates?: string[];
+  mapping?: ColumnMapping;
 };
 type Row = {
   reason: string;
@@ -25,6 +31,8 @@ type Row = {
 };
 type FilePreview = {
   file_name: string;
+  warnings?: string[];
+  parser_version?: string;
   branch: string;
   account: string;
   account_id: string | null;
@@ -77,6 +85,8 @@ export function StatementImport({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selectingDates, setSelectingDates] = useState(false);
+  const [mappingIndex, setMappingIndex] = useState<number | null>(null);
+  const [layouts, setLayouts] = useState<Record<number, LayoutInfo>>({});
   const input = useRef<HTMLInputElement>(null);
   const path = "/organizations/" + organizationId + "/statements";
   function working(value: boolean) {
@@ -126,7 +136,7 @@ export function StatementImport({
     }
     working(true);
     try {
-      const added = await Promise.all(
+      const added: Upload[] = await Promise.all(
         selected.map(async (file) => {
           const bytes = new Uint8Array(await file.arrayBuffer());
           let binary = "";
@@ -139,9 +149,51 @@ export function StatementImport({
       );
       const next = [...files, ...added];
       setFiles(next);
-      await analyze(next, true);
+      const inspected = await Promise.all(
+        added.map((file) =>
+          api<LayoutInfo>(path + "/layout", {
+            method: "POST",
+            body: JSON.stringify(file),
+          }),
+        ),
+      );
+      const updated = { ...layouts };
+      inspected.forEach((info, index) => {
+        updated[files.length + index] = info;
+      });
+      setLayouts(updated);
+      const unknown = next.findIndex(
+        (file, index) =>
+          !file.mapping && updated[index] && !updated[index].recognized,
+      );
+      if (unknown >= 0) {
+        setPreview(null);
+        setMappingIndex(unknown);
+        working(false);
+      } else {
+        await analyze(next, true);
+      }
     } catch (problem) {
       setError((problem as Error).message);
+      working(false);
+    }
+  }
+  async function openMapping(index: number) {
+    setError("");
+    working(true);
+    try {
+      const info =
+        layouts[index] ??
+        (await api<LayoutInfo>(path + "/layout", {
+          method: "POST",
+          body: JSON.stringify(files[index]),
+        }));
+      setLayouts((previous) => ({ ...previous, [index]: info }));
+      setMappingIndex(index);
+      setPreview(null);
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
       working(false);
     }
   }
@@ -214,7 +266,10 @@ export function StatementImport({
         >
           {busy ? "Lendo extratos…" : "Selecionar arquivos"}
         </button>
-        <small>Santander XLSX ou CSV · Até 10 arquivos por lote</small>
+        <small>
+          Extratos XLSX ou CSV · Reconhecimento automático ou mapeamento de
+          colunas · Até 10 arquivos por lote
+        </small>
       </div>
       <fieldset disabled={busy}>
         {files.map((file, index) => {
@@ -242,10 +297,51 @@ export function StatementImport({
                     );
                     setFiles(next);
                     setPreview(null);
+                    setLayouts({});
+                    setMappingIndex(null);
                     if (next.length) void analyze(next, true);
                   }}
                 />
               </header>
+              {mappingIndex === index && layouts[index] ? (
+                <StatementMapping
+                  path={path}
+                  file={file}
+                  info={layouts[index]}
+                  onCancel={() => setMappingIndex(null)}
+                  onApply={(mapping, account) => {
+                    const next = files.map((entry, position) =>
+                      position === index
+                        ? {
+                            ...entry,
+                            mapping,
+                            account_id: account,
+                            selected_dates: undefined,
+                            decisions: {},
+                          }
+                        : entry,
+                    );
+                    setFiles(next);
+                    const unknown = next.findIndex(
+                      (entry, position) =>
+                        !entry.mapping &&
+                        layouts[position] &&
+                        !layouts[position].recognized,
+                    );
+                    setMappingIndex(unknown >= 0 ? unknown : null);
+                    if (unknown < 0) void analyze(next, true);
+                  }}
+                />
+              ) : (
+                <button type="button" onClick={() => void openMapping(index)}>
+                  {file.mapping ? "Revisar mapeamento" : "Mapear colunas"}
+                </button>
+              )}
+              {item?.warnings?.map((warning) => (
+                <p className="statement-layout-note" key={warning}>
+                  {warning}
+                </p>
+              ))}
               {item && (
                 <>
                   <div className="statement-account">
@@ -277,7 +373,9 @@ export function StatementImport({
                     {item.account_id && (
                       <small className="statement-match">
                         <Check size={15} aria-hidden="true" /> Conta
-                        identificada pelo cabeçalho
+                        {file.mapping
+                          ? "conferida pelo operador"
+                          : "identificada pelo cabeçalho"}
                       </small>
                     )}
                   </div>
@@ -531,7 +629,9 @@ export function StatementImport({
             <button
               className="primary"
               disabled={
-                busy || files.some((file) => file.selected_dates?.length === 0)
+                busy ||
+                mappingIndex !== null ||
+                files.some((file) => file.selected_dates?.length === 0)
               }
               onClick={() => void analyze(files, !preview)}
             >
@@ -540,7 +640,7 @@ export function StatementImport({
           ) : (
             <button
               className="primary"
-              disabled={busy || !preview.ready}
+              disabled={busy || mappingIndex !== null || !preview.ready}
               onClick={() => void commit()}
             >
               {busy ? "Importando…" : "Importar e identificar"}

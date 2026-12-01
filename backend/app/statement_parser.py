@@ -1,11 +1,11 @@
-"""Leitura do layout XLSX/CSV do Santander validado com o extrato fornecido."""
+"""Leitura de extratos XLSX/CSV com adaptadores e mapeamento explícito."""
 
 import base64
 import binascii
 import csv
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -59,8 +59,17 @@ class Statement:
     account: str
     movements: list[Movement]
 
+    bank_code: str = "033"
+    parser_version: str = "santander-tabular-v1"
+    source_order: str = "descending"
+    warnings: list[str] = field(default_factory=list)
+
     def summary(self):
         return {
+            "bank_code": self.bank_code,
+            "parser_version": self.parser_version,
+            "source_order": self.source_order,
+            "warnings": self.warnings,
             "branch": self.branch,
             "account": self.account,
             "period_start": min(row.posted_on for row in self.movements),
@@ -92,7 +101,7 @@ def money(value):
     return result.quantize(Decimal("0.01"))
 
 
-def parse_statement(file_name, encoded):
+def read_table(file_name, encoded):
     try:
         raw = base64.b64decode(encoded, validate=True)
     except (ValueError, binascii.Error) as error:
@@ -108,10 +117,10 @@ def parse_statement(file_name, encoded):
             book = load_workbook(io.BytesIO(raw), read_only=True, data_only=False)
             try:
                 if len(book.worksheets) != 1:
-                    raise ValueError("Use um extrato Santander com uma única aba.")
+                    raise ValueError("Use uma planilha com uma única aba.")
                 sheet = book.active
-                if sheet.max_row > 10003 or sheet.max_column > 20:
-                    raise ValueError("O extrato excede 10.000 movimentos ou 20 colunas.")
+                if sheet.max_row > 10100 or sheet.max_column > 50:
+                    raise ValueError("O extrato excede 10.000 movimentos ou 50 colunas.")
                 rows = []
                 for row in sheet.iter_rows():
                     if any(cell.data_type == "f" for cell in row):
@@ -124,20 +133,45 @@ def parse_statement(file_name, encoded):
                 content = raw.decode("utf-8-sig")
             except UnicodeDecodeError:
                 content = raw.decode("cp1252")
-            sample = "".join(content.splitlines(keepends=True)[2:22])
-            dialect = csv.Sniffer().sniff(sample[:10000], delimiters=";,\t")
+            sample = "".join(content.splitlines(keepends=True)[:30])
+            try:
+                dialect = csv.Sniffer().sniff(sample[:10000], delimiters=";,\t")
+            except csv.Error:
+                header = max(
+                    content.splitlines(),
+                    key=lambda line: max(line.count(d) for d in ";,\t"),
+                    default="",
+                )
+                delimiter = max(";,\t", key=header.count)
+                dialect = csv.excel()
+                dialect.delimiter = delimiter
             rows = list(csv.reader(io.StringIO(content), dialect))
-            if len(rows) > 10003:
+            if len(rows) > 10100:
                 raise ValueError("O extrato excede 10.000 movimentos.")
         else:
-            raise ValueError("Envie XLSX ou CSV no layout Santander validado.")
+            raise ValueError("Envie um extrato em XLSX ou CSV.")
     except ValueError:
         raise
     except Exception as error:
         raise ValueError("Não foi possível ler o extrato.") from error
 
+    if any(len(row) > 50 for row in rows):
+        raise ValueError("O extrato excede 50 colunas.")
+    return raw, rows
+
+
+def parse_statement(file_name, encoded, mapping=None, manual_account=None):
+    raw, rows = read_table(file_name, encoded)
+    from app.statement_mapping import bradesco, mapped_statement
+
+    if mapping is not None:
+        return mapped_statement(raw, rows, mapping, manual_account)
+    if any("BRADESCO NET EMPRESA" in str(value).upper() for row in rows[:20] for value in row):
+        return bradesco(raw, rows)
     if len(rows) < 4 or len(rows[0]) < 4 or len(rows[2]) < 4:
-        raise ValueError("O arquivo não corresponde ao layout Santander esperado.")
+        raise ValueError(
+            "Formato não reconhecido automaticamente. Use Mapear colunas para associar os campos."
+        )
     first, header = rows[0], rows[2]
     if (
         str(first[0]).strip().upper() != "AGENCIA"
@@ -151,7 +185,9 @@ def parse_statement(file_name, encoded):
             and str(header[4]).strip().lower() != "saldo (r$)"
         )
     ):
-        raise ValueError("Layout não reconhecido. Use o extrato exportado do Santander.")
+        raise ValueError(
+            "Formato não reconhecido automaticamente. Use Mapear colunas para associar os campos."
+        )
     branch, account = digits(first[1]), digits(first[3])
     if not branch or not account:
         raise ValueError("O cabeçalho não informa agência e conta.")
@@ -187,6 +223,8 @@ def parse_statement(file_name, encoded):
             raise ValueError(f"Linha {number}: {error}") from error
     if not movements:
         raise ValueError("O extrato não contém movimentos.")
+    if len(movements) > 10000:
+        raise ValueError("O extrato excede 10.000 movimentos.")
     descending = all(
         current.posted_on >= following.posted_on
         for current, following in zip(movements, movements[1:])

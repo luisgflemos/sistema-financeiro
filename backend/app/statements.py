@@ -15,7 +15,8 @@ from sqlalchemy import text
 
 from app.catalog import lock_organization
 from app.statement_dedup import classify_rows
-from app.statement_parser import digits, parse_statement
+from app.statement_mapping import ColumnMapping, label
+from app.statement_parser import digits, parse_statement, read_table
 
 router = APIRouter(prefix="/organizations/{organization_id}/statements", tags=["Extratos"])
 
@@ -27,6 +28,7 @@ class StatementUpload(BaseModel):
     account_id: UUID | None = None
     decisions: dict[str, Literal["new", "skip"]] = Field(default_factory=dict, max_length=10000)
     selected_dates: list[date] | None = Field(default=None, max_length=10000)
+    mapping: ColumnMapping | None = None
 
 
 class StatementBatch(BaseModel):
@@ -49,7 +51,7 @@ def same_account(account, statement):
     branch = digits(account.get("branch")).lstrip("0") or "0"
     number = digits(account.get("account_number")) + digits(account.get("account_digit"))
     return (
-        account.get("bank_code") == "033"
+        account.get("bank_code") == statement.bank_code
         and account.get("currency") == "BRL"
         and branch == (statement.branch.lstrip("0") or "0")
         and (number.lstrip("0") or "0") == (statement.account.lstrip("0") or "0")
@@ -131,7 +133,8 @@ def build_preview(connection, organization_id, payload, check_duplicates=True):
     output, internal, total_bytes, total_rows = [], [], 0, 0
     for index, upload in enumerate(payload.files):
         try:
-            statement = parse_statement(upload.file_name, upload.content)
+            manual = next((a for a in accounts if a["id"] == upload.account_id), None)
+            statement = parse_statement(upload.file_name, upload.content, upload.mapping, manual)
         except ValueError as error:
             raise HTTPException(422, f"{upload.file_name}: {error}") from error
         total_bytes += len(statement.raw)
@@ -242,6 +245,9 @@ def build_preview(connection, organization_id, payload, check_duplicates=True):
                         "signature": row["signature"],
                         "previous_signature": row["previous_signature"],
                         "next_signature": row["next_signature"],
+                        "statement_order": statement.source_order,
+                        "parser_version": statement.parser_version,
+                        "column_mapping": upload.mapping.model_dump() if upload.mapping else None,
                     }
                 )
             batch_rows[(*file_key, row["row"])] = (
@@ -343,7 +349,7 @@ def commit(organization_id: UUID, payload: StatementBatch, request: Request):
                     organization_id, batch_id, bank_account_id, file_name, sha256, format,
                     storage_key, period_start, period_end, parser_version, generation
                 ) VALUES (:org, :batch, :account, :name, :hash, :format,
-                    :storage, :start, :end, 'santander-tabular-v1', :generation) RETURNING id
+                    :storage, :start, :end, :parser, :generation) RETURNING id
             """),
                 {
                     "org": organization_id,
@@ -351,6 +357,7 @@ def commit(organization_id: UUID, payload: StatementBatch, request: Request):
                     "account": account["id"],
                     "name": upload.file_name,
                     "hash": statement.digest,
+                    "parser": statement.parser_version,
                     "format": upload.file_name.rsplit(".", 1)[-1].upper(),
                     "storage": "database:" + statement.digest,
                     "start": result["files"][file_index]["period_start"],
@@ -496,3 +503,63 @@ def statement_history(organization_id: UUID, request: Request):
             {"org": organization_id},
         ).mappings()
         return [dict(row) for row in rows]
+
+
+@router.post("/layout")
+def inspect_layout(
+    organization_id: UUID, upload: StatementUpload, request: Request, offset: int = 0
+):
+    if offset < 0 or offset > 10100:
+        raise HTTPException(422, "Escolha uma linha válida para a prévia.")
+    with request.app.state.database.connect() as connection:
+        if not connection.scalar(
+            text("SELECT 1 FROM organizations WHERE id=:org"), {"org": organization_id}
+        ):
+            raise HTTPException(404, "Organização não encontrada.")
+        accounts = [
+            dict(r)
+            for r in connection.execute(
+                text(
+                    "SELECT * FROM bank_accounts WHERE organization_id=:org AND active AND currency='BRL' ORDER BY label"
+                ),
+                {"org": organization_id},
+            ).mappings()
+        ]
+    try:
+        _, rows = read_table(upload.file_name, upload.content)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    recognized, issue = False, None
+    try:
+        parse_statement(upload.file_name, upload.content)
+        recognized = True
+    except ValueError as error:
+        issue = str(error)
+    header = next((i for i, r in enumerate(rows[:60]) if any(label(v) == "DATA" for v in r)), 0)
+    columns = max((len(r) for r in rows), default=0)
+    return {
+        "recognized": recognized,
+        "issue": issue,
+        "total_rows": len(rows),
+        "suggested_first_row": header + 2,
+        "headers": [str(v or "") for v in rows[header]] if rows else [],
+        "column_count": columns,
+        "rows": [
+            {
+                "row": i + 1,
+                "values": [
+                    v.isoformat() if isinstance(v, date) else str(v) if v is not None else ""
+                    for v in row
+                ],
+            }
+            for i, row in enumerate(rows)
+            if offset <= i < offset + 40
+        ],
+        "accounts": [
+            {
+                "value": str(a["id"]),
+                "label": f"{a['label']} · Banco {a['bank_code']} · Ag. {a['branch']} · Conta {a['account_number']}-{a['account_digit'] or ''}",
+            }
+            for a in accounts
+        ],
+    }

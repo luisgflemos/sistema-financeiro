@@ -70,3 +70,11 @@
 ## Primeiro comando recomendado ao Codex
 
 > Leia AGENTS.md, PRD.md, REGRAS_NEGOCIO.md, BANCO_DADOS.md e ROADMAP.md. Inicialize a base do projeto (frontend React/TypeScript, API FastAPI, PostgreSQL e migrações), crie cadastros fundamentais e fluxo de importação de extratos com prévia, preservação do bruto e idempotência. Não implemente automações de alto risco nem invente layouts bancários. Crie testes e demonstre um fluxo local funcional com dados sintéticos. Registre escolhas e itens pendentes.
+
+
+### Correção multibanco — dezembro/2026
+
+- Adaptador Bradesco Net Empresa XLSX/CSV, com saldos, totais e seções repetidas conferidos.
+- Alternativa de mapeamento explícito para outros extratos tabulares XLSX/CSV, com prévia, conta e intervalo de linhas.
+- Ordem original crescente/decrescente preservada no cálculo do saldo; datas escolhidas antes da deduplicação.
+- Testes usam apenas arquivos sintéticos.

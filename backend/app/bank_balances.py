@@ -38,14 +38,20 @@ def signed(row):
     return row["amount"] if row["direction"] == "CREDIT" else -row["amount"]
 
 
+def source_key(row):
+    ascending = (
+        row.get("source_kind") == "identified_history" or row.get("statement_order") == "ascending"
+    )
+    return row["source_row"] if ascending else -row["source_row"]
+
+
 def order_day(rows, balance):
     """Preservar a ordem de cada arquivo; encadear arquivos só quando inequívoco."""
     groups = defaultdict(list)
     for row in rows:
         groups[str(row["import_file_id"])].append(row)
     for group in groups.values():
-        historical = all(r.get("source_kind") == "identified_history" for r in group)
-        group.sort(key=lambda r: r["source_row"] if historical else -r["source_row"])
+        group.sort(key=source_key)
     pending = sorted(
         groups.values(), key=lambda g: (str(g[0]["file_created_at"]), str(g[0]["import_file_id"]))
     )
@@ -90,7 +96,7 @@ def build_ledger(account, movements, events):
             and not any(r.get("source_kind") == "identified_history" for r in rows)
         ):
             prefix = ZERO
-            for first in sorted(rows, key=lambda r: -r["source_row"]):
+            for first in sorted(rows, key=source_key):
                 prefix += signed(first)
                 if first["bank_balance"] is not None:
                     break
@@ -106,7 +112,7 @@ def build_ledger(account, movements, events):
             heads = {}
             for row in rows:
                 file = row["import_file_id"]
-                if file not in heads or row["source_row"] > heads[file]["source_row"]:
+                if file not in heads or source_key(row) < source_key(heads[file]):
                     heads[file] = row
             valid = []
             for opening in {r["bank_balance"] - signed(r) for r in heads.values()}:
@@ -276,6 +282,7 @@ def data(connection, org, identifier=None):
             text("""SELECT t.id,t.account_id,t.import_file_id,t.source_row,t.posted_on,
         t.direction,t.amount,t.raw_description,t.raw_payload->>'saldo' AS bank_balance,
         t.raw_payload->>'source_kind' AS source_kind,
+        t.raw_payload->>'statement_order' AS statement_order,
         f.file_name,b.created_at AS file_created_at
         FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
         JOIN import_files f ON f.id=t.import_file_id
