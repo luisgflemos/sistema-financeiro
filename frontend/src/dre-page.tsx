@@ -42,6 +42,7 @@ type Tree = {
   label: string;
   kind: string;
   children: Tree[];
+  nature?: "REVENUE" | "EXPENSE";
   components?: string[];
   base_ref?: string;
   column_ref?: string;
@@ -844,6 +845,9 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                         className={
                           "dre-row-" +
                           r.kind +
+                          (r.kind !== "total" && r.nature
+                            ? " dre-nature-" + r.nature.toLowerCase()
+                            : "") +
                           (dropTarget ===
                           "rows" +
                             layout.rows.findIndex(

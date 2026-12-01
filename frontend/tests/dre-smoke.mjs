@@ -286,6 +286,21 @@ try {
   await table
     .getByText("Receita Sintética detalhado", { exact: true })
     .waitFor();
+  const rowBackground = async (selector) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+  assert.equal(
+    await rowBackground(".dre-nature-revenue th"),
+    "rgb(238, 250, 242)",
+  );
+  assert.equal(
+    await rowBackground(".dre-nature-expense td"),
+    "rgb(255, 241, 242)",
+  );
+  assert.equal(await rowBackground(".dre-row-total th"), "rgb(11, 31, 59)");
+
   await drag(
     fields.getByRole("button", { name: "Adicionar Loja Alfa", exact: true }),
     page.getByLabel("Filtros da DRE", { exact: true }),

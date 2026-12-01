@@ -47,9 +47,9 @@ def source():
         ],
         "catalogs": {
             "categories": [
-                {"id": "revenue", "name": "Receita"},
-                {"id": "tax", "name": "Impostos"},
-                {"id": "payroll", "name": "Pessoal"},
+                {"id": "revenue", "name": "Receita", "kind": "REVENUE"},
+                {"id": "tax", "name": "Impostos", "kind": "EXPENSE"},
+                {"id": "payroll", "name": "Pessoal", "kind": "EXPENSE"},
             ],
             "subcategories": [
                 {"id": "sales", "name": "Vendas", "category_id": "revenue"},
@@ -265,3 +265,26 @@ def test_category_children_cover_unclassified_values_and_totals_count_once():
     assert result["values"]["partial"]["all"] == "230.00"
     assert result["values"]["unclassified"]["all"] == "20.00"
     assert any(node["label"] == "Sem subclassificação" for node in result["rows"][0]["children"])
+
+
+def test_row_nature_uses_category_metadata_and_does_not_style_totals():
+    data = source()
+    data["rows"][0]["months"] = {"2026-01-01": "-10.00"}
+    data["rows"][3]["months"] = {"2026-01-01": "0.00"}
+    result = matrix(
+        data,
+        Layout.model_validate(
+            {
+                "rows": [
+                    member("r", "category", "revenue"),
+                    member("e", "category", "payroll"),
+                    {"id": "t", "kind": "total", "label": "Total", "refs": ["r", "e"]},
+                ]
+            }
+        ),
+    )
+    assert result["rows"][0]["nature"] == "REVENUE"
+    assert result["rows"][0]["children"][0]["nature"] == "REVENUE"
+    assert result["rows"][1]["nature"] == "EXPENSE"
+    assert result["rows"][1]["children"][0]["nature"] == "EXPENSE"
+    assert "nature" not in result["rows"][2]

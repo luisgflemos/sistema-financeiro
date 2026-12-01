@@ -667,3 +667,12 @@
     font-size: 13px;
   }
 }
+
+.dre-matrix .dre-nature-revenue > td,
+.dre-matrix .dre-nature-revenue > th:first-child {
+  background: #eefaf2;
+}
+.dre-matrix .dre-nature-expense > td,
+.dre-matrix .dre-nature-expense > th:first-child {
+  background: #fff1f2;
+}

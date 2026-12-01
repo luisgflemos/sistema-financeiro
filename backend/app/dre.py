@@ -132,6 +132,7 @@ def matrix(source, layout):
             raise HTTPException(
                 422, "Um filtro não pertence ao histórico ou aos cadastros desta organização."
             )
+    category_natures = {str(row["id"]): row.get("kind") for row in source["catalogs"]["categories"]}
     selected = {
         i
         for i, r in enumerate(facts)
@@ -154,6 +155,20 @@ def matrix(source, layout):
                 "children": [],
                 "indices": subset,
             }
+            category = (
+                value
+                if dimension == "category"
+                else parents.get(value)
+                if dimension == "subcategory"
+                else None
+            )
+            nature = category_natures.get(category)
+            if nature is None:
+                natures = {category_natures.get(facts[i]["category"]) for i in subset}
+                if len(natures) == 1:
+                    nature = natures.pop()
+            if nature in {"REVENUE", "EXPENSE"}:
+                node["nature"] = nature
             if identifier in lookup:
                 raise HTTPException(422, "Identificação de campo repetida.")
             lookup[identifier] = node
@@ -349,6 +364,14 @@ def matrix(source, layout):
 
 def calculate(connection, org, layout):
     source = monitor_report(connection, org, layout.start, layout.end, None, None, None, None, None)
+    natures = {
+        str(row["id"]): row["kind"]
+        for row in connection.execute(
+            text("SELECT id,kind FROM categories WHERE organization_id=:org"), {"org": org}
+        ).mappings()
+    }
+    for category in source["catalogs"]["categories"]:
+        category["kind"] = natures.get(str(category["id"]))
     return matrix(source, layout)
 
 
