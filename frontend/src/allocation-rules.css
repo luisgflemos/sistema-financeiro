@@ -248,3 +248,15 @@
 .allocation-form-grid {
   align-items: start;
 }
+
+.allocation-scope-assigned {
+  display: block;
+  color: #64748b;
+  font-size: 0.75rem;
+  margin-top: 0.15rem;
+}
+.allocation-scope-options label:has(input:disabled) {
+  color: #64748b;
+  background: #f3f5f8;
+  border-radius: 0.35rem;
+}

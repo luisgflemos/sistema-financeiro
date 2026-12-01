@@ -86,6 +86,39 @@ def test_related_scopes_multiple_selection_conflicts_and_original_origin(stateme
         json={**rule, "name": "Conflito secundário", "scopes": [scopes[1]]},
     )
     assert duplicate.status_code == 409, duplicate.text
+    # Whole-classification and child scopes overlap in both directions.
+    for conflict_scope in [
+        {"category_id": values["category_id"]},
+        {"category_id": category, "subcategory_id": sub},
+    ]:
+        conflict = client.post(
+            base + "/allocation-rules",
+            json={**rule, "name": "Conflito abrangente", "scopes": [conflict_scope]},
+        )
+        assert conflict.status_code == 409, conflict.text
+        assert rule["name"] in conflict.json()["detail"]
+    # A sibling still has its own independent criterion; inactive rules release their scope.
+    sibling = save_rule(
+        client,
+        base,
+        {
+            **rule,
+            "name": "Irma livre",
+            "scopes": [{"category_id": values["category_id"], "subcategory_id": extra_sub}],
+        },
+    )
+    save_rule(
+        client,
+        base,
+        {
+            **rule,
+            "scopes": [{"category_id": values["category_id"], "subcategory_id": extra_sub}],
+            "id": sibling["id"],
+            "expected_version": sibling["version"],
+            "active": False,
+        },
+    )
+
     command = {**period, "token": preview["token"], "request_key": str(uuid4())}
     applied = client.post(base + "/allocation-rules/apply", json=command)
     assert applied.status_code == 200, applied.text
@@ -96,7 +129,7 @@ def test_related_scopes_multiple_selection_conflicts_and_original_origin(stateme
         for r in after["catalogs"]["source_relations"]
         if r["source_center_id"] == values["cost_center_id"]
     } == {values["subcategory_id"], extra_sub, sub}
-    assert len(after["rules"]) == 1 and after["rules"][0]["config"]["scopes"] == scopes
+    assert next(r for r in after["rules"] if r["id"] == saved["id"])["config"]["scopes"] == scopes
     save_rule(
         client,
         base,

@@ -23,6 +23,7 @@ const normalized = (value: string) =>
 
 export function AllocationScopePicker({
   origin,
+  occupied,
   categories,
   subcategories,
   relations,
@@ -30,6 +31,7 @@ export function AllocationScopePicker({
   onChange,
 }: {
   origin: string;
+  occupied: (AllocationScope & { name: string })[];
   categories: Entry[];
   subcategories: Entry[];
   relations: SourceRelation[];
@@ -49,6 +51,15 @@ export function AllocationScopePicker({
   const availableSubs = subcategories.filter(
     (s) => s.active && source.some((r) => r.subcategory_id === s.id),
   );
+  const owner = (s: Entry) =>
+    occupied.find(
+      (v) =>
+        v.category_id === s.category_id &&
+        (!v.subcategory_id || v.subcategory_id === s.id),
+    );
+  const freeSubs = availableSubs.filter((s) => !owner(s));
+  const freeCategory = (id: string) =>
+    freeSubs.some((s) => s.category_id === id);
   const [selectedCategories, setSelectedCategories] = useState([
     ...new Set(value.map((s) => s.category_id)),
   ]);
@@ -83,7 +94,7 @@ export function AllocationScopePicker({
     const scopes: AllocationScope[] = [];
     for (const category of nextCategories) {
       const all = availableSubs.filter((s) => s.category_id === category);
-      const selected = all.filter((s) => nextSubs.includes(s.id));
+      const selected = all.filter((s) => nextSubs.includes(s.id) && !owner(s));
       if (!selected.length) {
         onChange([]);
         return;
@@ -102,9 +113,7 @@ export function AllocationScopePicker({
   }
   function toggleCategory(id: string) {
     const removing = selectedCategories.includes(id);
-    const subs = availableSubs
-      .filter((s) => s.category_id === id)
-      .map((s) => s.id);
+    const subs = freeSubs.filter((s) => s.category_id === id).map((s) => s.id);
     update(
       removing
         ? selectedCategories.filter((v) => v !== id)
@@ -136,17 +145,20 @@ export function AllocationScopePicker({
         <div className="actions">
           <button
             type="button"
-            disabled={!categoryRows.length}
+            disabled={!categoryRows.some((c) => freeCategory(c.id))}
             onClick={() => {
               const added = categoryRows
-                .filter((c) => !selectedCategories.includes(c.id))
+                .filter(
+                  (c) =>
+                    freeCategory(c.id) && !selectedCategories.includes(c.id),
+                )
                 .map((c) => c.id);
               update(
                 [...selectedCategories, ...added],
                 [
                   ...new Set([
                     ...selectedSubs,
-                    ...availableSubs
+                    ...freeSubs
                       .filter((s) => added.includes(s.category_id!))
                       .map((s) => s.id),
                   ]),
@@ -169,10 +181,26 @@ export function AllocationScopePicker({
             <label key={c.id}>
               <input
                 type="checkbox"
+                disabled={!freeCategory(c.id)}
                 checked={selectedCategories.includes(c.id)}
                 onChange={() => toggleCategory(c.id)}
               />
-              {c.name}
+              <span>
+                {c.name}
+                {!freeCategory(c.id) && (
+                  <small className="allocation-scope-assigned">
+                    Já definida em:{" "}
+                    {[
+                      ...new Set(
+                        availableSubs
+                          .filter((s) => s.category_id === c.id)
+                          .map((s) => owner(s)?.name)
+                          .filter(Boolean),
+                      ),
+                    ].join(" · ")}
+                  </small>
+                )}
+              </span>
             </label>
           ))}
           {!categoryRows.length && (
@@ -201,10 +229,13 @@ export function AllocationScopePicker({
         <div className="actions">
           <button
             type="button"
-            disabled={!subRows.length}
+            disabled={!subRows.some((s) => !owner(s))}
             onClick={() =>
               update(selectedCategories, [
-                ...new Set([...selectedSubs, ...subRows.map((s) => s.id)]),
+                ...new Set([
+                  ...selectedSubs,
+                  ...subRows.filter((s) => !owner(s)).map((s) => s.id),
+                ]),
               ])
             }
           >
@@ -231,6 +262,7 @@ export function AllocationScopePicker({
                       <input
                         type="checkbox"
                         aria-label={s.name + " · " + c.name}
+                        disabled={Boolean(owner(s))}
                         checked={selectedSubs.includes(s.id)}
                         onChange={() =>
                           update(
@@ -241,7 +273,14 @@ export function AllocationScopePicker({
                           )
                         }
                       />
-                      {s.name}
+                      <span>
+                        {s.name}
+                        {owner(s) && (
+                          <small className="allocation-scope-assigned">
+                            Já definida em: {owner(s)!.name}
+                          </small>
+                        )}
+                      </span>
                     </label>
                   ))}
                 </div>

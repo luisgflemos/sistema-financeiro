@@ -659,6 +659,23 @@ export function AllocationRulesPage({
               <AllocationScopePicker
                 key={(form.id ?? "new") + ":" + form.source_center_id}
                 origin={form.source_center_id}
+                occupied={data.rules
+                  .filter(
+                    (r) =>
+                      r.active &&
+                      r.id !== form.id &&
+                      r.config.source_center_id === form.source_center_id,
+                  )
+                  .flatMap((r) =>
+                    (
+                      r.config.scopes ?? [
+                        {
+                          category_id: r.config.category_id,
+                          subcategory_id: r.config.subcategory_id,
+                        },
+                      ]
+                    ).map((scope) => ({ ...scope, name: r.config.name })),
+                  )}
                 categories={data.catalogs.categories}
                 subcategories={data.catalogs.subcategories}
                 relations={data.catalogs.source_relations}

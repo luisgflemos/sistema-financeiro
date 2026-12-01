@@ -142,6 +142,22 @@ try {
     .click();
   await modal.waitFor({ state: "hidden" });
   await page
+    .getByRole("button", { name: "Novo Critério", exact: true })
+    .click();
+  await choose("Centro de Custos de Origem", "Compartilhado Matriz");
+  assert.equal(
+    await modal
+      .getByRole("checkbox", { name: /Operacional Sintética/ })
+      .isDisabled(),
+    true,
+  );
+  await modal.getByText("Já definida em:", { exact: false }).waitFor();
+  await page.screenshot({
+    path: "import-layout-allocation-occupied.png",
+    fullPage: true,
+  });
+  await modal.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page
     .getByRole("button", { name: "Aplicar ao Histórico", exact: true })
     .click();
   const preview = page.getByRole("dialog", {

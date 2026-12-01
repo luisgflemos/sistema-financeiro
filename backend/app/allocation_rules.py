@@ -507,10 +507,15 @@ def save(organization_id: UUID, payload: Rule, request: Request):
                 )
                 for s in scope_values(existing)
             }
-            if payload.active and selected & occupied:
+            if payload.active and any(
+                category == other_category
+                and (sub is None or other_sub is None or sub == other_sub)
+                for category, sub in selected
+                for other_category, other_sub in occupied
+            ):
                 raise HTTPException(
                     409,
-                    "Já existe um critério ativo para um dos escopos selecionados nesta origem.",
+                    f"Uma das despesas desta origem já está definida no critério {existing['config']['name']}. Edite o critério existente ou escolha despesas livres.",
                 )
         version = (previous["version"] if previous else 0) + 1
         params = {
