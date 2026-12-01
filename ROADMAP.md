@@ -98,3 +98,5 @@ DRE: expansão de despesas em grupos de apropriação direta e de rateio com sub
 Histórico: indicador Rateado e consulta Visualizar Rateio dentro do movimento, com origem/destinos, base congelada, percentuais, valores e exceções. Somente aplicações vigentes, com consulta isolada por organização e sem recalcular os critérios.
 
 DRE: totalizações intencionais com bordas contínuas e sombra discreta nas linhas e colunas, preservando as cores por natureza e a leitura dos cruzamentos.
+
+DRE: visualização em tela inteira com botão à esquerda do título e saída por botão/Esc; matriz ocupa a área útil, sem controles de montagem, preservando filtros e modelo. Navegação por teclado e restauração da página validadas.

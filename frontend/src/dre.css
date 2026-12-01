@@ -754,3 +754,51 @@
     0 -2px 3px #0b1f3b12,
     0 3px 5px #0b1f3b24;
 }
+
+.dre-result > header > .dre-view-toggle {
+  margin: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.dre-view-toggle .row-action-button {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 4px;
+}
+.dre-result.is-full-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+.dre-result.is-full-view > header {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+.dre-result.is-full-view .dre-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+}
+.dre-result.is-full-view .dre-add-row,
+.dre-result.is-full-view .dre-add-column,
+.dre-result.is-full-view .dre-total-add,
+.dre-result.is-full-view .dre-node-actions,
+.dre-result.is-full-view .dre-percent-link,
+.dre-result.is-full-view .dre-row-heading small,
+.dre-result.is-full-view .dre-empty-column {
+  display: none;
+}
+.dre-result.is-full-view .dre-node-label {
+  cursor: default;
+}

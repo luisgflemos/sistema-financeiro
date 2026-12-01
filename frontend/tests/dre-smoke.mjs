@@ -439,6 +439,42 @@ try {
     false,
   );
   await page.screenshot({ path: "import-layout-dre.png", fullPage: true });
+  const originalTotals = await page.locator(".dre-row-total").allTextContents();
+  const originalOverflow = await page.evaluate(
+    () => document.body.style.overflow,
+  );
+  await page
+    .getByRole("button", {
+      name: "Visualizar DRE em Tela Inteira",
+      exact: true,
+    })
+    .click();
+  const full = page.getByRole("dialog", {
+    name: "DRE em Tela Inteira",
+    exact: true,
+  });
+  await full.waitFor();
+  const box = await full.boundingBox();
+  assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 1440, 1000]);
+  assert.equal(await full.locator(".dre-add-column").isVisible(), false);
+  assert.equal(await full.locator(".dre-add-row").isVisible(), false);
+  assert.equal(await full.locator('[draggable="true"]').count(), 0);
+  assert.deepEqual(
+    await full.locator(".dre-row-total").allTextContents(),
+    originalTotals,
+  );
+  await full
+    .getByRole("button", { name: "Expandir tudo", exact: true })
+    .click();
+  await page.screenshot({ path: "import-layout-dre-fullscreen.png" });
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".dre-result.is-full-view").count(), 0);
+  assert.equal(
+    await page.evaluate(() => document.body.style.overflow),
+    originalOverflow,
+  );
+  assert.equal(await nav.isVisible(), true);
+
   await nav
     .getByRole("button", { name: "Fluxo de Caixa", exact: true })
     .click();
@@ -460,6 +496,27 @@ try {
       .evaluate((el) => el.scrollWidth > el.clientWidth + 2),
     false,
   );
+  await page
+    .getByRole("button", {
+      name: "Visualizar DRE em Tela Inteira",
+      exact: true,
+    })
+    .click();
+  const mobileFull = page.getByRole("dialog", {
+    name: "DRE em Tela Inteira",
+    exact: true,
+  });
+  await mobileFull.waitFor();
+  const mobileBox = await mobileFull.boundingBox();
+  assert.deepEqual(
+    [mobileBox.x, mobileBox.y, mobileBox.width, mobileBox.height],
+    [0, 0, 390, 844],
+  );
+  await page.screenshot({ path: "import-layout-dre-fullscreen-mobile.png" });
+  await mobileFull
+    .getByRole("button", { name: "Sair da Tela Inteira (Esc)", exact: true })
+    .click();
+  assert.equal(await page.locator(".dre-result.is-full-view").count(), 0);
   console.log(
     "DRE direct matrix drag/drop, flat fields, in-place totals, filters, percentages and saved models passed",
   );

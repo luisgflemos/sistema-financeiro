@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ActionButton } from "./action-button";
 import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
@@ -15,6 +16,8 @@ import {
   Building2,
   Layers,
   Check,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import "./dre.css";
 
@@ -104,6 +107,8 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   const [fieldTab, setFieldTab] = useState<"category" | "center" | "month">(
     "category",
   );
+  const resultRef = useRef<HTMLElement>(null);
+  const [fullView, setFullView] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>(fresh);
   const [refresh, setRefresh] = useState(0);
@@ -126,6 +131,66 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   const [editSearch, setEditSearch] = useState("");
   const [requestKey, setRequestKey] = useState(uid);
   useEffect(() => {
+    if (!fullView) return;
+    const section = resultRef.current;
+    if (!section) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const hidden: { element: HTMLElement; inert: boolean }[] = [];
+    let current: HTMLElement | null = section;
+    while (current?.parentElement) {
+      for (const sibling of current.parentElement.children) {
+        if (sibling !== current && sibling instanceof HTMLElement) {
+          hidden.push({ element: sibling, inert: sibling.inert });
+          sibling.inert = true;
+        }
+      }
+      current = current.parentElement;
+    }
+    document.body.style.overflow = "hidden";
+    section.querySelector<HTMLElement>(".dre-view-toggle button")?.focus();
+    function keydown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFullView(false);
+      }
+      if (event.key === "Tab") {
+        const items = Array.from(
+          section!.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
+          ),
+        ).filter((el) => el.getClientRects().length > 0);
+        const first = items[0],
+          last = items[items.length - 1];
+        if (
+          event.shiftKey &&
+          (document.activeElement === first ||
+            !section!.contains(document.activeElement))
+        ) {
+          event.preventDefault();
+          last?.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last ||
+            !section!.contains(document.activeElement))
+        ) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+    document.addEventListener("keydown", keydown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.body.style.overflow = previousOverflow;
+      hidden.forEach(({ element, inert }) => {
+        element.inert = inert;
+      });
+      previousFocus?.focus();
+    };
+  }, [fullView]);
+  useEffect(() => {
+    setFullView(false);
     setLayout(fresh());
     setReport(null);
     setModel(null);
@@ -447,6 +512,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
     change({ ...layout, [axis]: next });
   }
   function targetProps(target: Axis | "filters", index?: number) {
+    if (fullView) return {};
     return {
       onDragOver: (e: React.DragEvent) => {
         e.preventDefault();
@@ -692,11 +758,26 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             </p>
           ))}
           <section
-            className="panel dre-result"
-            aria-label="Matriz da DRE"
+            ref={resultRef}
+            className={"panel dre-result" + (fullView ? " is-full-view" : "")}
+            role={fullView ? "dialog" : undefined}
+            aria-modal={fullView ? true : undefined}
+            aria-label={fullView ? "DRE em Tela Inteira" : "Matriz da DRE"}
             aria-busy={loading}
           >
             <header>
+              <span className="dre-view-toggle">
+                <ActionButton
+                  label={
+                    fullView
+                      ? "Sair da Tela Inteira (Esc)"
+                      : "Visualizar DRE em Tela Inteira"
+                  }
+                  icon={fullView ? Minimize2 : Maximize2}
+                  tooltipAlign="start"
+                  onClick={() => setFullView((v) => !v)}
+                />
+              </span>
               <strong>{name || "DRE"}</strong>
               <span>
                 {loading ? "Atualizando…" : "Soma dos valores realizados · BRL"}
@@ -775,19 +856,23 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                             <button
                               type="button"
                               className="dre-node-label"
-                              draggable={!!owner("columns", c)}
+                              draggable={!fullView && !!owner("columns", c)}
                               title={
                                 c.components?.length
                                   ? "Composição: " + c.components.join(" + ")
-                                  : "Arraste para reordenar. Alt + setas também move."
+                                  : fullView
+                                    ? undefined
+                                    : "Arraste para reordenar. Alt + setas também move."
                               }
                               onDragStart={(e) => {
                                 const item = owner("columns", c);
-                                if (item) dragged(e, item, "columns");
+                                if (item && !fullView)
+                                  dragged(e, item, "columns");
                               }}
                               onKeyDown={(e) => {
                                 const item = owner("columns", c);
-                                if (item) moveKey(e, "columns", item);
+                                if (item && !fullView)
+                                  moveKey(e, "columns", item);
                               }}
                             >
                               {c.label}
@@ -917,22 +1002,24 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                             <button
                               type="button"
                               className="dre-node-label"
-                              draggable={r.depth === 0 && !!owner("rows", r)}
+                              draggable={
+                                !fullView && r.depth === 0 && !!owner("rows", r)
+                              }
                               title={
                                 r.components?.length
                                   ? "Composição: " + r.components.join(" + ")
-                                  : r.depth === 0
+                                  : r.depth === 0 && !fullView
                                     ? "Arraste para reordenar. Alt + setas também move."
                                     : undefined
                               }
                               onDragStart={(e) => {
                                 const item = owner("rows", r);
-                                if (item && r.depth === 0)
+                                if (item && r.depth === 0 && !fullView)
                                   dragged(e, item, "rows");
                               }}
                               onKeyDown={(e) => {
                                 const item = owner("rows", r);
-                                if (item && r.depth === 0)
+                                if (item && r.depth === 0 && !fullView)
                                   moveKey(e, "rows", item);
                               }}
                             >
