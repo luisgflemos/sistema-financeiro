@@ -131,6 +131,23 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
     ).one()
     assert original.amount == Decimal(30)
     assert client.get(base + "/transactions?state=all").json()["total"] == 4
+    # History remains searchable by both the original source and actual destinations.
+    for center in [values["cost_center_id"], *destinations]:
+        filtered = client.get(
+            base + "/transactions",
+            params={"cost_center_id": center, "query": tx["raw_description"]},
+        ).json()
+        assert filtered["total"] == 1 and filtered["rows"][0]["id"] == tx["id"]
+        selected = client.get(
+            base + "/transactions",
+            params={
+                "cost_center_id": center,
+                "query": tx["raw_description"],
+                "selection_only": True,
+            },
+        ).json()
+        assert selected["ids"] == [tx["id"]]
+
     report = client.get(base + "/financial-monitor", params=period).json()
     allocated = [r for r in report["rows"] if r.get("is_rateio")]
     assert len(allocated) == 2

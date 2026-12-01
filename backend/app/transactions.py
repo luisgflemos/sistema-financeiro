@@ -306,7 +306,9 @@ def list_transactions(
         AND (CAST(:category AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.category_id=:category))
         AND (CAST(:subcategory AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.subcategory_id=:subcategory))
         AND (CAST(:party AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.party_id=:party))
-        AND (CAST(:cost_center AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.cost_center_id=:cost_center))
+        AND (CAST(:cost_center AS uuid) IS NULL
+            OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.cost_center_id=:cost_center)
+            OR EXISTS(SELECT 1 FROM base_managerial_identifications bi WHERE bi.transaction_id=t.id AND bi.cost_center_id=:cost_center))
         AND (CAST(:start AS date) IS NULL OR t.posted_on >= :start)
         AND (CAST(:end AS date) IS NULL OR t.posted_on <= :end)
         AND (CAST(:direction AS text) IS NULL OR t.direction = :direction)

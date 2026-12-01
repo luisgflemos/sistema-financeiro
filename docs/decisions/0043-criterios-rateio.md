@@ -14,3 +14,5 @@ Na DRE, as parcelas distribuídas ficam na linha sintética **Rateio**, após as
 ## Seleção por origem e múltiplos escopos
 
 A escolha da origem limita as classificações/subclassificações aos movimentos realizados identificados nessa origem, antes dos rateios, incluindo distribuições por recebimento. O operador pode selecionar uma, várias ou todas, em um único critério. Escopos são preservados em `config.scopes` nas versões existentes, mantendo compatibilidade com cadastros de escopo único. Validação e detecção de conflitos abrangem todos os escopos sob o bloqueio da organização. Trocar a origem limpa escolhas anteriores; a base histórica de distribuição continua independente do escopo de origem.
+
+Histórico: o filtro de centro de custos inclui tanto a origem preservada em base_managerial_identifications quanto os destinos efetivos. A busca e seleção mantêm um registro por movimento bancário, sem alterar os agregados da DRE ou duplicar valores.
