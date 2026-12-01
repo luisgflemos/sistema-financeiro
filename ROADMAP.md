@@ -96,3 +96,5 @@ Rateio histórico: resolução assistida de base zerada por parcela; confirmaç�
 DRE: expansão de despesas em grupos de apropriação direta e de rateio com subclassificações, ocultação de itens zerados no recorte e preservação das referências de totalizadores salvos. Selo Em uso e bloqueio padronizados também para centros e períodos.
 
 Histórico: indicador Rateado e consulta Visualizar Rateio dentro do movimento, com origem/destinos, base congelada, percentuais, valores e exceções. Somente aplicações vigentes, com consulta isolada por organização e sem recalcular os critérios.
+
+DRE: totalizações intencionais com bordas contínuas e sombra discreta nas linhas e colunas, preservando as cores por natureza e a leitura dos cruzamentos.

@@ -723,3 +723,34 @@
   background: #e9dcfa;
   color: #633497;
 }
+
+/* Frame intentional totals across every revenue, expense and allocation color. */
+.dre-matrix th.dre-col-total,
+.dre-matrix td.dre-col-total {
+  border-left: 2px solid #8fa5bf;
+  border-right: 2px solid #8fa5bf;
+  box-shadow:
+    inset 5px 0 7px -6px #0b1f3b80,
+    inset -5px 0 7px -6px #0b1f3b80;
+}
+.dre-matrix tbody td.dre-col-total {
+  background-image: linear-gradient(#0b1f3b08, #0b1f3b08);
+  font-weight: 750;
+}
+.dre-matrix .dre-row-total > * {
+  border-top: 2px solid #6883a3;
+  border-bottom: 2px solid #6883a3;
+  box-shadow:
+    0 -2px 3px #0b1f3b12,
+    0 3px 5px #0b1f3b24;
+}
+.dre-matrix .dre-row-total > th:first-child {
+  border-left: 3px solid #90a9c7;
+}
+.dre-matrix .dre-row-total td.dre-col-total {
+  box-shadow:
+    inset 5px 0 7px -6px #ffffff60,
+    inset -5px 0 7px -6px #ffffff60,
+    0 -2px 3px #0b1f3b12,
+    0 3px 5px #0b1f3b24;
+}
