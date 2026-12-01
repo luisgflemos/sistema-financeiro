@@ -90,3 +90,5 @@ Cadastro no Gerencial com origem e destinos livres, classificação inteira ou s
 Períodos navegáveis e personalizados, busca e conta, filtros recolhíveis por dimensões e data, indicadores de vencidos/hoje/a vencer/realizados/total, com dados calculados no servidor antes da paginação e seleção em lote limitada à consulta. Diário e vencimento original preservados.
 
 DRE: classificações já utilizadas ficam bloqueadas na lista de campos, com destaque verde e selo Em uso; clique, arraste e cargas de arraste antigas não repetem a linha. Remover a linha libera o campo novamente.
+
+Rateio histórico: resolução assistida de base zerada por parcela; confirmação da base do próprio mês, percentuais manuais justificados ou adiamento explícito sem bloquear as demais. Decisões preservadas em snapshots/auditoria, com prévia recalculada e critério original mantido.

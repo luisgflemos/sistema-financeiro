@@ -260,3 +260,31 @@
   background: #f3f5f8;
   border-radius: 0.35rem;
 }
+
+.allocation-resolution-card {
+  border: 1px solid #dec987;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 12px;
+  background: #fffdf6;
+  display: grid;
+  gap: 10px;
+}
+.allocation-resolution-card > small {
+  display: block;
+  color: var(--muted);
+}
+.allocation-resolution-card p {
+  margin: 0;
+}
+.allocation-current-month {
+  border-radius: 8px;
+  background: #edf5ff;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.allocation-resolution-manual {
+  display: grid;
+  gap: 10px;
+}

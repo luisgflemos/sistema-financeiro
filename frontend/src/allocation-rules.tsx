@@ -1,3 +1,8 @@
+import {
+  AllocationResolutionCard,
+  type AllocationResolution,
+  type AllocationIssue,
+} from "./allocation-resolution";
 import { useEffect, useState } from "react";
 import { Eye, Pencil, RotateCcw } from "lucide-react";
 import { api } from "./api";
@@ -46,6 +51,7 @@ type Example = {
   direction?: string;
   rule: Config;
   shares: Share[];
+  resolution?: AllocationResolution;
   basis: {
     start: string;
     end: string;
@@ -80,7 +86,8 @@ type Preview = {
   total: string;
   destinations: Record<string, string>;
   examples: Example[];
-  blocked: { date: string; description: string; reason: string }[];
+  blocked: AllocationIssue[];
+  resolved: Example[];
 };
 const METHODS = {
   EQUAL: "Divisão Igual",
@@ -129,6 +136,7 @@ export function AllocationRulesPage({
   });
   const [applying, setApplying] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [resolutions, setResolutions] = useState<AllocationResolution[]>([]);
   const [detail, setDetail] = useState<Application | null>(null);
   const [reversal, setReversal] = useState<Application | null>(null);
   const [reason, setReason] = useState("");
@@ -214,8 +222,12 @@ export function AllocationRulesPage({
       setBusy(false);
     }
   }
-  const periodPayload = () => ({ ...period, rule_id: period.rule_id || null });
-  async function simulate() {
+  const periodPayload = (choices: AllocationResolution[] = resolutions) => ({
+    ...period,
+    rule_id: period.rule_id || null,
+    resolutions: choices,
+  });
+  async function simulate(choices: AllocationResolution[] = resolutions) {
     setBusy(true);
     setError("");
     setPreview(null);
@@ -223,7 +235,7 @@ export function AllocationRulesPage({
       setPreview(
         await api<Preview>(path + "/preview", {
           method: "POST",
-          body: JSON.stringify(periodPayload()),
+          body: JSON.stringify(periodPayload(choices)),
         }),
       );
     } catch (e) {
@@ -231,6 +243,11 @@ export function AllocationRulesPage({
     } finally {
       setBusy(false);
     }
+  }
+  async function resolve(value: AllocationResolution) {
+    const choices = [...resolutions.filter((r) => r.key !== value.key), value];
+    setResolutions(choices);
+    await simulate(choices);
   }
   async function apply() {
     if (!preview) return;
@@ -360,8 +377,11 @@ export function AllocationRulesPage({
         {example.basis && (
           <p>
             Base: {brazilDate(example.basis.start)} a{" "}
-            {brazilDate(example.basis.end)} · meses completos anteriores ao
-            movimento.
+            {brazilDate(example.basis.end)} ·{" "}
+            {example.resolution?.method === "CURRENT_MONTH"
+              ? "mês do lançamento, confirmado pelo operador"
+              : "meses completos anteriores ao movimento"}
+            .
           </p>
         )}
         <div className="allocation-share-grid">
@@ -387,6 +407,15 @@ export function AllocationRulesPage({
             </div>
           ))}
         </div>
+        {example.resolution && (
+          <p>
+            Exceção confirmada pelo operador:{" "}
+            {example.resolution.method === "CURRENT_MONTH"
+              ? "usar base do mês do lançamento"
+              : "percentuais manuais"}
+            . {example.resolution.explanation}
+          </p>
+        )}
         {example.rule.explanation && <p>{example.rule.explanation}</p>}
       </details>
     ));
@@ -419,6 +448,7 @@ export function AllocationRulesPage({
             className="primary"
             disabled={!data?.rules.some((r) => r.active) || busy}
             onClick={() => {
+              setResolutions([]);
               setApplying(true);
               setPreview(null);
               setError("");
@@ -980,6 +1010,7 @@ export function AllocationRulesPage({
                   type="date"
                   value={period.start}
                   onChange={(e) => {
+                    setResolutions([]);
                     setPeriod({ ...period, start: e.target.value });
                     setPreview(null);
                   }}
@@ -991,6 +1022,7 @@ export function AllocationRulesPage({
                   type="date"
                   value={period.end}
                   onChange={(e) => {
+                    setResolutions([]);
                     setPeriod({ ...period, end: e.target.value });
                     setPreview(null);
                   }}
@@ -1008,6 +1040,7 @@ export function AllocationRulesPage({
                   .map((r) => ({ value: r.id, label: r.config.name })),
               ],
               (v) => {
+                setResolutions([]);
                 setPeriod({ ...period, rule_id: v });
                 setPreview(null);
               },
@@ -1017,6 +1050,7 @@ export function AllocationRulesPage({
                 type="checkbox"
                 checked={period.replace_existing}
                 onChange={(e) => {
+                  setResolutions([]);
                   setPeriod({ ...period, replace_existing: e.target.checked });
                   setPreview(null);
                 }}
@@ -1038,7 +1072,10 @@ export function AllocationRulesPage({
                   </strong>
                   <p>
                     {preview.skipped} já aplicada(s) preservada(s).{" "}
-                    {preview.blocked.length} pendência(s).
+                    {preview.blocked.filter((b) => !b.deferred).length} para
+                    resolver ·{" "}
+                    {preview.blocked.filter((b) => b.deferred).length}{" "}
+                    deixada(s) pendente(s).
                   </p>
                 </div>
                 <div className="allocation-share-grid">
@@ -1049,11 +1086,75 @@ export function AllocationRulesPage({
                     </div>
                   ))}
                 </div>
-                {preview.blocked.map((b, i) => (
-                  <p className="error" key={i}>
-                    {brazilDate(b.date)} · {b.description}: {b.reason}
-                  </p>
-                ))}
+                {!!preview.blocked.length && (
+                  <section aria-label="Resolver Pendências de Rateio">
+                    <h3>Como deseja tratar estes lançamentos?</h3>
+                    <p>
+                      Escolha uma solução por caso. Para continuar com os
+                      demais, deixe os casos sem definição pendentes.
+                    </p>
+                    <button
+                      disabled={
+                        busy || preview.blocked.every((b) => b.deferred)
+                      }
+                      onClick={() => {
+                        const keys = new Set(preview.blocked.map((b) => b.key));
+                        const choices = [
+                          ...resolutions.filter((r) => !keys.has(r.key)),
+                          ...preview.blocked.map((b) => ({
+                            key: b.key,
+                            method: "SKIP" as const,
+                          })),
+                        ];
+                        setResolutions(choices);
+                        void simulate(choices);
+                      }}
+                    >
+                      Deixar Todos Estes Casos Pendentes
+                    </button>
+                    {preview.blocked.map((b) => (
+                      <AllocationResolutionCard
+                        key={b.key}
+                        issue={b}
+                        centerName={centerName}
+                        busy={busy}
+                        onResolve={(value) => void resolve(value)}
+                      />
+                    ))}
+                  </section>
+                )}
+                {!!preview.resolved?.length && (
+                  <details>
+                    <summary>
+                      {preview.resolved.length} exceção(ões) definida(s) para
+                      este lote
+                    </summary>
+                    {preview.resolved.map((r, i) => (
+                      <div key={i}>
+                        <strong>
+                          {brazilDate(r.date)} · {r.description}
+                        </strong>
+                        <p>
+                          {r.resolution?.method === "CURRENT_MONTH"
+                            ? "Base do mês do lançamento"
+                            : "Percentuais informados pelo operador"}
+                        </p>
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            const choices = resolutions.filter(
+                              (v) => v.key !== r.resolution?.key,
+                            );
+                            setResolutions(choices);
+                            void simulate(choices);
+                          }}
+                        >
+                          Rever Solução
+                        </button>
+                      </div>
+                    ))}
+                  </details>
+                )}
                 {!preview.count && !preview.blocked.length && (
                   <p>
                     Nenhum movimento elegível neste período. Confira origem,

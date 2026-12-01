@@ -235,7 +235,7 @@ SOURCE = """ SELECT i.*,t.posted_on,t.raw_description,t.direction,coalesce(i.all
         AND i.subcategory_id IS NOT NULL AND b.currency='BRL' """
 
 
-def weights_for(connection, org, rule, day):
+def weights_for(connection, org, rule, day, current_month=False):
     config = rule["config"]
     targets = [str(t["center_id"]) for t in config["targets"]]
     if config["method"] == "EQUAL":
@@ -243,6 +243,12 @@ def weights_for(connection, org, rule, day):
     if config["method"] == "CUSTOM":
         return {str(t["center_id"]): Decimal(t["percentage"]) for t in config["targets"]}, None
     start, end = window_bounds(day, config["window"])
+    if current_month:
+        start = day.replace(day=1)
+        end = min(
+            add_month(start, 1) - timedelta(days=1),
+            datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
+        )
     kind = config["basis_kind"]
     values = connection.execute(
         text("""SELECT i.cost_center_id,sum(coalesce(i.allocated_amount,t.amount)) AS amount
@@ -276,12 +282,44 @@ def weights_for(connection, org, rule, day):
     }
 
 
+class Resolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=1, max_length=100)
+    method: Literal["CURRENT_MONTH", "CUSTOM", "SKIP"]
+    targets: list[Target] = Field(default_factory=list, max_length=100)
+    explanation: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if self.method == "CUSTOM":
+            if not self.explanation.strip():
+                raise ValueError("Explique os percentuais desta exceção.")
+            if (
+                not self.targets
+                or len({t.center_id for t in self.targets}) != len(self.targets)
+                or sum(t.percentage for t in self.targets) != 100
+            ):
+                raise ValueError(
+                    "Os percentuais desta exceção devem fechar 100%, sem destinos repetidos."
+                )
+        elif self.targets:
+            raise ValueError("Informe percentuais somente para uma exceção manual.")
+        return self
+
+
 class Period(BaseModel):
     model_config = ConfigDict(extra="forbid")
     start: date
     end: date
     rule_id: UUID | None = None
     replace_existing: bool = False
+    resolutions: list[Resolution] = Field(default_factory=list, max_length=2000)
+
+    @model_validator(mode="after")
+    def unique_resolutions(self):
+        if len({r.key for r in self.resolutions}) != len(self.resolutions):
+            raise ValueError("Escolha uma solução por lançamento.")
+        return self
 
 
 class Apply(Period):
@@ -316,6 +354,8 @@ def make_plan(connection, org, payload):
         raise HTTPException(422, "Simule até 2.000 parcelas por vez; reduza o período.")
     parts, blocked, skipped, cache = [], [], 0, {}
     considered = 0
+    decisions = {r.key: r for r in payload.resolutions}
+    used_decisions = set()
     for source in sources:
         rule = winner(rules, source)
         if not rule or (payload.rule_id and str(rule["id"]) != str(payload.rule_id)):
@@ -330,17 +370,69 @@ def make_plan(connection, org, payload):
         if key not in cache:
             cache[key] = weights_for(connection, org, rule, source["posted_on"])
         weights, basis = cache[key]
-        try:
-            shares = distribute(source["source_amount"], weights)
-        except ValueError as error:
-            blocked.append(
-                {
-                    "date": str(source["posted_on"]),
-                    "description": source["raw_description"],
-                    "reason": str(error),
-                }
+        source_key = (
+            str(source["id"])
+            + ":"
+            + (str(source["allocation_id"]) if source["allocation_id"] else "")
+        )
+        resolution = decisions.get(source_key)
+        exception = None
+        if sum(weights.values()) <= 0:
+            current_key = ("current", *key)
+            if current_key not in cache:
+                cache[current_key] = weights_for(
+                    connection, org, rule, source["posted_on"], current_month=True
+                )
+            current_weights, current_basis = cache[current_key]
+            current_shares = (
+                distribute(source["source_amount"], current_weights)
+                if sum(current_weights.values()) > 0
+                else []
             )
-            continue
+            issue = {
+                "key": source_key,
+                "date": str(source["posted_on"]),
+                "description": source["raw_description"],
+                "amount": str(source["source_amount"]),
+                "direction": source["direction"],
+                "rule_name": rule["config"]["name"],
+                "reason": f"Sem base de cálculo de {basis['start']} a {basis['end']}.",
+                "original_basis": basis,
+                "current_month": {
+                    "available": bool(current_shares),
+                    "basis": current_basis,
+                    "shares": current_shares,
+                },
+                "targets": [str(t["center_id"]) for t in rule["config"]["targets"]],
+                "deferred": False,
+            }
+            if not resolution:
+                blocked.append(issue)
+                continue
+            used_decisions.add(source_key)
+            exception = {**resolution.model_dump(mode="json"), "original_basis": basis}
+            if resolution.method == "SKIP":
+                blocked.append({**issue, "deferred": True, "resolution": exception})
+                continue
+            if resolution.method == "CURRENT_MONTH":
+                if not current_shares:
+                    raise HTTPException(
+                        422,
+                        "O mês do lançamento também não tem base. Informe percentuais ou deixe o caso pendente.",
+                    )
+                weights, basis = current_weights, current_basis
+            else:
+                weights = {str(t.center_id): t.percentage for t in resolution.targets}
+                if set(weights) != set(issue["targets"]):
+                    raise HTTPException(
+                        422, "Use exatamente os destinos do critério nesta exceção."
+                    )
+                basis = None
+        elif resolution:
+            raise HTTPException(
+                409, "A base deste lançamento mudou. Simule novamente sem a exceção anterior."
+            )
+        shares = distribute(source["source_amount"], weights)
         parts.append(
             {
                 "identification_id": str(source["id"]),
@@ -359,7 +451,12 @@ def make_plan(connection, org, payload):
                 "amount": str(source["source_amount"]),
                 "basis": basis,
                 "shares": shares,
+                **({"resolution": exception} if exception else {}),
             }
+        )
+    if set(decisions) != used_decisions:
+        raise HTTPException(
+            422, "Uma solução não corresponde às pendências deste lote. Simule novamente."
         )
     return parts, blocked, skipped
 
@@ -580,7 +677,8 @@ def preview(organization_id: UUID, payload: Period, request: Request):
             ),
             "destinations": {k: str(v) for k, v in totals.items()},
             "examples": parts[:10],
-            "ready": bool(parts) and not blocked,
+            "resolved": [p for p in parts if p.get("resolution")],
+            "ready": bool(parts) and all(b.get("deferred") for b in blocked),
         }
 
 
@@ -608,7 +706,7 @@ def apply(organization_id: UUID, payload: Apply, request: Request):
             raise HTTPException(
                 409, "Dados ou critérios mudaram. Simule novamente antes de aplicar."
             )
-        if blocked or not parts:
+        if any(not b.get("deferred") for b in blocked) or not parts:
             raise HTTPException(422, "Resolva as pendências da simulação antes de aplicar.")
         batch = connection.scalar(
             text(
@@ -630,7 +728,11 @@ def apply(organization_id: UUID, payload: Apply, request: Request):
             "allocation_batches",
             batch,
             "apply",
-            new={"count": len(parts), "period": command},
+            new={
+                "count": len(parts),
+                "period": command,
+                "deferred": [b for b in blocked if b.get("deferred")],
+            },
         )
         return {"count": len(parts), "repeated": False}
 
