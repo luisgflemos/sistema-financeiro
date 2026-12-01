@@ -245,9 +245,6 @@ def build_preview(connection, organization_id, payload, check_duplicates=True):
                         "signature": row["signature"],
                         "previous_signature": row["previous_signature"],
                         "next_signature": row["next_signature"],
-                        "statement_order": statement.source_order,
-                        "parser_version": statement.parser_version,
-                        "column_mapping": upload.mapping.model_dump() if upload.mapping else None,
                     }
                 )
             batch_rows[(*file_key, row["row"])] = (
@@ -401,6 +398,11 @@ def commit(organization_id: UUID, payload: StatementBatch, request: Request):
                                     "valor": ("-" if row["direction"] == "DEBIT" else "")
                                     + row["amount"],
                                     "saldo": row["balance"],
+                                    "statement_order": statement.source_order,
+                                    "parser_version": statement.parser_version,
+                                    "column_mapping": upload.mapping.model_dump()
+                                    if upload.mapping
+                                    else None,
                                     "signature": row["signature"],
                                     "previous_signature": row["previous_signature"],
                                     "next_signature": row["next_signature"],
