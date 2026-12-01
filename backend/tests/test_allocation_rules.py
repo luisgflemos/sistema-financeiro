@@ -313,6 +313,17 @@ def test_receipt_distributions_are_not_multiplied_by_cost_allocations(statements
     client, connection, base, _ = statements
     tx, path, payload = receipt_setup(client, base)
     fields = payload["rows"][0]
+    # The criterion can only target a classification already observed at its origin.
+    other = next(
+        r
+        for r in client.get(base + "/transactions").json()["rows"]
+        if r["direction"] == "CREDIT" and r["id"] != tx["id"]
+    )
+    identified = client.put(
+        base + "/transactions/" + other["id"] + "/identification",
+        json={k: v for k, v in fields.items() if k.endswith("_id")},
+    )
+    assert identified.status_code == 200, identified.text
     destinations = [
         client.post(base + "/cost-centers", json={"name": "Loja sintética " + x}).json()["id"]
         for x in ("A", "B")
@@ -342,5 +353,5 @@ def test_receipt_distributions_are_not_multiplied_by_cost_allocations(statements
         .all()
     )
     assert len(shares) == 4 and sum(shares) == Decimal(100)
-    assert client.get(base + "/financial-monitor").json()["totals"]["credit"] == "100.00"
+    assert client.get(base + "/financial-monitor").json()["totals"]["credit"] == "200.00"
     assert client.get(base + "/transactions?state=all").json()["total"] == 4

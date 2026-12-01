@@ -88,7 +88,10 @@ try {
   await modal
     .getByLabel("Nome do critério", { exact: true })
     .fill("Distribuição das Lojas");
-  await choose("Classificação", "Operacional Sintética");
+  await modal
+    .getByRole("region", { name: "Classificações da origem", exact: true })
+    .getByRole("checkbox", { name: "Operacional Sintética", exact: true })
+    .check();
   await modal.getByRole("checkbox", { name: "Loja Alfa", exact: true }).check();
   await modal.getByRole("checkbox", { name: "Loja Beta", exact: true }).check();
   await choose("Critério de Distribuição", "Percentuais Definidos");

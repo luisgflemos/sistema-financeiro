@@ -27,14 +27,21 @@ class Target(BaseModel):
     percentage: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=4)
 
 
+class Scope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category_id: UUID
+    subcategory_id: UUID | None = None
+
+
 class Rule(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID | None = None
     expected_version: int = Field(default=0, ge=0)
     name: str = Field(min_length=1, max_length=100)
     source_center_id: UUID
-    category_id: UUID
+    category_id: UUID | None = None
     subcategory_id: UUID | None = None
+    scopes: list[Scope] = Field(default_factory=list, max_length=500)
     method: Literal["EQUAL", "CUSTOM", "BASIS"]
     targets: list[Target] = Field(min_length=1, max_length=100)
     explanation: str = Field(default="", max_length=2000)
@@ -46,6 +53,19 @@ class Rule(BaseModel):
 
     @model_validator(mode="after")
     def coherent(self):
+        if not self.scopes:
+            if not self.category_id:
+                raise ValueError("Selecione pelo menos uma classificação.")
+            self.scopes = [Scope(category_id=self.category_id, subcategory_id=self.subcategory_id)]
+        pairs = {(s.category_id, s.subcategory_id) for s in self.scopes}
+        if len(pairs) != len(self.scopes) or any(
+            s.subcategory_id is not None and (s.category_id, None) in pairs for s in self.scopes
+        ):
+            raise ValueError(
+                "Selecione cada escopo uma única vez, sem repetir a classificação inteira e suas subclasses."
+            )
+        self.category_id = self.scopes[0].category_id
+        self.subcategory_id = self.scopes[0].subcategory_id
         if not self.name.strip():
             raise ValueError("Informe o nome do critério.")
         if len({t.center_id for t in self.targets}) != len(self.targets):
@@ -118,27 +138,64 @@ def catalogs(connection, org):
         ),
     ):
         result[name] = [dict(r) for r in connection.execute(text(query), {"org": org}).mappings()]
+    result["source_relations"] = [
+        dict(r)
+        for r in connection.execute(
+            text("""SELECT DISTINCT i.cost_center_id AS source_center_id,i.category_id,i.subcategory_id
+        FROM base_managerial_identifications i JOIN active_bank_transactions t ON t.id=i.transaction_id
+        JOIN bank_accounts a ON a.id=t.account_id
+        WHERE i.organization_id=:org AND a.organization_id=:org AND a.currency='BRL'
+        AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL AND i.subcategory_id IS NOT NULL
+        AND t.posted_on <= (now() AT TIME ZONE 'America/Sao_Paulo')::date"""),
+            {"org": org},
+        ).mappings()
+    ]
     return result
+
+
+def scope_values(rule):
+    config = rule["config"]
+    return config.get("scopes") or [
+        {"category_id": config["category_id"], "subcategory_id": config.get("subcategory_id")}
+    ]
 
 
 def validate_rule(connection, org, rule):
     names = catalogs(connection, org)
     for identifiers, table in (
         ([rule.source_center_id, *[t.center_id for t in rule.targets]], "cost_centers"),
-        ([rule.category_id, *rule.basis_categories], "categories"),
+        ([*[s.category_id for s in rule.scopes], *rule.basis_categories], "categories"),
         (
-            [*([rule.subcategory_id] if rule.subcategory_id else []), *rule.basis_subcategories],
+            [
+                *[s.subcategory_id for s in rule.scopes if s.subcategory_id],
+                *rule.basis_subcategories,
+            ],
             "subcategories",
         ),
     ):
         valid = {str(r["id"]) for r in names[table] if r["active"] or not rule.active}
         if any(str(v) not in valid for v in identifiers):
             raise HTTPException(422, "Selecione cadastros ativos desta organização.")
-    if rule.subcategory_id and not any(
-        str(r["id"]) == str(rule.subcategory_id) and str(r["category_id"]) == str(rule.category_id)
-        for r in names["subcategories"]
-    ):
-        raise HTTPException(422, "A subclassificação não pertence à classificação.")
+    for scope in rule.scopes:
+        if scope.subcategory_id and not any(
+            str(r["id"]) == str(scope.subcategory_id)
+            and str(r["category_id"]) == str(scope.category_id)
+            for r in names["subcategories"]
+        ):
+            raise HTTPException(422, "A subclassificação não pertence à classificação.")
+        if rule.active and not any(
+            str(r["source_center_id"]) == str(rule.source_center_id)
+            and str(r["category_id"]) == str(scope.category_id)
+            and (
+                scope.subcategory_id is None
+                or str(r["subcategory_id"]) == str(scope.subcategory_id)
+            )
+            for r in names["source_relations"]
+        ):
+            raise HTTPException(
+                422,
+                "Selecione somente classificações e subclassificações com movimentos identificados no centro de origem.",
+            )
 
 
 def active_rules(connection, org):
@@ -154,16 +211,17 @@ def active_rules(connection, org):
 
 
 def winner(rules, source):
-    return next(
-        (
-            r
-            for r in rules
-            if r["category_id"] == source["category_id"]
-            and r["source_center_id"] == source["cost_center_id"]
-            and (r["subcategory_id"] is None or r["subcategory_id"] == source["subcategory_id"])
-        ),
-        None,
-    )
+    matches = []
+    for rule in rules:
+        if rule["source_center_id"] != source["cost_center_id"]:
+            continue
+        for scope in scope_values(rule):
+            if str(scope["category_id"]) == str(source["category_id"]) and (
+                scope.get("subcategory_id") is None
+                or str(scope["subcategory_id"]) == str(source["subcategory_id"])
+            ):
+                matches.append((scope.get("subcategory_id") is None, str(rule["id"]), rule))
+    return min(matches, key=lambda item: item[:2])[2] if matches else None
 
 
 SOURCE = """ SELECT i.*,t.posted_on,t.raw_description,t.direction,coalesce(i.allocated_amount,t.amount) AS source_amount,
@@ -244,8 +302,9 @@ def make_plan(connection, org, payload):
                 SOURCE
                 + """ AND t.posted_on BETWEEN :start AND :end
         AND EXISTS(SELECT 1 FROM allocation_rules q WHERE q.organization_id=i.organization_id AND q.active
-            AND q.category_id=i.category_id AND q.source_center_id=i.cost_center_id
-            AND (q.subcategory_id IS NULL OR q.subcategory_id=i.subcategory_id))
+            AND q.source_center_id=i.cost_center_id
+            AND EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(q.config->'scopes',jsonb_build_array(jsonb_build_object('category_id',q.category_id,'subcategory_id',q.subcategory_id)))) x
+                WHERE x->>'category_id'=i.category_id::text AND (x->>'subcategory_id' IS NULL OR x->>'subcategory_id'=i.subcategory_id::text)))
         ORDER BY t.posted_on,i.id,i.allocation_id LIMIT 2001"""
             ),
             {"org": org, "start": payload.start, "end": payload.end},
@@ -431,22 +490,28 @@ def save(organization_id: UUID, payload: Rule, request: Request):
             raise HTTPException(409, "O critério foi alterado. Atualize antes de salvar.")
         config = payload.model_dump(mode="json", exclude={"id", "expected_version"})
         config["name"] = payload.name.strip()
-        duplicate = connection.scalar(
-            text("""SELECT id FROM allocation_rules WHERE organization_id=:org AND active AND category_id=:category AND source_center_id=:source
-            AND subcategory_id IS NOT DISTINCT FROM CAST(:sub AS uuid) AND (CAST(:id AS uuid) IS NULL OR id<>:id)"""),
-            {
-                "org": organization_id,
-                "category": payload.category_id,
-                "source": payload.source_center_id,
-                "sub": payload.subcategory_id,
-                "id": payload.id,
-            },
-        )
-        if payload.active and duplicate:
-            raise HTTPException(
-                409,
-                "Já existe um critério ativo para esta origem e classificação/subclassificação.",
-            )
+        selected = {
+            (str(s.category_id), str(s.subcategory_id) if s.subcategory_id else None)
+            for s in payload.scopes
+        }
+        for existing in active_rules(connection, organization_id):
+            if (
+                existing["id"] == payload.id
+                or existing["source_center_id"] != payload.source_center_id
+            ):
+                continue
+            occupied = {
+                (
+                    str(s["category_id"]),
+                    str(s["subcategory_id"]) if s.get("subcategory_id") else None,
+                )
+                for s in scope_values(existing)
+            }
+            if payload.active and selected & occupied:
+                raise HTTPException(
+                    409,
+                    "Já existe um critério ativo para um dos escopos selecionados nesta origem.",
+                )
         version = (previous["version"] if previous else 0) + 1
         params = {
             "org": organization_id,

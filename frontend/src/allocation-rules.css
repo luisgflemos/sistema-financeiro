@@ -173,3 +173,64 @@
 .allocation-form > button {
   justify-self: start;
 }
+
+.allocation-scopes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.allocation-scope-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.allocation-scope-list > strong {
+  color: #17476b;
+}
+.allocation-scope-list .actions {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.allocation-scope-list .actions button {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.allocation-scope-options {
+  max-height: 210px;
+  overflow: auto;
+}
+.allocation-scope-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 3px;
+  font-weight: 400;
+  font-size: 14px;
+}
+.allocation-scope-options h3 {
+  font-size: 13px;
+  background: #edf3fb;
+  padding: 7px;
+  margin: 3px 0;
+}
+.allocation-scope-options p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.allocation-scope-warning {
+  grid-column: 1/-1;
+  color: #936000;
+  font-size: 13px;
+  margin: 0;
+}
+.form-modal:has(.allocation-scopes) {
+  width: min(54rem, calc(100vw - 2rem));
+}
+@media (max-width: 640px) {
+  .allocation-scopes {
+    grid-template-columns: 1fr;
+  }
+}

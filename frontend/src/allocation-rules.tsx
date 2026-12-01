@@ -8,6 +8,11 @@ import { SortHeader, useTableSort } from "./table-sort";
 import { brl } from "./currency";
 import { brazilDate } from "./statement-import";
 import "./allocation-rules.css";
+import {
+  AllocationScopePicker,
+  type AllocationScope,
+  type SourceRelation,
+} from "./allocation-scope-picker";
 
 type Catalog = {
   id: string;
@@ -22,6 +27,7 @@ type Config = {
   source_center_id: string;
   category_id: string;
   subcategory_id: string | null;
+  scopes?: AllocationScope[];
   method: "EQUAL" | "CUSTOM" | "BASIS";
   targets: { center_id: string; percentage: string }[];
   explanation: string;
@@ -61,6 +67,7 @@ type Data = {
     categories: Catalog[];
     subcategories: Catalog[];
     cost_centers: Catalog[];
+    source_relations: SourceRelation[];
   };
   rules: Rule[];
   applications: Application[];
@@ -157,9 +164,19 @@ export function AllocationRulesPage({
       active = false;
     };
   }, [path, appSort.order.field, appSort.order.direction]);
-  const name = (table: keyof Data["catalogs"], id: string | null) =>
-    data?.catalogs[table].find((r) => r.id === id)?.name ?? "—";
+  const name = (
+    table: Exclude<keyof Data["catalogs"], "source_relations">,
+    id: string | null,
+  ) => data?.catalogs[table].find((r) => r.id === id)?.name ?? "—";
   const centerName = (id: string) => name("cost_centers", id);
+  const scopeNames = (config: Config) =>
+    [
+      ...new Set(
+        (config.scopes ?? [{ category_id: config.category_id }]).map((s) =>
+          name("categories", s.category_id),
+        ),
+      ),
+    ].join(" · ");
   function change(value: Config) {
     setForm(value);
     setError("");
@@ -285,7 +302,9 @@ export function AllocationRulesPage({
       />
     </div>
   );
-  const options = (table: keyof Data["catalogs"]) =>
+  const options = (
+    table: Exclude<keyof Data["catalogs"], "source_relations">,
+  ) =>
     data?.catalogs[table].map((r) => ({
       value: r.id,
       label: r.name + (r.active ? "" : " (inativo)"),
@@ -303,6 +322,22 @@ export function AllocationRulesPage({
     form.name.trim() &&
     form.source_center_id &&
     form.category_id &&
+    (!form.active ||
+      (
+        form.scopes ?? [
+          {
+            category_id: form.category_id,
+            subcategory_id: form.subcategory_id,
+          },
+        ]
+      ).every((s) =>
+        data?.catalogs.source_relations.some(
+          (r) =>
+            r.source_center_id === form.source_center_id &&
+            r.category_id === s.category_id &&
+            (!s.subcategory_id || r.subcategory_id === s.subcategory_id),
+        ),
+      )) &&
     form.targets.length &&
     (form.method !== "CUSTOM" ||
       (Math.abs(percentTotal - 100) < 0.00001 && form.explanation.trim())) &&
@@ -372,6 +407,7 @@ export function AllocationRulesPage({
             disabled={!data || busy}
             onClick={() => {
               setForm(fresh());
+              void load().catch((e) => setError((e as Error).message));
               setTargetSearch("");
               setBasisSearch("");
               setError("");
@@ -431,14 +467,14 @@ export function AllocationRulesPage({
                     normalized(
                       r.config.name +
                         centerName(r.config.source_center_id) +
-                        name("categories", r.config.category_id),
+                        scopeNames(r.config),
                     ).includes(normalized(search)),
                   ),
                   (r, field) =>
                     field === "source"
                       ? centerName(r.config.source_center_id)
                       : field === "category"
-                        ? name("categories", r.config.category_id)
+                        ? scopeNames(r.config)
                         : field === "method"
                           ? METHODS[r.config.method]
                           : field === "active"
@@ -453,11 +489,24 @@ export function AllocationRulesPage({
                     </td>
                     <td>{centerName(r.config.source_center_id)}</td>
                     <td>
-                      {name("categories", r.config.category_id)}
+                      <span title={scopeNames(r.config)}>
+                        {new Set(
+                          (
+                            r.config.scopes ?? [
+                              { category_id: r.config.category_id },
+                            ]
+                          ).map((s) => s.category_id),
+                        ).size > 1
+                          ? new Set(r.config.scopes?.map((s) => s.category_id))
+                              .size + " classificações"
+                          : scopeNames(r.config)}
+                      </span>
                       <small>
-                        {r.config.subcategory_id
-                          ? name("subcategories", r.config.subcategory_id)
-                          : "Toda a classificação"}
+                        {r.config.scopes && r.config.scopes.length > 1
+                          ? r.config.scopes.length + " seleções"
+                          : r.config.subcategory_id
+                            ? name("subcategories", r.config.subcategory_id)
+                            : "Toda a classificação"}
                       </small>
                     </td>
                     <td>
@@ -588,7 +637,14 @@ export function AllocationRulesPage({
                   "Centro de Custos de Origem",
                   form.source_center_id,
                   options("cost_centers"),
-                  (v) => change({ ...form, source_center_id: v }),
+                  (v) =>
+                    change({
+                      ...form,
+                      source_center_id: v,
+                      category_id: "",
+                      subcategory_id: null,
+                      scopes: [],
+                    }),
                 )}
                 <label>
                   Nome do critério
@@ -599,27 +655,33 @@ export function AllocationRulesPage({
                     onChange={(e) => change({ ...form, name: e.target.value })}
                   />
                 </label>
-                {selector(
-                  "allocation-category",
-                  "Classificação",
-                  form.category_id,
-                  options("categories"),
-                  (v) =>
-                    change({ ...form, category_id: v, subcategory_id: null }),
-                )}
-                {selector(
-                  "allocation-subcategory",
-                  "Subclassificação",
-                  form.subcategory_id ?? "",
-                  [
-                    { value: "", label: "Toda a classificação" },
-                    ...data.catalogs.subcategories
-                      .filter((s) => s.category_id === form.category_id)
-                      .map((s) => ({ value: s.id, label: s.name })),
-                  ],
-                  (v) => change({ ...form, subcategory_id: v || null }),
-                )}
               </div>
+              <AllocationScopePicker
+                key={(form.id ?? "new") + ":" + form.source_center_id}
+                origin={form.source_center_id}
+                categories={data.catalogs.categories}
+                subcategories={data.catalogs.subcategories}
+                relations={data.catalogs.source_relations}
+                value={
+                  form.scopes ??
+                  (form.category_id
+                    ? [
+                        {
+                          category_id: form.category_id,
+                          subcategory_id: form.subcategory_id,
+                        },
+                      ]
+                    : [])
+                }
+                onChange={(scopes) =>
+                  change({
+                    ...form,
+                    scopes,
+                    category_id: scopes[0]?.category_id ?? "",
+                    subcategory_id: scopes[0]?.subcategory_id ?? null,
+                  })
+                }
+              />
               <section className="allocation-targets">
                 <strong>Centros de Custos de Destino</strong>
                 <div className="allocation-toolbar">

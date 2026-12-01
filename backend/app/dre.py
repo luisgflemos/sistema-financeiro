@@ -387,9 +387,10 @@ def calculate(connection, org, layout):
     }
     source["rateio_categories"] = (
         connection.execute(
-            text("""SELECT DISTINCT v.config->>'category_id'
+            text("""SELECT DISTINCT item->>'category_id'
         FROM allocation_rule_versions v JOIN allocation_rules r ON r.id=v.rule_id
-        JOIN categories c ON c.id=CAST(v.config->>'category_id' AS uuid)
+        CROSS JOIN LATERAL jsonb_array_elements(coalesce(v.config->'scopes',jsonb_build_array(jsonb_build_object('category_id',v.config->>'category_id')))) item
+        JOIN categories c ON c.id=CAST(item->>'category_id' AS uuid)
         WHERE r.organization_id=:org AND c.organization_id=:org"""),
             {"org": org},
         )

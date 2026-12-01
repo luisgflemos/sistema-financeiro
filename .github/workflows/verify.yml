@@ -51,6 +51,7 @@ jobs:
           node tests/financial-monitor-smoke.mjs
           node tests/dre-smoke.mjs
           node tests/allocation-rules-smoke.mjs
+          node tests/allocation-scopes-smoke.mjs
           node tests/monitor-comparison.mjs
           node tests/monitor-comparison-smoke.mjs
           node tests/cash-flow-smoke.mjs
