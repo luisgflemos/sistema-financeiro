@@ -3,6 +3,8 @@ import { api } from "./api";
 import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
 import { brl } from "./currency";
+import { DreComponentTree } from "./dre-component-tree";
+import { normalizeSelection } from "./dre-selection";
 import {
   GripVertical,
   Plus,
@@ -302,7 +304,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         kind: editor.kind,
         label: editName.trim(),
         ...(editor.kind === "total"
-          ? { refs }
+          ? { refs: normalizeSelection(totalRoots, refs) }
           : { column_ref: column, base_ref: base }),
       };
       const list = layout[editor.axis];
@@ -366,6 +368,15 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           n.id.startsWith(i.id + ":") ||
           n.id.startsWith(i.id + "/"),
       ),
+  );
+  const allowedComponents = new Set(totalOptions.map((node) => node.id));
+  function availableNodes(nodes: Tree[]): Tree[] {
+    return nodes
+      .filter((node) => allowedComponents.has(node.id))
+      .map((node) => ({ ...node, children: availableNodes(node.children) }));
+  }
+  const totalRoots = availableNodes(
+    (editor?.axis === "columns" ? report?.columns : report?.rows) ?? [],
   );
   function toggle(id: string) {
     setExpanded((old) => {
@@ -1165,36 +1176,40 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                   value={editSearch}
                   onChange={(e) => setEditSearch(e.target.value)}
                 />
-                <div className="dre-checks">
-                  {(editor.kind === "filter"
-                    ? options(editor.dimension!).map((o) => ({
-                        id: o.value,
-                        label: o.label,
-                      }))
-                    : totalOptions
-                  )
-                    .filter((o) =>
-                      o.label
-                        .toLocaleLowerCase()
-                        .includes(editSearch.toLocaleLowerCase()),
-                    )
-                    .map((o) => (
-                      <label key={o.id}>
-                        <input
-                          type="checkbox"
-                          checked={refs.includes(o.id)}
-                          onChange={(e) =>
-                            setRefs((v) =>
-                              e.target.checked
-                                ? [...v, o.id]
-                                : v.filter((id) => id !== o.id),
-                            )
-                          }
-                        />
-                        {o.label}
-                      </label>
-                    ))}
-                </div>
+                {editor.kind === "total" ? (
+                  <DreComponentTree
+                    nodes={totalRoots}
+                    refs={refs}
+                    onChange={setRefs}
+                    search={editSearch}
+                    rows={editor.axis === "rows"}
+                  />
+                ) : (
+                  <div className="dre-checks">
+                    {options(editor.dimension!)
+                      .filter((o) =>
+                        o.label
+                          .toLocaleLowerCase()
+                          .includes(editSearch.toLocaleLowerCase()),
+                      )
+                      .map((o) => (
+                        <label key={o.value}>
+                          <input
+                            type="checkbox"
+                            checked={refs.includes(o.value)}
+                            onChange={(event) =>
+                              setRefs((old) =>
+                                event.target.checked
+                                  ? [...old, o.value]
+                                  : old.filter((id) => id !== o.value),
+                              )
+                            }
+                          />
+                          {o.label}
+                        </label>
+                      ))}
+                  </div>
+                )}
               </>
             )}
             <div className="actions">

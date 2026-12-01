@@ -1,3 +1,4 @@
+import "./dre-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -40,6 +41,10 @@ for (const [key, name, kind] of [
   });
   categories[key] = { category_id: category.id, subcategory_id: sub.id };
 }
+await api(base + "/subcategories", {
+  name: "Receita Alternativa Sintética",
+  category_id: categories.sale.category_id,
+});
 const a = await api(base + "/cost-centers", { name: "Loja Alfa" });
 const b = await api(base + "/cost-centers", { name: "Loja Beta" });
 const csv =
@@ -135,6 +140,53 @@ try {
       await modal
         .getByRole("checkbox", { name: component, exact: true })
         .check();
+    if (name === "Receita Líquida") {
+      await modal
+        .getByRole("button", {
+          name: "Expandir componentes de Receita Sintética",
+          exact: true,
+        })
+        .click();
+      const detail = modal.getByRole("checkbox", {
+        name: "Receita Sintética detalhado",
+        exact: true,
+      });
+      assert.equal(await detail.isChecked(), true);
+      assert.equal(
+        await modal
+          .getByRole("checkbox", {
+            name: "Receita Alternativa Sintética",
+            exact: true,
+          })
+          .isChecked(),
+        true,
+      );
+      await detail.uncheck();
+      assert.equal(
+        await modal
+          .getByRole("checkbox", { name: "Receita Sintética", exact: true })
+          .getAttribute("aria-checked"),
+        "mixed",
+      );
+      await modal
+        .getByRole("checkbox", { name: "Receita Sintética", exact: true })
+        .check();
+      await modal
+        .getByPlaceholder("Pesquisar…", { exact: true })
+        .fill("detalhado");
+      await detail.waitFor();
+      await modal
+        .getByRole("checkbox", { name: "Receita Sintética", exact: true })
+        .waitFor();
+      await modal.getByPlaceholder("Pesquisar…", { exact: true }).fill("");
+      await page.screenshot({
+        path: "import-layout-dre-total-tree.png",
+        fullPage: true,
+      });
+    }
+    if (name === "Margem de Contribuição") {
+      await modal.getByText("Totalização anterior", { exact: true }).waitFor();
+    }
     await modal.getByRole("button", { name: "Aplicar", exact: true }).click();
     await page
       .locator(".dre-matrix")
@@ -283,6 +335,16 @@ try {
   await page.getByText("Modelo salvo.", { exact: true }).waitFor();
   const saved = (await api(base + "/dre/models"))[0];
   assert.equal(saved.config.rows.filter((r) => r.kind === "total").length, 2);
+  assert.equal(
+    saved.config.rows.find((r) => r.label === "Receita Líquida").refs.length,
+    2,
+  );
+  assert.equal(
+    saved.config.rows
+      .find((r) => r.label === "Receita Líquida")
+      .refs.some((id) => id.includes("/subcategory:")),
+    false,
+  );
   await page.screenshot({ path: "import-layout-dre.png", fullPage: true });
   await nav
     .getByRole("button", { name: "Fluxo de Caixa", exact: true })

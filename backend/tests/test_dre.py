@@ -225,3 +225,43 @@ def test_year_month_is_one_dimension_without_mixing_years():
     assert all(not column["children"] for column in result["columns"])
     assert result["values"]["all"]["periods:2026-01"] == "120.00"
     assert result["values"]["all"]["periods:2027-01"] == "30.00"
+
+
+def test_category_children_cover_unclassified_values_and_totals_count_once():
+    data = source()
+    data["rows"].append(
+        {
+            "category_id": "revenue",
+            "subcategory_id": None,
+            "cost_center_id": "a",
+            "months": {"2026-01-01": "20.00"},
+        }
+    )
+    config = {
+        "rows": [
+            member("revenue", "category", "revenue"),
+            {
+                "id": "whole",
+                "kind": "total",
+                "label": "Inteiro",
+                "refs": ["revenue", "revenue/subcategory:sales"],
+            },
+            {
+                "id": "partial",
+                "kind": "total",
+                "label": "Parte",
+                "refs": ["revenue/subcategory:sales"],
+            },
+            {
+                "id": "unclassified",
+                "kind": "total",
+                "label": "Sem sub",
+                "refs": ["revenue/subcategory:"],
+            },
+        ]
+    }
+    result = matrix(data, Layout.model_validate(config))
+    assert result["values"]["whole"]["all"] == "250.00"
+    assert result["values"]["partial"]["all"] == "230.00"
+    assert result["values"]["unclassified"]["all"] == "20.00"
+    assert any(node["label"] == "Sem subclassificação" for node in result["rows"][0]["children"])

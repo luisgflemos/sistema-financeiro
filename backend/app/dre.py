@@ -77,7 +77,7 @@ def prepare(source):
             facts.append(
                 {
                     "category": str(row["category_id"]),
-                    "subcategory": str(row["subcategory_id"]),
+                    "subcategory": str(row["subcategory_id"] or ""),
                     "center": str(row["cost_center_id"] or ""),
                     "year": period[:4],
                     "month": period[:7],
@@ -92,6 +92,7 @@ def prepare(source):
     ):
         names[dim] = {str(r["id"]): r["name"] for r in source["catalogs"][table]}
     names["center"][""] = "Sem centro de custos"
+    names["subcategory"][""] = "Sem subclassificação"
     names["year"] = {f["year"]: f["year"] for f in facts}
     names["month"] = {f["month"]: month_label(f["month"]) for f in facts}
     parents = {str(r["id"]): str(r["category_id"]) for r in source["catalogs"]["subcategories"]}
@@ -171,7 +172,8 @@ def matrix(source, layout):
                 )
                 if child_dim == "subcategory" and dimension == "category":
                     values = sorted(
-                        [v for v, p in parents.items() if p == value],
+                        [v for v, p in parents.items() if p == value]
+                        + ([""] if any(facts[i][child_dim] == "" for i in subset) else []),
                         key=lambda v: names[child_dim][v].casefold(),
                     )
                 for v in values:
