@@ -24,7 +24,7 @@ ZERO = Decimal("0.00")
 class Target(BaseModel):
     model_config = ConfigDict(extra="forbid")
     center_id: UUID
-    percentage: Decimal = Field(default=0, ge=0, le=100, decimal_places=4)
+    percentage: Decimal = Field(default=Decimal("0"), ge=0, le=100, decimal_places=4)
 
 
 class Rule(BaseModel):
@@ -430,6 +430,7 @@ def save(organization_id: UUID, payload: Rule, request: Request):
         ):
             raise HTTPException(409, "O critério foi alterado. Atualize antes de salvar.")
         config = payload.model_dump(mode="json", exclude={"id", "expected_version"})
+        config["name"] = payload.name.strip()
         duplicate = connection.scalar(
             text("""SELECT id FROM allocation_rules WHERE organization_id=:org AND active AND category_id=:category AND source_center_id=:source
             AND subcategory_id IS NOT DISTINCT FROM CAST(:sub AS uuid) AND (CAST(:id AS uuid) IS NULL OR id<>:id)"""),

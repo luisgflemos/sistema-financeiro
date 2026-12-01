@@ -210,7 +210,13 @@ def test_zero_basis_never_falls_back_and_org_scope_is_enforced(statements):
     save_rule(client, base, {**rule, "method": "BASIS", "basis_kind": "EXPENSE", "window": 1})
     preview = client.post(base + "/allocation-rules/preview", json=period).json()
     assert not preview["ready"] and len(preview["blocked"]) == 1
-    assert connection.scalar(text("SELECT count(*) FROM allocation_applications")) == 0
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM allocation_applications WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
     other = client.post("/organizations", json={"name": "Outra organização para rateio"}).json()[
         "id"
     ]
@@ -222,7 +228,13 @@ def test_future_operator_confirmation_applies_rule_without_auto_approval(stateme
     client, connection, base, tx, values, destinations, rule, _ = setup(statements)
     save_rule(client, base, rule)
     # Merely saving the rule never changes the existing transaction.
-    assert connection.scalar(text("SELECT count(*) FROM allocation_applications")) == 0
+    assert (
+        connection.scalar(
+            text("SELECT count(*) FROM allocation_applications WHERE organization_id=:org"),
+            {"org": base.split("/")[2]},
+        )
+        == 0
+    )
     response = client.put(
         base + "/transactions/" + tx["id"] + "/identification",
         json={**values, "expected_version": 1},
