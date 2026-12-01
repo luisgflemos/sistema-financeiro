@@ -98,6 +98,10 @@ def prepare(source):
     names["year"] = {f["year"]: f["year"] for f in facts}
     names["month"] = {f["month"]: month_label(f["month"]) for f in facts}
     parents = {str(r["id"]): str(r["category_id"]) for r in source["catalogs"]["subcategories"]}
+    for category in source.get("rateio_categories", []):
+        synthetic = "rateio:" + str(category)
+        names["subcategory"][synthetic] = "Rateio"
+        parents[synthetic] = str(category)
     for fact in facts:
         if fact["subcategory"].startswith("rateio:"):
             names["subcategory"][fact["subcategory"]] = "Rateio"
@@ -381,6 +385,17 @@ def calculate(connection, org, layout):
             text("SELECT id,kind FROM categories WHERE organization_id=:org"), {"org": org}
         ).mappings()
     }
+    source["rateio_categories"] = (
+        connection.execute(
+            text("""SELECT DISTINCT v.config->>'category_id'
+        FROM allocation_rule_versions v JOIN allocation_rules r ON r.id=v.rule_id
+        JOIN categories c ON c.id=CAST(v.config->>'category_id' AS uuid)
+        WHERE r.organization_id=:org AND c.organization_id=:org"""),
+            {"org": org},
+        )
+        .scalars()
+        .all()
+    )
     for category in source["catalogs"]["categories"]:
         category["kind"] = natures.get(str(category["id"]))
     return matrix(source, layout)
