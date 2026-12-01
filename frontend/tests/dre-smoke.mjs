@@ -455,7 +455,7 @@ try {
   });
   await full.waitFor();
   const box = await full.boundingBox();
-  assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 1440, 1000]);
+  assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 1440, 960]);
   assert.equal(await full.locator(".dre-add-column").isVisible(), false);
   assert.equal(await full.locator(".dre-add-row").isVisible(), false);
   assert.equal(await full.locator('[draggable="true"]').count(), 0);
