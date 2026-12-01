@@ -244,7 +244,7 @@ try {
       .count(),
     1,
   );
-  await selectPeriod(page, "2025-01-01", "2026-05-31", "Período Base");
+  await selectPeriod(page, "2026-05-01", "2026-05-31", "Período Base");
   await page.getByRole("button", { name: "Comparar", exact: true }).click();
   await page
     .getByRole("alert")
