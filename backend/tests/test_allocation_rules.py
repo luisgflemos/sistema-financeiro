@@ -135,12 +135,13 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
     for center in [values["cost_center_id"], *destinations]:
         filtered = client.get(
             base + "/transactions",
-            params={"cost_center_id": center, "query": tx["raw_description"]},
+            params={"state": "all", "cost_center_id": center, "query": tx["raw_description"]},
         ).json()
         assert filtered["total"] == 1 and filtered["rows"][0]["id"] == tx["id"]
         selected = client.get(
             base + "/transactions",
             params={
+                "state": "all",
                 "cost_center_id": center,
                 "query": tx["raw_description"],
                 "selection_only": True,
