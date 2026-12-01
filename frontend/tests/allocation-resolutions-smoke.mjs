@@ -44,7 +44,7 @@ const files = [
   {
     file_name: "excecoes.csv",
     content: Buffer.from(
-      "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n02/01/2026;ORIGEM UM;01;-100,01;\n03/01/2026;ORIGEM DOIS;02;-20;\n10/01/2026;BASE ALFA;03;-100;\n10/01/2026;BASE BETA;04;-300;\n",
+      "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n10/01/2026;BASE BETA;04;-300;\n10/01/2026;BASE ALFA;03;-100;\n03/01/2026;ORIGEM DOIS;02;-20;\n02/01/2026;ORIGEM UM;01;-100,01;\n",
     ).toString("base64"),
   },
 ];
