@@ -136,7 +136,10 @@ try {
   await preview
     .getByRole("button", { name: "Simular Distribuição", exact: true })
     .click();
-  await preview.getByText("-R$ 60,01", { exact: true }).waitFor();
+  await preview
+    .locator(".allocation-form > .allocation-share-grid")
+    .getByText("-R$ 60,01", { exact: true })
+    .waitFor();
   await page.screenshot({
     path: "import-layout-allocation-preview.png",
     fullPage: true,

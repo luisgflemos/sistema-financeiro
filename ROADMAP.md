@@ -78,3 +78,8 @@
 - Alternativa de mapeamento explícito para outros extratos tabulares XLSX/CSV, com prévia, conta e intervalo de linhas.
 - Ordem original crescente/decrescente preservada no cálculo do saldo; datas escolhidas antes da deduplicação.
 - Testes usam apenas arquivos sintéticos.
+
+
+### Critérios de Rateio — implementação de dezembro/2026
+
+Cadastro no Gerencial com origem e destinos livres, classificação inteira ou subclasse, divisão igual, percentuais explicados ou bases históricas de receitas/despesas/classificações. Simulação, confirmação idempotente, snapshots, reversão e linha Rateio roxa na DRE. Arquivo bancário e saldos originais preservados.

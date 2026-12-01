@@ -178,7 +178,16 @@ export function AllocationRulesPage({
     setBusy(true);
     setError("");
     try {
-      await api(path, { method: "POST", body: JSON.stringify(form) });
+      await api(path, {
+        method: "POST",
+        body: JSON.stringify({
+          ...form,
+          targets: form.targets.map((t) => ({
+            ...t,
+            percentage: t.percentage || "0",
+          })),
+        }),
+      });
       setForm(null);
       setNotice("Critério salvo. Aplicações anteriores foram preservadas.");
       await load();

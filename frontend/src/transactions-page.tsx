@@ -457,20 +457,30 @@ export function TransactionsPage({
     setSaving(true);
     setSaveError("");
     try {
-      await api(base + "/transactions/" + selected.id + "/identification", {
-        method: "PUT",
-        body: JSON.stringify({
-          ...Object.fromEntries(
-            Object.entries(draft).map(([key, value]) => [key, value || null]),
-          ),
-          expected_version: selected.version,
-          suggestion_id: selected.suggestion_id,
-        }),
-      });
+      const result = await api<{ allocation_pending?: string[] }>(
+        base + "/transactions/" + selected.id + "/identification",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            ...Object.fromEntries(
+              Object.entries(draft).map(([key, value]) => [key, value || null]),
+            ),
+            expected_version: selected.version,
+            suggestion_id: selected.suggestion_id,
+          }),
+        },
+      );
       const following = rows.find(
         (row) => row.id !== selected.id && !row.version,
       );
-      setNotice("Identificação salva.");
+      setNotice(
+        "Identificação salva." +
+          (result.allocation_pending?.length
+            ? " Rateio pendente: " +
+              result.allocation_pending.join(" ") +
+              " Revise em Critérios de Rateio."
+            : ""),
+      );
       setRefresh((value) => value + 1);
       if (next && following) edit(following);
       else setSelected(null);

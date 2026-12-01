@@ -246,21 +246,34 @@ function LegacyEntryLinker({
     setBusy(true);
     setError("");
     try {
-      await api(base + "/" + chosen.id + "/settle", {
-        method: "POST",
-        body: JSON.stringify({
-          transaction_id: movement.id,
-          expected_transaction_version: movement.version,
-          expected_entry_version: chosen.version,
-          difference_treatment: treatment,
-          confirm_difference: confirmed,
-          ...Object.fromEntries(
-            Object.entries(fields).map(([key, value]) => [key, value || null]),
-          ),
-          notes,
-        }),
-      });
-      onDone("Movimento vinculado e baixa registrada.");
+      const result = await api<{ allocation_pending?: string[] }>(
+        base + "/" + chosen.id + "/settle",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            transaction_id: movement.id,
+            expected_transaction_version: movement.version,
+            expected_entry_version: chosen.version,
+            difference_treatment: treatment,
+            confirm_difference: confirmed,
+            ...Object.fromEntries(
+              Object.entries(fields).map(([key, value]) => [
+                key,
+                value || null,
+              ]),
+            ),
+            notes,
+          }),
+        },
+      );
+      onDone(
+        "Movimento vinculado e baixa registrada." +
+          (result.allocation_pending?.length
+            ? " Rateio pendente: " +
+              result.allocation_pending.join(" ") +
+              " Revise em Critérios de Rateio."
+            : ""),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {

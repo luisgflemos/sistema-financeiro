@@ -692,7 +692,9 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
             customer_group_id=record.get("customer_group_id") if not fields["party_id"] else None,
             expected_version=payload.expected_transaction_version,
         )
-        save_identification(connection, organization_id, record, identification)
+        identification_result = save_identification(
+            connection, organization_id, record, identification
+        )
         review = {
             "identification": identification.model_dump(mode="json"),
             "original_title": {
@@ -738,7 +740,11 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
                 "review": review,
             },
         )
-        return {"linked": True, "entry": entry(connection, organization_id, entry_id)}
+        return {
+            "linked": True,
+            "entry": entry(connection, organization_id, entry_id),
+            "allocation_pending": identification_result.get("allocation_pending", []),
+        }
 
 
 @router.post("/links/{transaction_id}/reverse")

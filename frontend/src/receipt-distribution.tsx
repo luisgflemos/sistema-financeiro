@@ -179,9 +179,19 @@ export function ReceiptDistribution({
     setBusy(true);
     setError("");
     try {
-      await api(path, { method: "POST", body: JSON.stringify(payload) });
+      const result = await api<{ allocation_pending?: string[] }>(path, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
       window.dispatchEvent(new Event("finare:planning-changed"));
-      onDone("Recebimento distribuído e baixas registradas.");
+      onDone(
+        "Recebimento distribuído e baixas registradas." +
+          (result.allocation_pending?.length
+            ? " Rateio pendente: " +
+              result.allocation_pending.join(" ") +
+              " Revise em Critérios de Rateio."
+            : ""),
+      );
     } catch (e) {
       setError((e as Error).message);
       setPreview(null);
