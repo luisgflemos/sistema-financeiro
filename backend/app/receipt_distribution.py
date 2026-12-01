@@ -189,6 +189,7 @@ def save(organization_id: UUID, transaction_id: UUID, payload: Distribution, req
                 notes=payload.notes,
                 expected_version=payload.expected_transaction_version,
             ),
+            apply_allocation=False,
         )
         identification_id = connection.scalar(
             text(
@@ -250,7 +251,11 @@ def save(organization_id: UUID, transaction_id: UUID, payload: Distribution, req
             "distribute",
             new=payload.model_dump(mode="json"),
         )
+        from app.allocation_rules import apply_for_transaction
+
+        pending = apply_for_transaction(connection, organization_id, transaction_id)
         return {
+            "allocation_pending": pending,
             "saved": True,
             "version": payload.expected_transaction_version + 1,
             "count": len(payload.rows),

@@ -43,6 +43,7 @@ type Tree = {
   kind: string;
   children: Tree[];
   nature?: "REVENUE" | "EXPENSE";
+  is_rateio?: boolean;
   components?: string[];
   base_ref?: string;
   column_ref?: string;
@@ -846,6 +847,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                         className={
                           "dre-row-" +
                           r.kind +
+                          (r.is_rateio ? " dre-row-rateio" : "") +
                           (r.kind !== "total" && r.nature
                             ? " dre-nature-" + r.nature.toLowerCase()
                             : "") +

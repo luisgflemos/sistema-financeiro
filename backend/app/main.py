@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, Response, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.allocation_rules import router as allocation_rules_router
 from app.assistant import router as assistant_router
 from app.bank_accounts import router as bank_accounts_router
 from app.bank_balances import router as bank_balances_router
@@ -47,6 +48,7 @@ app = FastAPI(title="Finare", lifespan=lifespan)
 app.include_router(cash_flow_router)
 app.include_router(financial_monitor_router)
 app.include_router(dre_router)
+app.include_router(allocation_rules_router)
 app.include_router(bank_accounts_router)
 app.include_router(bank_balances_router)
 app.include_router(catalogs_router)

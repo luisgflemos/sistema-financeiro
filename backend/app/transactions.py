@@ -160,7 +160,9 @@ def validate_identification(
     return values
 
 
-def save_identification(connection, organization_id, record, payload, method="OPERATOR"):
+def save_identification(
+    connection, organization_id, record, payload, method="OPERATOR", apply_allocation=True
+):
     payload = normalize_identification(payload)
     values = validate_identification(
         connection, organization_id, payload, direction=record["direction"]
@@ -220,7 +222,12 @@ def save_identification(connection, organization_id, record, payload, method="OP
             ),
         },
     )
-    return {"version": version + 1}
+    pending = []
+    if apply_allocation:
+        from app.allocation_rules import apply_for_transaction
+
+        pending = apply_for_transaction(connection, organization_id, record["id"])
+    return {"version": version + 1, "allocation_pending": pending}
 
 
 @router.put("/{transaction_id}/identification")

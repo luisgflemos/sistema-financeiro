@@ -87,3 +87,8 @@ erDiagram
 - `GET /reports/cash-realized` e `GET /reports/cash-basis-pnl`.
 
 *Esta modelagem orienta a implementação; não é um script SQL executável nem sinaliza que tabelas já foram criadas.*
+
+
+## Critérios de Rateio (0024)
+
+`allocation_rules` define origem, classificação/subclasse, destinos e critério livre do operador. `allocation_rule_versions` preserva cada configuração. `allocation_batches` garante confirmação idempotente; `allocation_applications` guarda base e parcelas em snapshots imutáveis com fechamento exato validado no banco. `allocation_reversals` registra reversões sem apagar dados. A view `base_managerial_identifications` preserva a composição antes do rateio; `managerial_identifications` apresenta as parcelas aplicadas uma única vez. Fatos e saldos bancários permanecem inalterados.

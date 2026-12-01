@@ -676,3 +676,12 @@
 .dre-matrix .dre-nature-expense > th:first-child {
   background: #fff1f2;
 }
+
+.dre-matrix .dre-row-rateio > td,
+.dre-matrix .dre-row-rateio > th:first-child {
+  background: #f3edfb;
+  color: #61348a;
+}
+.dre-matrix .dre-row-rateio > th:first-child {
+  box-shadow: inset 3px 0 #9a70bc;
+}

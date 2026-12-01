@@ -77,7 +77,9 @@ def prepare(source):
             facts.append(
                 {
                     "category": str(row["category_id"]),
-                    "subcategory": str(row["subcategory_id"] or ""),
+                    "subcategory": "rateio:" + str(row["category_id"])
+                    if row.get("is_rateio")
+                    else str(row["subcategory_id"] or ""),
                     "center": str(row["cost_center_id"] or ""),
                     "year": period[:4],
                     "month": period[:7],
@@ -96,6 +98,10 @@ def prepare(source):
     names["year"] = {f["year"]: f["year"] for f in facts}
     names["month"] = {f["month"]: month_label(f["month"]) for f in facts}
     parents = {str(r["id"]): str(r["category_id"]) for r in source["catalogs"]["subcategories"]}
+    for fact in facts:
+        if fact["subcategory"].startswith("rateio:"):
+            names["subcategory"][fact["subcategory"]] = "Rateio"
+            parents[fact["subcategory"]] = fact["category"]
     return facts, names, parents
 
 
@@ -167,6 +173,8 @@ def matrix(source, layout):
                 natures = {category_natures.get(facts[i]["category"]) for i in subset}
                 if len(natures) == 1:
                     nature = natures.pop()
+            if dimension == "subcategory" and str(value).startswith("rateio:"):
+                node["is_rateio"] = True
             if nature in {"REVENUE", "EXPENSE"}:
                 node["nature"] = nature
             if identifier in lookup:
@@ -189,7 +197,10 @@ def matrix(source, layout):
                     values = sorted(
                         [v for v, p in parents.items() if p == value]
                         + ([""] if any(facts[i][child_dim] == "" for i in subset) else []),
-                        key=lambda v: names[child_dim][v].casefold(),
+                        key=lambda v: (
+                            str(v).startswith("rateio:"),
+                            names[child_dim][v].casefold(),
+                        ),
                     )
                 for v in values:
                     indices = {i for i in subset if facts[i][child_dim] == v}

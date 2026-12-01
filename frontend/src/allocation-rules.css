@@ -1,0 +1,168 @@
+.allocation-page {
+  display: grid;
+  gap: 14px;
+}
+.allocation-page .page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.allocation-page .page-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.allocation-page .panel {
+  overflow: visible;
+}
+.allocation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  flex-wrap: wrap;
+}
+.allocation-toolbar > input {
+  flex: 1;
+  min-width: 180px;
+}
+.allocation-page table small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.allocation-page details.panel > summary {
+  padding: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.allocation-page details.panel > p,
+.allocation-empty {
+  padding: 0 14px 14px;
+}
+.allocation-form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.allocation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.allocation-form label,
+.allocation-form-grid > div {
+  min-width: 0;
+}
+.allocation-targets,
+.allocation-basis {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.allocation-targets .allocation-toolbar {
+  padding: 10px 0;
+}
+.allocation-target-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+.allocation-target,
+.allocation-check,
+.allocation-basis label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 6px;
+}
+.allocation-target > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.allocation-form input[type="checkbox"] {
+  width: 17px;
+  min-height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: #138548;
+}
+.allocation-target input[type="number"] {
+  width: 88px;
+  min-width: 0;
+  text-align: center;
+}
+.allocation-basis {
+  max-height: 280px;
+  overflow: auto;
+}
+.allocation-basis details {
+  margin-top: 6px;
+}
+.allocation-basis summary {
+  background: #eef4fb;
+  padding: 8px;
+  cursor: pointer;
+}
+.allocation-basis .allocation-basis-child {
+  margin-left: 20px;
+  border-left: 2px solid #d8e4f0;
+}
+.allocation-share-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.allocation-share-grid > div {
+  display: grid;
+  gap: 5px;
+  border: 1px solid #ddd0ec;
+  border-radius: 8px;
+  background: #f6f0fc;
+  padding: 12px;
+}
+.allocation-example {
+  border: 1px solid var(--line);
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 8px;
+}
+.allocation-example summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.allocation-form .muted,
+.allocation-page > .muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .allocation-form-grid,
+  .allocation-target-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.allocation-target > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-weight: 400;
+}
+
+.allocation-page .table-scroll {
+  overflow: auto;
+  max-width: 100%;
+}

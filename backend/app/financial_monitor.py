@@ -166,6 +166,7 @@ def report(
             text(
                 """SELECT date_trunc('month',t.posted_on)::date AS month,
         t.direction,i.category_id,i.subcategory_id,i.cost_center_id,
+        (i.rateio_application_id IS NOT NULL) AS is_rateio,
         sum(COALESCE(i.allocated_amount,t.amount)) AS amount,count(*) AS count
         """
                 + BASE
@@ -173,7 +174,7 @@ def report(
                 + where
                 + " AND "
                 + IDENTIFIED
-                + " GROUP BY 1,2,3,4,5 ORDER BY 2,3,4,5,1"
+                + " GROUP BY 1,2,3,4,5,6 ORDER BY 2,3,4,5,6,1"
             ),
             params,
         )
@@ -202,6 +203,7 @@ def report(
             str(row["category_id"]),
             str(row["subcategory_id"]),
             str(row["cost_center_id"] or ""),
+            row["is_rateio"],
         )
         group = groups.setdefault(
             key,
@@ -210,6 +212,7 @@ def report(
                 "category_id": row["category_id"],
                 "subcategory_id": row["subcategory_id"],
                 "cost_center_id": row["cost_center_id"],
+                "is_rateio": row["is_rateio"],
                 "months": {},
                 "count": 0,
             },

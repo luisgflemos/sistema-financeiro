@@ -14,6 +14,7 @@ import { Brand } from "./brand";
 import { CashFlowPage } from "./cash-flow-page";
 import { FinancialMonitor } from "./financial-monitor";
 import { DrePage } from "./dre-page";
+import { AllocationRulesPage } from "./allocation-rules";
 import { CatalogWorkspace } from "./catalog-workspace";
 import { catalogIds, catalogs } from "./catalogs";
 import { TransactionsWorkspace } from "./transactions-workspace";
@@ -95,7 +96,12 @@ function App({ onLogout }: { onLogout?: () => void }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [catalog, setCatalog] = useState<
-    CatalogId | "transactions" | "cash-flow" | "financial-monitor" | "dre"
+    | CatalogId
+    | "transactions"
+    | "cash-flow"
+    | "financial-monitor"
+    | "dre"
+    | "allocation-rules"
   >("bank-accounts");
   const [lastCatalog, setLastCatalog] = useState<CatalogId>("bank-accounts");
   const [openMenu, setOpenMenu] = useState<
@@ -283,6 +289,18 @@ function App({ onLogout }: { onLogout?: () => void }) {
               >
                 DRE
               </button>
+              <button
+                type="button"
+                aria-current={
+                  catalog === "allocation-rules" ? "page" : undefined
+                }
+                onClick={() => {
+                  setCatalog("allocation-rules");
+                  setCreating(false);
+                }}
+              >
+                Critérios de Rateio
+              </button>
             </div>
           )}
         </nav>
@@ -292,7 +310,8 @@ function App({ onLogout }: { onLogout?: () => void }) {
           <span className="toolbar-title">
             {catalog === "cash-flow" ||
             catalog === "financial-monitor" ||
-            catalog === "dre"
+            catalog === "dre" ||
+            catalog === "allocation-rules"
               ? "Gerencial"
               : catalog === "transactions"
                 ? "Transações"
@@ -363,6 +382,11 @@ function App({ onLogout }: { onLogout?: () => void }) {
                 Nova organização
               </button>
             </>
+          ) : catalog === "allocation-rules" ? (
+            <AllocationRulesPage
+              key={organizationId}
+              organizationId={organizationId}
+            />
           ) : catalog === "dre" ? (
             <DrePage key={organizationId} organizationId={organizationId} />
           ) : catalog === "financial-monitor" ? (
@@ -395,15 +419,17 @@ function App({ onLogout }: { onLogout?: () => void }) {
           key={organizationId}
           organizationId={organizationId}
           screen={
-            catalog === "dre"
-              ? "DRE"
-              : catalog === "financial-monitor"
-                ? "Acompanhamento Financeiro"
-                : catalog === "cash-flow"
-                  ? "Fluxo de Caixa"
-                  : catalog === "transactions"
-                    ? "Transações"
-                    : catalogs[catalog].label
+            catalog === "allocation-rules"
+              ? "Critérios de Rateio"
+              : catalog === "dre"
+                ? "DRE"
+                : catalog === "financial-monitor"
+                  ? "Acompanhamento Financeiro"
+                  : catalog === "cash-flow"
+                    ? "Fluxo de Caixa"
+                    : catalog === "transactions"
+                      ? "Transações"
+                      : catalogs[catalog].label
           }
         />
       )}

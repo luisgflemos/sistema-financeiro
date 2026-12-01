@@ -1,0 +1,622 @@
+"""Operator-defined cost allocation with frozen, reversible applications."""
+
+import hashlib
+import json
+from datetime import date, datetime, timedelta
+from decimal import ROUND_FLOOR, Decimal
+from typing import Literal
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import text
+
+from app.cash_forecast import add_month
+from app.catalog import lock_organization
+from app.planning import audit
+from app.statements import actor
+
+router = APIRouter(prefix="/organizations/{organization_id}/allocation-rules", tags=["Gerencial"])
+ZERO = Decimal("0.00")
+
+
+class Target(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    center_id: UUID
+    percentage: Decimal = Field(default=0, ge=0, le=100, decimal_places=4)
+
+
+class Rule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID | None = None
+    expected_version: int = Field(default=0, ge=0)
+    name: str = Field(min_length=1, max_length=100)
+    source_center_id: UUID
+    category_id: UUID
+    subcategory_id: UUID | None = None
+    method: Literal["EQUAL", "CUSTOM", "BASIS"]
+    targets: list[Target] = Field(min_length=1, max_length=100)
+    explanation: str = Field(default="", max_length=2000)
+    window: Literal[1, 3, 6, 9, 12] = 3
+    basis_kind: Literal["REVENUE", "EXPENSE", "SELECTED"] = "REVENUE"
+    basis_categories: list[UUID] = Field(default_factory=list, max_length=100)
+    basis_subcategories: list[UUID] = Field(default_factory=list, max_length=100)
+    active: bool = True
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if not self.name.strip():
+            raise ValueError("Informe o nome do critério.")
+        if len({t.center_id for t in self.targets}) != len(self.targets):
+            raise ValueError("Escolha cada destino uma única vez.")
+        if self.method == "CUSTOM":
+            if sum(t.percentage for t in self.targets) != 100:
+                raise ValueError("Os percentuais devem fechar 100%.")
+            if not self.explanation.strip():
+                raise ValueError("Explique o critério dos percentuais.")
+        if (
+            self.method == "BASIS"
+            and self.basis_kind == "SELECTED"
+            and not (self.basis_categories or self.basis_subcategories)
+        ):
+            raise ValueError("Selecione a classificação ou subclassificação da base.")
+        return self
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def distribute(amount, weights):
+    """Largest remainder in cents, with deterministic target tie breaking."""
+    amount = Decimal(amount)
+    if amount <= 0 or amount != amount.quantize(Decimal(".01")):
+        raise ValueError("Valor de rateio inválido.")
+    if not weights or any(w < 0 or not w.is_finite() for w in weights.values()):
+        raise ValueError("Base de distribuição inválida.")
+    total = sum(weights.values())
+    if total <= 0:
+        raise ValueError("A base do período está zerada. Revise o critério.")
+    cents = int(amount * 100)
+    exact = {k: Decimal(cents) * w / total for k, w in weights.items()}
+    allocated = {k: int(v.to_integral_value(rounding=ROUND_FLOOR)) for k, v in exact.items()}
+    remainder = cents - sum(allocated.values())
+    for key in sorted(weights, key=lambda k: (-(exact[k] - allocated[k]), k))[:remainder]:
+        allocated[key] += 1
+    return [
+        {
+            "center_id": key,
+            "amount": f"{Decimal(allocated[key]) / 100:.2f}",
+            "percentage": str(weights[key] * 100 / total),
+        }
+        for key in sorted(weights)
+    ]
+
+
+def window_bounds(day, months):
+    end = day.replace(day=1)
+    return add_month(end, -months), end - timedelta(days=1)
+
+
+def catalogs(connection, org):
+    if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
+        raise HTTPException(404, "Organização não encontrada.")
+    result = {}
+    for name, query in (
+        (
+            "categories",
+            "SELECT id,name,active,kind FROM categories WHERE organization_id=:org ORDER BY name",
+        ),
+        (
+            "subcategories",
+            "SELECT s.id,s.name,s.active,s.category_id FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE c.organization_id=:org ORDER BY s.name",
+        ),
+        (
+            "cost_centers",
+            "SELECT id,name,active FROM cost_centers WHERE organization_id=:org ORDER BY name",
+        ),
+    ):
+        result[name] = [dict(r) for r in connection.execute(text(query), {"org": org}).mappings()]
+    return result
+
+
+def validate_rule(connection, org, rule):
+    names = catalogs(connection, org)
+    for identifiers, table in (
+        ([rule.source_center_id, *[t.center_id for t in rule.targets]], "cost_centers"),
+        ([rule.category_id, *rule.basis_categories], "categories"),
+        (
+            [*([rule.subcategory_id] if rule.subcategory_id else []), *rule.basis_subcategories],
+            "subcategories",
+        ),
+    ):
+        valid = {str(r["id"]) for r in names[table] if r["active"] or not rule.active}
+        if any(str(v) not in valid for v in identifiers):
+            raise HTTPException(422, "Selecione cadastros ativos desta organização.")
+    if rule.subcategory_id and not any(
+        str(r["id"]) == str(rule.subcategory_id) and str(r["category_id"]) == str(rule.category_id)
+        for r in names["subcategories"]
+    ):
+        raise HTTPException(422, "A subclassificação não pertence à classificação.")
+
+
+def active_rules(connection, org):
+    return [
+        dict(r)
+        for r in connection.execute(
+            text("""SELECT q.*,v.id AS version_id FROM allocation_rules q
+        JOIN allocation_rule_versions v ON v.rule_id=q.id AND v.version=q.version
+        WHERE q.organization_id=:org AND q.active ORDER BY (q.subcategory_id IS NULL),q.id"""),
+            {"org": org},
+        ).mappings()
+    ]
+
+
+def winner(rules, source):
+    return next(
+        (
+            r
+            for r in rules
+            if r["category_id"] == source["category_id"]
+            and r["source_center_id"] == source["cost_center_id"]
+            and (r["subcategory_id"] is None or r["subcategory_id"] == source["subcategory_id"])
+        ),
+        None,
+    )
+
+
+SOURCE = """ SELECT i.*,t.posted_on,t.raw_description,t.direction,coalesce(i.allocated_amount,t.amount) AS source_amount,
+    a.id AS previous_id,a.sequence AS previous_sequence,rv.application_id AS reversed_id
+    FROM base_managerial_identifications i JOIN active_bank_transactions t ON t.id=i.transaction_id
+    JOIN bank_accounts b ON b.id=t.account_id
+    LEFT JOIN LATERAL (SELECT x.id,x.sequence FROM allocation_applications x WHERE x.identification_id=i.id
+        AND x.source_allocation_id IS NOT DISTINCT FROM i.allocation_id ORDER BY x.sequence DESC LIMIT 1) a ON true
+    LEFT JOIN allocation_reversals rv ON rv.application_id=a.id
+    WHERE i.organization_id=:org AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL
+        AND i.subcategory_id IS NOT NULL AND b.currency='BRL' """
+
+
+def weights_for(connection, org, rule, day):
+    config = rule["config"]
+    targets = [str(t["center_id"]) for t in config["targets"]]
+    if config["method"] == "EQUAL":
+        return {t: Decimal(1) for t in targets}, None
+    if config["method"] == "CUSTOM":
+        return {str(t["center_id"]): Decimal(t["percentage"]) for t in config["targets"]}, None
+    start, end = window_bounds(day, config["window"])
+    kind = config["basis_kind"]
+    values = connection.execute(
+        text("""SELECT i.cost_center_id,sum(coalesce(i.allocated_amount,t.amount)) AS amount
+        FROM base_managerial_identifications i JOIN active_bank_transactions t ON t.id=i.transaction_id
+        JOIN bank_accounts b ON b.id=t.account_id JOIN categories c ON c.id=i.category_id
+        WHERE i.organization_id=:org AND b.currency='BRL' AND i.movement_kind='NORMAL'
+        AND i.subcategory_id IS NOT NULL AND t.posted_on BETWEEN :start AND :end
+        AND i.cost_center_id=ANY(CAST(:centers AS uuid[]))
+        AND ((:kind='REVENUE' AND c.kind='REVENUE' AND t.direction='CREDIT')
+          OR (:kind='EXPENSE' AND c.kind='EXPENSE' AND t.direction='DEBIT')
+          OR (:kind='SELECTED' AND (i.category_id=ANY(CAST(:categories AS uuid[])) OR i.subcategory_id=ANY(CAST(:subs AS uuid[])))))
+        GROUP BY i.cost_center_id"""),
+        {
+            "org": org,
+            "start": start,
+            "end": end,
+            "kind": kind,
+            "centers": targets,
+            "categories": config["basis_categories"],
+            "subs": config["basis_subcategories"],
+        },
+    ).mappings()
+    weights = {t: ZERO for t in targets}
+    for row in values:
+        weights[str(row["cost_center_id"])] = row["amount"]
+    return weights, {
+        "start": str(start),
+        "end": str(end),
+        "kind": kind,
+        "values": {k: str(v) for k, v in weights.items()},
+    }
+
+
+class Period(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: date
+    end: date
+    rule_id: UUID | None = None
+    replace_existing: bool = False
+
+
+class Apply(Period):
+    token: str = Field(min_length=64, max_length=64)
+    request_key: UUID
+
+
+def make_plan(connection, org, payload):
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    if payload.start > payload.end or payload.end > today:
+        raise HTTPException(422, "Escolha um período realizado válido, até hoje.")
+    rules = active_rules(connection, org)
+    if payload.rule_id and not any(str(r["id"]) == str(payload.rule_id) for r in rules):
+        raise HTTPException(422, "Escolha um critério ativo desta organização.")
+    sources = (
+        connection.execute(
+            text(
+                SOURCE
+                + """ AND t.posted_on BETWEEN :start AND :end
+        AND EXISTS(SELECT 1 FROM allocation_rules q WHERE q.organization_id=i.organization_id AND q.active
+            AND q.category_id=i.category_id AND q.source_center_id=i.cost_center_id
+            AND (q.subcategory_id IS NULL OR q.subcategory_id=i.subcategory_id))
+        ORDER BY t.posted_on,i.id,i.allocation_id LIMIT 2001"""
+            ),
+            {"org": org, "start": payload.start, "end": payload.end},
+        )
+        .mappings()
+        .all()
+    )
+    if len(sources) > 2000:
+        raise HTTPException(422, "Simule até 2.000 parcelas por vez; reduza o período.")
+    parts, blocked, skipped, cache = [], [], 0, {}
+    considered = 0
+    for source in sources:
+        rule = winner(rules, source)
+        if not rule or (payload.rule_id and str(rule["id"]) != str(payload.rule_id)):
+            continue
+        considered += 1
+        if considered > 2000:
+            raise HTTPException(422, "Simule até 2.000 parcelas por vez; reduza o período.")
+        if source["previous_id"] and not source["reversed_id"] and not payload.replace_existing:
+            skipped += 1
+            continue
+        key = (str(rule["version_id"]), source["posted_on"].replace(day=1))
+        if key not in cache:
+            cache[key] = weights_for(connection, org, rule, source["posted_on"])
+        weights, basis = cache[key]
+        try:
+            shares = distribute(source["source_amount"], weights)
+        except ValueError as error:
+            blocked.append(
+                {
+                    "date": str(source["posted_on"]),
+                    "description": source["raw_description"],
+                    "reason": str(error),
+                }
+            )
+            continue
+        parts.append(
+            {
+                "identification_id": str(source["id"]),
+                "source_allocation_id": str(source["allocation_id"])
+                if source["allocation_id"]
+                else None,
+                "transaction_id": str(source["transaction_id"]),
+                "previous_id": str(source["previous_id"]) if source["previous_id"] else None,
+                "reversed": bool(source["reversed_id"]),
+                "rule_version_id": str(rule["version_id"]),
+                "rule_id": str(rule["id"]),
+                "rule": rule["config"],
+                "date": str(source["posted_on"]),
+                "description": source["raw_description"],
+                "direction": source["direction"],
+                "amount": str(source["source_amount"]),
+                "basis": basis,
+                "shares": shares,
+            }
+        )
+    return parts, blocked, skipped
+
+
+def save_part(connection, org, part, batch=None):
+    shares = [{**s, "id": str(uuid4())} for s in part["shares"] if Decimal(s["amount"]) > 0]
+    identifier = connection.scalar(
+        text("""INSERT INTO allocation_applications(organization_id,identification_id,source_allocation_id,rule_version_id,batch_id,amount,snapshot,shares,actor_id)
+        VALUES(:org,:ident,:source,:version,:batch,:amount,CAST(:snapshot AS jsonb),CAST(:shares AS jsonb),:actor) RETURNING id"""),
+        {
+            "org": org,
+            "ident": part["identification_id"],
+            "source": part["source_allocation_id"],
+            "version": part["rule_version_id"],
+            "batch": batch,
+            "amount": Decimal(part["amount"]),
+            "snapshot": json.dumps(part),
+            "shares": json.dumps(shares),
+            "actor": actor(connection),
+        },
+    )
+    return identifier
+
+
+def apply_for_transaction(connection, org, transaction_id):
+    """Run only after operator confirmation; missing bases leave original allocation intact."""
+    rules = active_rules(connection, org)
+    pending = []
+    if not rules:
+        return pending
+    sources = (
+        connection.execute(
+            text(SOURCE + " AND i.transaction_id=:tx"), {"org": org, "tx": transaction_id}
+        )
+        .mappings()
+        .all()
+    )
+    for source in sources:
+        rule = winner(rules, source)
+        if not rule or (source["previous_id"] and not source["reversed_id"]):
+            continue
+        weights, basis = weights_for(connection, org, rule, source["posted_on"])
+        try:
+            shares = distribute(source["source_amount"], weights)
+        except ValueError as error:
+            pending.append(str(error))
+            continue
+        part = {
+            "identification_id": str(source["id"]),
+            "source_allocation_id": str(source["allocation_id"])
+            if source["allocation_id"]
+            else None,
+            "rule_version_id": str(rule["version_id"]),
+            "rule": rule["config"],
+            "date": str(source["posted_on"]),
+            "direction": source["direction"],
+            "amount": str(source["source_amount"]),
+            "basis": basis,
+            "shares": shares,
+        }
+        save_part(connection, org, part)
+    return pending
+
+
+@router.get("")
+def listing(
+    organization_id: UUID,
+    request: Request,
+    application_sort: Literal["created_at", "amount", "name", "reversed"] = "created_at",
+    application_order: Literal["asc", "desc"] = "desc",
+):
+    with request.app.state.database.connect() as connection:
+        names = catalogs(connection, organization_id)
+        rules = [
+            dict(r)
+            for r in connection.execute(
+                text(
+                    "SELECT * FROM allocation_rules WHERE organization_id=:org ORDER BY lower(config->>'name'),id"
+                ),
+                {"org": organization_id},
+            ).mappings()
+        ]
+        order = {
+            "created_at": "a.created_at",
+            "amount": "a.amount",
+            "name": "lower(a.snapshot->'rule'->>'name')",
+            "reversed": "reversed",
+        }[application_sort]
+        applications = [
+            dict(r)
+            for r in connection.execute(
+                text(
+                    """SELECT a.id,a.created_at,a.amount,a.snapshot,a.shares,
+            EXISTS(SELECT 1 FROM allocation_reversals r WHERE r.application_id=a.id) AS reversed,
+            (EXISTS(SELECT 1 FROM base_managerial_identifications b WHERE b.id=a.identification_id AND b.allocation_id IS NOT DISTINCT FROM a.source_allocation_id) AND a.id=(SELECT z.id FROM allocation_applications z WHERE z.identification_id=a.identification_id AND z.source_allocation_id IS NOT DISTINCT FROM a.source_allocation_id ORDER BY z.sequence DESC LIMIT 1)) AS latest
+            FROM allocation_applications a WHERE a.organization_id=:org ORDER BY """
+                    + order
+                    + " "
+                    + application_order
+                    + ",a.sequence DESC LIMIT 100"
+                ),
+                {"org": organization_id},
+            ).mappings()
+        ]
+        return {"catalogs": names, "rules": rules, "applications": applications}
+
+
+@router.post("")
+def save(organization_id: UUID, payload: Rule, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        validate_rule(connection, organization_id, payload)
+        previous = (
+            connection.execute(
+                text("SELECT * FROM allocation_rules WHERE id=:id AND organization_id=:org"),
+                {"id": payload.id, "org": organization_id},
+            )
+            .mappings()
+            .first()
+            if payload.id
+            else None
+        )
+        if (
+            (payload.id and not previous)
+            or (previous and previous["version"] != payload.expected_version)
+            or (not previous and payload.expected_version)
+        ):
+            raise HTTPException(409, "O critério foi alterado. Atualize antes de salvar.")
+        config = payload.model_dump(mode="json", exclude={"id", "expected_version"})
+        duplicate = connection.scalar(
+            text("""SELECT id FROM allocation_rules WHERE organization_id=:org AND active AND category_id=:category AND source_center_id=:source
+            AND subcategory_id IS NOT DISTINCT FROM CAST(:sub AS uuid) AND (CAST(:id AS uuid) IS NULL OR id<>:id)"""),
+            {
+                "org": organization_id,
+                "category": payload.category_id,
+                "source": payload.source_center_id,
+                "sub": payload.subcategory_id,
+                "id": payload.id,
+            },
+        )
+        if payload.active and duplicate:
+            raise HTTPException(
+                409,
+                "Já existe um critério ativo para esta origem e classificação/subclassificação.",
+            )
+        version = (previous["version"] if previous else 0) + 1
+        params = {
+            "org": organization_id,
+            "id": payload.id or uuid4(),
+            "category": payload.category_id,
+            "source": payload.source_center_id,
+            "sub": payload.subcategory_id,
+            "active": payload.active,
+            "version": version,
+            "config": json.dumps(config),
+        }
+        if previous:
+            connection.execute(
+                text(
+                    "UPDATE allocation_rules SET category_id=:category,subcategory_id=:sub,source_center_id=:source,active=:active,version=:version,config=CAST(:config AS jsonb),updated_at=clock_timestamp() WHERE id=:id AND organization_id=:org"
+                ),
+                params,
+            )
+        else:
+            connection.execute(
+                text(
+                    "INSERT INTO allocation_rules(id,organization_id,category_id,subcategory_id,source_center_id,active,version,config) VALUES(:id,:org,:category,:sub,:source,:active,:version,CAST(:config AS jsonb))"
+                ),
+                params,
+            )
+        connection.execute(
+            text(
+                "INSERT INTO allocation_rule_versions(rule_id,version,config,actor_id) VALUES(:id,:version,CAST(:config AS jsonb),:actor)"
+            ),
+            {**params, "actor": actor(connection)},
+        )
+        audit(
+            connection,
+            organization_id,
+            "allocation_rules",
+            params["id"],
+            "update" if previous else "create",
+            new=config,
+        )
+        return {"id": params["id"], "version": version}
+
+
+@router.post("/preview")
+def preview(organization_id: UUID, payload: Period, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        parts, blocked, skipped = make_plan(connection, organization_id, payload)
+        totals = {}
+        for part in parts:
+            for share in part["shares"]:
+                totals[share["center_id"]] = totals.get(share["center_id"], ZERO) + Decimal(
+                    share["amount"]
+                ) * (-1 if part["direction"] == "DEBIT" else 1)
+        return {
+            "token": digest([parts, blocked, skipped]),
+            "count": len(parts),
+            "skipped": skipped,
+            "blocked": blocked,
+            "total": str(
+                sum(Decimal(p["amount"]) * (-1 if p["direction"] == "DEBIT" else 1) for p in parts)
+            ),
+            "destinations": {k: str(v) for k, v in totals.items()},
+            "examples": parts[:10],
+            "ready": bool(parts) and not blocked,
+        }
+
+
+@router.post("/apply")
+def apply(organization_id: UUID, payload: Apply, request: Request):
+    command = payload.model_dump(mode="json")
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        previous = (
+            connection.execute(
+                text(
+                    "SELECT * FROM allocation_batches WHERE organization_id=:org AND request_key=:key"
+                ),
+                {"org": organization_id, "key": payload.request_key},
+            )
+            .mappings()
+            .first()
+        )
+        if previous:
+            if previous["payload_hash"] != digest(command):
+                raise HTTPException(409, "Esta confirmação já foi usada em outra aplicação.")
+            return {"count": previous["count"], "repeated": True}
+        parts, blocked, skipped = make_plan(connection, organization_id, payload)
+        if digest([parts, blocked, skipped]) != payload.token:
+            raise HTTPException(
+                409, "Dados ou critérios mudaram. Simule novamente antes de aplicar."
+            )
+        if blocked or not parts:
+            raise HTTPException(422, "Resolva as pendências da simulação antes de aplicar.")
+        batch = connection.scalar(
+            text(
+                "INSERT INTO allocation_batches(organization_id,request_key,payload_hash,count,actor_id) VALUES(:org,:key,:hash,:count,:actor) RETURNING id"
+            ),
+            {
+                "org": organization_id,
+                "key": payload.request_key,
+                "hash": digest(command),
+                "count": len(parts),
+                "actor": actor(connection),
+            },
+        )
+        for part in parts:
+            save_part(connection, organization_id, part, batch)
+        audit(
+            connection,
+            organization_id,
+            "allocation_batches",
+            batch,
+            "apply",
+            new={"count": len(parts), "period": command},
+        )
+        return {"count": len(parts), "repeated": False}
+
+
+class Reversal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/applications/{application_id}/reverse")
+def reverse(organization_id: UUID, application_id: UUID, payload: Reversal, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        record = (
+            connection.execute(
+                text("""SELECT a.*,EXISTS(SELECT 1 FROM allocation_reversals r WHERE r.application_id=a.id) AS reversed
+            FROM allocation_applications a WHERE a.id=:id AND a.organization_id=:org"""),
+                {"org": organization_id, "id": application_id},
+            )
+            .mappings()
+            .first()
+        )
+        if not record:
+            raise HTTPException(404, "Aplicação não encontrada.")
+        if record["reversed"]:
+            return {"reversed": True}
+        latest = connection.scalar(
+            text(
+                "SELECT id FROM allocation_applications WHERE identification_id=:ident AND source_allocation_id IS NOT DISTINCT FROM CAST(:source AS uuid) ORDER BY sequence DESC LIMIT 1"
+            ),
+            {"ident": record["identification_id"], "source": record["source_allocation_id"]},
+        )
+        current = connection.scalar(
+            text(
+                "SELECT 1 FROM base_managerial_identifications WHERE id=:ident AND allocation_id IS NOT DISTINCT FROM CAST(:source AS uuid)"
+            ),
+            {"ident": record["identification_id"], "source": record["source_allocation_id"]},
+        )
+        if not current or latest != application_id or not payload.reason.strip():
+            raise HTTPException(409, "Reverta somente a última aplicação e informe o motivo.")
+        connection.execute(
+            text(
+                "INSERT INTO allocation_reversals(application_id,organization_id,reason,actor_id) VALUES(:id,:org,:reason,:actor)"
+            ),
+            {
+                "id": application_id,
+                "org": organization_id,
+                "reason": payload.reason.strip(),
+                "actor": actor(connection),
+            },
+        )
+        audit(
+            connection,
+            organization_id,
+            "allocation_applications",
+            application_id,
+            "reverse",
+            new={"reason": payload.reason},
+        )
+        return {"reversed": True}
