@@ -581,7 +581,7 @@ def transaction_details(organization_id: UUID, transaction_id: UUID, request: Re
             raise HTTPException(404, "Movimento não encontrado nesta organização.")
         names = catalogs(connection, organization_id)
         applications = [
-            dict(r)
+            {**dict(r), "amount": str(r["amount"])}
             for r in connection.execute(
                 text("""SELECT a.id,a.created_at,a.amount,a.snapshot,a.shares,
                 (SELECT i.category_id FROM managerial_identifications i WHERE i.rateio_application_id=a.id LIMIT 1) AS category_id,

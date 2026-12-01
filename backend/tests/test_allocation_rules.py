@@ -153,6 +153,7 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
     assert details.status_code == 200, details.text
     details = details.json()
     assert details["allocated_amount"] == "30.00" and details["remaining_amount"] == "0.00"
+    assert isinstance(details["applications"][0]["amount"], str)
     assert details["applications"][0]["subcategory_id"] == values["subcategory_id"]
     assert sum(
         Decimal(share["amount"]) for share in details["applications"][0]["shares"]
