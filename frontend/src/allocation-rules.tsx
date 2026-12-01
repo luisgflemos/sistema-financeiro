@@ -655,7 +655,10 @@ export function AllocationRulesPage({
                     Limpar Seleção
                   </button>
                 </div>
-                <div className="allocation-target-list">
+                <div
+                  className="allocation-target-list"
+                  data-custom={form.method === "CUSTOM"}
+                >
                   {targetRows.map((c) => {
                     const selected = form.targets.find(
                       (t) => t.center_id === c.id,

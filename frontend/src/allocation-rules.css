@@ -166,3 +166,10 @@
   overflow: auto;
   max-width: 100%;
 }
+
+.allocation-target-list[data-custom="true"] {
+  grid-template-columns: 1fr;
+}
+.allocation-form > button {
+  justify-self: start;
+}
