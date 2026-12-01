@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
@@ -102,6 +103,7 @@ try {
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
   await nav.getByRole("button", { name: "Lançamentos", exact: true }).click();
+  await allPlanningPeriods(page);
   await page
     .getByRole("checkbox", { name: /Selecionar Receita selecionável/ })
     .first()

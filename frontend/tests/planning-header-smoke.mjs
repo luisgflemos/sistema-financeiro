@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import "./planning-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -83,6 +84,18 @@ try {
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
   await nav.getByRole("button", { name: "Lançamentos", exact: true }).click();
+  const initialMonth = new Intl.DateTimeFormat("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+  assert.equal(
+    (
+      await page.locator(".planning-period-trigger").innerText()
+    ).toLocaleLowerCase(),
+    initialMonth,
+  );
+  await allPlanningPeriods(page);
   await page.getByRole("row").filter({ hasText: "Receita Janeiro" }).waitFor();
   await page
     .getByRole("button", { name: "Todo o período", exact: true })
@@ -134,6 +147,7 @@ try {
   await page
     .getByRole("button", { name: "Limpar Filtros", exact: true })
     .click();
+  await allPlanningPeriods(page);
   await page.getByRole("row").filter({ hasText: "Receita Janeiro" }).waitFor();
   await page.getByRole("button", { name: "Vencem Hoje", exact: false }).click();
   await page.getByRole("row").filter({ hasText: "Vence Hoje" }).waitFor();
@@ -144,6 +158,7 @@ try {
   await page
     .getByRole("button", { name: "Limpar Filtros", exact: true })
     .click();
+  await allPlanningPeriods(page);
   await page
     .getByRole("button", { name: "Menos Filtros", exact: true })
     .click();

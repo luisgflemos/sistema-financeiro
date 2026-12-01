@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -197,6 +198,7 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Lançamentos", exact: true })
     .click();
+  await allPlanningPeriods(page);
   await checkColumns([
     "Vencimento Original",
     "Descrição",

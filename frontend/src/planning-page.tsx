@@ -7,7 +7,7 @@ import {
   emptyPlanningFilters,
   type PlanningOverview,
 } from "./planning-header";
-import { allPlanningDates } from "./planning-period";
+import { planningPreset } from "./planning-period-model";
 import { brl, brazilDate } from "./statement-import";
 import type { RecordData } from "./catalogs";
 import { categoryNature } from "./movement-nature";
@@ -102,7 +102,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [rows, setRows] = useState<PlannedEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [overview, setOverview] = useState<PlanningOverview>({});
-  const [period, setPeriod] = useState(allPlanningDates);
+  const [period, setPeriod] = useState(() => planningPreset("month"));
   const [filters, setFilters] = useState(emptyPlanningFilters);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -536,7 +536,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           total={total}
           loading={loading}
           onClear={() => {
-            setPeriod(allPlanningDates);
+            setPeriod(planningPreset("month"));
             setFilters(emptyPlanningFilters);
             setState("active");
             setDirection("");

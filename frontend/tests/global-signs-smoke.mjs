@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body) {
@@ -47,6 +48,7 @@ try {
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
   await nav.getByRole("button", { name: "Lançamentos", exact: true }).click();
+  await allPlanningPeriods(page);
   const debit = page.getByRole("row").filter({ hasText: "Despesa sintética" });
   const credit = page.getByRole("row").filter({ hasText: "Receita sintética" });
   await debit.waitFor();

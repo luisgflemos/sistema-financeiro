@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -403,6 +404,7 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Lançamentos", exact: true })
     .click();
+  await allPlanningPeriods(page);
   await page.getByRole("button", { name: "Nova Despesa", exact: true }).click();
   await page
     .getByLabel("Descrição", { exact: true })
@@ -524,6 +526,7 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Lançamentos", exact: true })
     .click();
+  await allPlanningPeriods(page);
   const plannedRow = page.getByRole("row").filter({ hasText: "31/01/2027" });
   await plannedRow.getByText("Baixa parcial", { exact: true }).waitFor();
   const protectedExclusion = plannedRow.getByRole("button", {

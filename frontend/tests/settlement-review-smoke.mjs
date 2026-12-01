@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
@@ -222,6 +223,7 @@ try {
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await nav.getByRole("button", { name: "Lançamentos", exact: true }).click();
+  await allPlanningPeriods(page);
   const partial = page
     .getByRole("row")
     .filter({ hasText: "Título parcial Alfa" });
