@@ -1,6 +1,6 @@
 # Critérios de Rateio
 
-O operador escolhe livremente o centro de custos de origem, a classificação inteira ou uma subclassificação, os centros de destino e o método. Nenhum nome de centro é reservado. Uma regra específica de subclassificação prevalece sobre a regra da classificação para a mesma origem.
+O operador escolhe livremente o centro de custos de origem, a classificação inteira ou uma subclassificação, os centros de destino e o método. Nenhum nome de centro é reservado. Cada classificação/subclassificação da mesma origem admite somente um critério ativo. Classificação inteira e suas subclasses se sobrepõem; a tela identifica e bloqueia escopos já definidos, inclusive na seleção em lote. A edição desconsidera o próprio critério; desativá-lo libera seu escopo. O servidor valida novamente sob bloqueio da organização. O desempate legado permanece apenas para leitura de configurações antigas.
 
 Métodos: divisão igual; percentuais personalizados que fecham 100%, com explicação; ou base histórica móvel de 1, 3, 6, 9 ou 12 meses completos anteriores ao mês do movimento. A base pode ser receitas totais, despesas totais ou classificações/subclassificações selecionadas. São usados valores realizados absolutos por centro de destino, antes de outros rateios; movimentos neutros e não identificados não participam. Base zerada não recebe divisão presumida: fica pendente de decisão do operador.
 

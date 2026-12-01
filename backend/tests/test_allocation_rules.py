@@ -185,15 +185,21 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
     )
 
 
-def test_specific_rule_wins_and_stale_preview_is_rejected(statements):
+def test_overlapping_rule_is_rejected_and_edit_invalidates_preview(statements):
     client, _, base, _, values, destinations, rule, period = setup(statements)
     saved = save_rule(client, base, rule)
     first = client.post(base + "/allocation-rules/preview", json=period).json()
+    conflict = client.post(
+        base + "/allocation-rules", json={**rule, "subcategory_id": values["subcategory_id"]}
+    )
+    assert conflict.status_code == 409
     specific = save_rule(
         client,
         base,
         {
             **rule,
+            "id": saved["id"],
+            "expected_version": saved["version"],
             "name": "Subclasse específica",
             "subcategory_id": values["subcategory_id"],
             "targets": [dict(center_id=destinations[1])],
@@ -208,7 +214,7 @@ def test_specific_rule_wins_and_stale_preview_is_rejected(statements):
         client.post(
             base + "/allocation-rules/preview", json={**period, "rule_id": saved["id"]}
         ).json()["count"]
-        == 0
+        == 1
     )
     result, _, _ = apply(client, base, {**period, "rule_id": specific["id"]})
     assert result["destinations"] == {destinations[1]: "-30.00"}
