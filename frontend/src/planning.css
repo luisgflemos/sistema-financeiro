@@ -213,10 +213,9 @@ button.planning-danger:hover:not(:disabled) {
 }
 .planning-header-main {
   display: grid;
-  grid-template-columns: minmax(230px, 1.25fr) minmax(190px, 1fr) minmax(
-      170px,
-      0.8fr
-    ) auto;
+  grid-template-columns:
+    minmax(230px, 1.25fr) minmax(190px, 1fr) minmax(170px, 0.8fr)
+    auto;
   align-items: end;
   gap: 14px;
 }
