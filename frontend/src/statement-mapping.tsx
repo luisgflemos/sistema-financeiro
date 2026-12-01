@@ -206,42 +206,43 @@ export function StatementMapping({
         </label>
         <label>
           Ordem no arquivo
-          <select
+          <SearchSelect
+            id="map-order"
             value={mapping.order}
-            onChange={(e) =>
-              setMapping({
-                ...mapping,
-                order: e.target.value as ColumnMapping["order"],
-              })
+            options={[
+              { value: "ascending", label: "Mais antigo primeiro" },
+              { value: "descending", label: "Mais recente primeiro" },
+            ]}
+            onChange={(value) =>
+              setMapping({ ...mapping, order: value as ColumnMapping["order"] })
             }
-          >
-            <option value="ascending">Mais antigo primeiro</option>
-            <option value="descending">Mais recente primeiro</option>
-          </select>
+          />
         </label>
         {field("date", "Data", true)}
         {field("description", "Histórico / Descrição", true)}
         {field("document", "Documento (opcional)")}
         <label>
           Como os valores aparecem
-          <select
+          <SearchSelect
+            id="map-value-mode"
             value={separated ? "separate" : "signed"}
-            onChange={(e) =>
+            options={[
+              { value: "signed", label: "Uma coluna de valor (sinal ou C/D)" },
+              {
+                value: "separate",
+                label: "Crédito e débito em colunas separadas",
+              },
+            ]}
+            onChange={(value) =>
               setMapping({
                 ...mapping,
-                amount:
-                  e.target.value === "signed" ? (find([/^valor/]) ?? 2) : null,
-                credit: e.target.value === "signed" ? null : credit,
-                debit: e.target.value === "signed" ? null : debit,
+                amount: value === "signed" ? (find([/^valor/]) ?? 2) : null,
+                credit: value === "signed" ? null : credit,
+                debit: value === "signed" ? null : debit,
                 direction: null,
               })
             }
-          >
-            <option value="signed">Uma coluna de valor (sinal ou C/D)</option>
-            <option value="separate">
-              Crédito e débito em colunas separadas
-            </option>
-          </select>
+          />
         </label>
         {separated ? (
           <>
@@ -257,19 +258,20 @@ export function StatementMapping({
         {field("balance", "Saldo após o movimento (opcional)")}
         <label>
           Formato dos valores em texto
-          <select
+          <SearchSelect
+            id="map-decimals"
             value={mapping.decimal_format}
-            onChange={(e) =>
+            options={[
+              { value: "BR", label: "1.234,56 · padrão brasileiro" },
+              { value: "DECIMAL", label: "1234.56 · ponto decimal" },
+            ]}
+            onChange={(value) =>
               setMapping({
                 ...mapping,
-                decimal_format: e.target
-                  .value as ColumnMapping["decimal_format"],
+                decimal_format: value as ColumnMapping["decimal_format"],
               })
             }
-          >
-            <option value="BR">1.234,56 · padrão brasileiro</option>
-            <option value="DECIMAL">1234.56 · ponto decimal</option>
-          </select>
+          />
         </label>
         <label className="statement-mapping-check">
           <input
