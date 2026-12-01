@@ -286,5 +286,5 @@ def test_row_nature_uses_category_metadata_and_does_not_style_totals():
     assert result["rows"][0]["nature"] == "REVENUE"
     assert result["rows"][0]["children"][0]["nature"] == "REVENUE"
     assert result["rows"][1]["nature"] == "EXPENSE"
-    assert result["rows"][1]["children"][0]["nature"] == "EXPENSE"
+    assert result["rows"][1]["children"] == []
     assert "nature" not in result["rows"][2]

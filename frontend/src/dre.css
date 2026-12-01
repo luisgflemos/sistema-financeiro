@@ -707,3 +707,19 @@
   font-size: 10px;
   white-space: nowrap;
 }
+
+.dre-matrix .dre-allocation-group > th,
+.dre-matrix .dre-allocation-group > td {
+  font-weight: 700;
+  border-top: 2px solid #d7dfe9;
+}
+.dre-matrix .dre-allocation-group.dre-nature-expense:not(.dre-row-rateio) > th,
+.dre-matrix .dre-allocation-group.dre-nature-expense:not(.dre-row-rateio) > td {
+  background: #f9e2e7;
+  color: #7f1d36;
+}
+.dre-matrix .dre-allocation-group.dre-row-rateio > th,
+.dre-matrix .dre-allocation-group.dre-row-rateio > td {
+  background: #e9dcfa;
+  color: #633497;
+}

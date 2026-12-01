@@ -77,9 +77,8 @@ def prepare(source):
             facts.append(
                 {
                     "category": str(row["category_id"]),
-                    "subcategory": "rateio:" + str(row["category_id"])
-                    if row.get("is_rateio")
-                    else str(row["subcategory_id"] or ""),
+                    "subcategory": str(row["subcategory_id"] or ""),
+                    "is_rateio": bool(row.get("is_rateio")),
                     "center": str(row["cost_center_id"] or ""),
                     "year": period[:4],
                     "month": period[:7],
@@ -143,10 +142,19 @@ def matrix(source, layout):
                 422, "Um filtro não pertence ao histórico ou aos cadastros desta organização."
             )
     category_natures = {str(row["id"]): row.get("kind") for row in source["catalogs"]["categories"]}
+
+    def matches(fact, dimension, value):
+        if dimension == "subcategory" and str(value).startswith("rateio:"):
+            return fact["is_rateio"] and fact["category"] == str(value).removeprefix("rateio:")
+        return fact[dimension] == value
+
     selected = {
         i
         for i, r in enumerate(facts)
-        if all(not f.values or r[f.dimension] in f.values for f in layout.filters)
+        if all(
+            not f.values or any(matches(r, f.dimension, v) for v in f.values)
+            for f in layout.filters
+        )
     }
     row_lookup, col_lookup = {}, {}
     warning = []
@@ -206,6 +214,43 @@ def matrix(source, layout):
                             names[child_dim][v].casefold(),
                         ),
                     )
+                if dimension == "category" and child_dim == "subcategory" and nature == "EXPENSE":
+                    for allocated in (False, True):
+                        group_id = identifier + (
+                            "/subcategory:rateio:" + str(value) if allocated else "/direct"
+                        )
+                        group_indices = {i for i in subset if facts[i]["is_rateio"] == allocated}
+                        group = make(
+                            group_id,
+                            "Despesas oriundas de rateio"
+                            if allocated
+                            else "Despesas com apropriação direta",
+                            group_indices,
+                        )
+                        group["allocation_group"] = "rateio" if allocated else "direct"
+                        group["nature"] = "EXPENSE"
+                        if allocated:
+                            group["is_rateio"] = True
+                        for v in values:
+                            if str(v).startswith("rateio:"):
+                                continue
+                            indices = {i for i in group_indices if facts[i][child_dim] == v}
+                            # Preserve existing direct-subclass references in saved models.
+                            child_id = (group_id if allocated else identifier) + "/subcategory:" + v
+                            child = make(
+                                child_id, names[child_dim].get(v, v), indices, child_dim, v, tail
+                            )
+                            if allocated:
+
+                                def mark_rateio(n):
+                                    n["is_rateio"] = True
+                                    for c in n["children"]:
+                                        mark_rateio(c)
+
+                                mark_rateio(child)
+                            group["children"].append(child)
+                        node["children"].append(group)
+                    return node
                 for v in values:
                     indices = {i for i in subset if facts[i][child_dim] == v}
                     node["children"].append(
@@ -312,7 +357,11 @@ def matrix(source, layout):
                                 current.label
                                 if current.kind == "member"
                                 else names[current.dimension].get(value, value),
-                                {i for i in selected if facts[i][current.dimension] == value},
+                                {
+                                    i
+                                    for i in selected
+                                    if matches(facts[i], current.dimension, value)
+                                },
                                 current.dimension,
                                 value,
                                 remaining,
@@ -355,14 +404,36 @@ def matrix(source, layout):
             else:
                 values[rid][cid] = f"{value:.2f}"
 
-    def public(nodes):
+    def column_nodes(nodes):
         return [
-            {k: public(v) if k == "children" else v for k, v in n.items() if k != "indices"}
+            n
+            for root in nodes
+            for n in [root, *column_nodes(root["children"])]
+            if n["kind"] != "percent"
+        ]
+
+    displayed_columns = column_nodes(columns)
+
+    def has_value(node):
+        return any(
+            amount(node["indices"] & c["indices"]).quantize(Decimal(".01")) != 0
+            for c in displayed_columns
+        ) or any(has_value(c) for c in node["children"])
+
+    def public(nodes, hide_zero=False, depth=0):
+        return [
+            {
+                k: public(v, hide_zero, depth + 1) if k == "children" else v
+                for k, v in n.items()
+                if k != "indices"
+            }
             for n in nodes
+            if not hide_zero or depth == 0 or has_value(n)
         ]
 
     return {
-        "rows": public(rows),
+        "rows": public(rows, hide_zero=True),
+        "component_rows": public(rows),
         "columns": public(columns),
         "values": values,
         "warnings": warning,

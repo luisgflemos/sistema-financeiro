@@ -56,7 +56,8 @@ def test_dre_rateio_is_last_and_totals_do_not_duplicate_facts():
     )
     result = matrix(data, layout)
     children = result["rows"][0]["children"]
-    assert [c["label"] for c in children] == ["Salários", "Rateio"]
+    assert [c["label"] for c in children] == ["Despesas oriundas de rateio"]
+    assert children[0]["children"][0]["label"] == "Salários"
     assert children[-1]["is_rateio"]
     empty = source()
     empty["rateio_categories"] = ["payroll"]
@@ -65,7 +66,8 @@ def test_dre_rateio_is_last_and_totals_do_not_duplicate_facts():
         {**layout.model_dump(), "columns": [member("y", "year", "2026")]}
     )
     empty_result = matrix(empty, empty_layout)
-    assert empty_result["rows"][0]["children"][-1]["is_rateio"]
+    assert empty_result["rows"][0]["children"] == []
+    assert empty_result["values"]["p/subcategory:rateio:payroll"]["y"] == "0.00"
     assert empty_result["values"]["total"]["y"] == "0.00"
     assert result["values"]["total"]["year:2026"] == "-20.00"
 

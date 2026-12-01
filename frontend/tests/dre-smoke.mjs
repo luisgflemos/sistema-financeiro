@@ -336,7 +336,9 @@ try {
   assert.equal(await rowBackground(".dre-row-total th"), "rgb(11, 31, 59)");
 
   await drag(
-    fields.getByRole("button", { name: "Adicionar Loja Alfa", exact: true }),
+    table
+      .locator("thead")
+      .getByRole("button", { name: "Loja Alfa", exact: true }),
     page.getByLabel("Filtros da DRE", { exact: true }),
   );
   const filter = page.getByRole("dialog", {
@@ -369,10 +371,28 @@ try {
     })
     .click();
   await table.getByText("85,71%", { exact: true }).waitFor();
+  await fields.getByRole("tab", { name: "Centros", exact: true }).click();
+  const usedCenter = fields.getByRole("button", {
+    name: "Adicionar Loja Alfa",
+    exact: true,
+  });
+  assert.equal(await usedCenter.isDisabled(), true);
+  await usedCenter.getByText("Em uso", { exact: true }).waitFor();
   await fields.getByRole("tab", { name: "Períodos", exact: true }).click();
   await fields
     .getByRole("button", { name: "Adicionar jan/2026", exact: true })
     .waitFor();
+  const usedMonth = fields.getByRole("button", {
+    name: "Adicionar jan/2026",
+    exact: true,
+  });
+  await usedMonth.click();
+  assert.equal(await usedMonth.isDisabled(), true);
+  await usedMonth.getByText("Em uso", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Remover coluna jan/2026", exact: true })
+    .click();
+  assert.equal(await usedMonth.isDisabled(), false);
   await fields.getByRole("tab", { name: "Contas", exact: true }).click();
   assert.equal(
     await fields

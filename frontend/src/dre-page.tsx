@@ -45,6 +45,7 @@ type Tree = {
   children: Tree[];
   nature?: "REVENUE" | "EXPENSE";
   is_rateio?: boolean;
+  allocation_group?: "direct" | "rateio";
   components?: string[];
   base_ref?: string;
   column_ref?: string;
@@ -52,6 +53,7 @@ type Tree = {
 type CatalogRow = { id: string; name: string; category_id?: string };
 type Report = {
   rows: Tree[];
+  component_rows?: Tree[];
   columns: Tree[];
   values: Record<string, Record<string, string | null>>;
   warnings: string[];
@@ -190,8 +192,8 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   ) {
     if (
       !from &&
-      item.dimension === "category" &&
-      layout.rows.some(
+      item.kind === "member" &&
+      layout[item.dimension === "category" ? "rows" : "columns"].some(
         (n) =>
           n.kind === item.kind &&
           n.dimension === item.dimension &&
@@ -361,7 +363,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
   const rowNodes =
     report && layout.rows.length ? visible(report.rows, expanded) : [];
   const colNodes = report ? visible(report.columns, expanded) : [];
-  const allRows = report ? flatten(report.rows) : [];
+  const allRows = report ? flatten(report.component_rows ?? report.rows) : [];
   const allColumns = report ? flatten(report.columns) : [];
   const priorItems = editor
     ? layout[editor.axis].slice(
@@ -390,13 +392,21 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       .map((node) => ({ ...node, children: availableNodes(node.children) }));
   }
   const totalRoots = availableNodes(
-    (editor?.axis === "columns" ? report?.columns : report?.rows) ?? [],
+    (editor?.axis === "columns"
+      ? report?.columns
+      : (report?.component_rows ?? report?.rows)) ?? [],
   );
   function toggle(id: string) {
     setExpanded((old) => {
       const next = new Set(old);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else {
+        next.add(id);
+        const node = flatten(report?.rows ?? []).find((n) => n.id === id);
+        node?.children
+          .filter((c) => c.allocation_group)
+          .forEach((c) => next.add(c.id));
+      }
       return next;
     });
   }
@@ -466,16 +476,16 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         type="button"
         className={"dre-field-button" + (used ? " is-used" : "")}
         key={item.id}
-        disabled={used && item.dimension === "category"}
-        draggable={!(used && item.dimension === "category")}
+        disabled={used}
+        draggable={!used}
         aria-label={`Adicionar ${item.label}`}
         title={
-          used && item.dimension === "category"
-            ? "Classificação já utilizada nesta DRE. Remova a linha para utilizá-la novamente."
+          used
+            ? "Campo já utilizado nesta DRE. Remova-o da tabela para utilizá-lo novamente."
             : `Arraste para ${target === "rows" ? "uma linha" : "uma coluna"} ou para os filtros. Clique para adicionar.`
         }
         onDragStart={(e) => {
-          if (used && item.dimension === "category") e.preventDefault();
+          if (used) e.preventDefault();
           else dragged(e, item);
         }}
         onDragEnd={() => setDropTarget(null)}
@@ -483,7 +493,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
       >
         <Icon size={16} />
         <span>{item.label}</span>
-        {used && item.dimension === "category" ? (
+        {used ? (
           <span className="dre-field-used">
             <Check size={13} /> Em uso
           </span>
@@ -874,6 +884,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                           "dre-row-" +
                           r.kind +
                           (r.is_rateio ? " dre-row-rateio" : "") +
+                          (r.allocation_group ? " dre-allocation-group" : "") +
                           (r.kind !== "total" && r.nature
                             ? " dre-nature-" + r.nature.toLowerCase()
                             : "") +

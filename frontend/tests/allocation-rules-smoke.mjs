@@ -203,8 +203,14 @@ try {
       exact: true,
     })
     .click();
-  const rateio = page.locator(".dre-row-rateio");
+  const rateio = page
+    .locator(".dre-row-rateio:not(.dre-allocation-group)")
+    .first();
   await rateio.waitFor();
+  await page
+    .getByText("Despesas oriundas de rateio", { exact: true })
+    .waitFor();
+  await rateio.getByText("Despesa Compartilhada", { exact: true }).waitFor();
   assert.equal(
     await rateio
       .locator("th")
