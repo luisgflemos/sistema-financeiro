@@ -125,8 +125,8 @@ export function StatementMapping({
     name: string,
     required = false,
   ) => (
-    <label>
-      {name}
+    <div>
+      <label htmlFor={"map-" + key}>{name}</label>
       <SearchSelect
         id={"map-" + key}
         value={mapping[key] === null ? "" : String(mapping[key])}
@@ -135,7 +135,7 @@ export function StatementMapping({
           setMapping({ ...mapping, [key]: value === "" ? null : Number(value) })
         }
       />
-    </label>
+    </div>
   );
   const separated = mapping.amount === null;
   const keys = [
@@ -170,15 +170,15 @@ export function StatementMapping({
         Selecione apenas as linhas dos movimentos, sem cabeçalhos, totais ou
         saldos de abertura. Confira a conta antes de continuar.
       </p>
-      <label>
-        Conta bancária
+      <div>
+        <label htmlFor="mapped-account">Conta bancária</label>
         <SearchSelect
           id="mapped-account"
           value={account}
           options={info.accounts}
           onChange={setAccount}
         />
-      </label>
+      </div>
       <div className="statement-mapping-fields">
         <label>
           Primeira linha de movimentos
@@ -204,8 +204,8 @@ export function StatementMapping({
             }
           />
         </label>
-        <label>
-          Ordem no arquivo
+        <div>
+          <label htmlFor="map-order">Ordem no arquivo</label>
           <SearchSelect
             id="map-order"
             value={mapping.order}
@@ -217,12 +217,12 @@ export function StatementMapping({
               setMapping({ ...mapping, order: value as ColumnMapping["order"] })
             }
           />
-        </label>
+        </div>
         {field("date", "Data", true)}
         {field("description", "Histórico / Descrição", true)}
         {field("document", "Documento (opcional)")}
-        <label>
-          Como os valores aparecem
+        <div>
+          <label htmlFor="map-value-mode">Como os valores aparecem</label>
           <SearchSelect
             id="map-value-mode"
             value={separated ? "separate" : "signed"}
@@ -243,7 +243,7 @@ export function StatementMapping({
               })
             }
           />
-        </label>
+        </div>
         {separated ? (
           <>
             {field("credit", "Crédito")}
@@ -256,8 +256,8 @@ export function StatementMapping({
           </>
         )}
         {field("balance", "Saldo após o movimento (opcional)")}
-        <label>
-          Formato dos valores em texto
+        <div>
+          <label htmlFor="map-decimals">Formato dos valores em texto</label>
           <SearchSelect
             id="map-decimals"
             value={mapping.decimal_format}
@@ -272,7 +272,7 @@ export function StatementMapping({
               })
             }
           />
-        </label>
+        </div>
         <label className="statement-mapping-check">
           <input
             type="checkbox"

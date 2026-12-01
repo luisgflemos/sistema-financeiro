@@ -63,6 +63,7 @@ try {
   await mapper.waitFor();
   await mapper.getByLabel("Conta bancária", { exact: true }).click();
   await page.getByRole("option", { name: /Conta sintética mapeada/ }).click();
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
   await page
     .getByRole("button", { name: "Conferir dados mapeados", exact: true })
     .waitFor({ state: "visible" });
