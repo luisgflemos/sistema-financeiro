@@ -685,3 +685,25 @@
 .dre-matrix .dre-row-rateio > th:first-child {
   box-shadow: inset 3px 0 #9a70bc;
 }
+
+.dre-field-button.is-used:disabled {
+  opacity: 1;
+  background: #d5f2df;
+  border: 2px solid #218552;
+  color: #145c39;
+  box-shadow: inset 4px 0 #218552;
+  cursor: default;
+  transform: none;
+}
+.dre-field-button > .dre-field-used {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 4px;
+  padding: 3px 5px;
+  background: #146b40;
+  color: white;
+  font-size: 10px;
+  white-space: nowrap;
+}

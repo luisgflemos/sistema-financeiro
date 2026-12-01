@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Building2,
   Layers,
+  Check,
 } from "lucide-react";
 import "./dre.css";
 
@@ -187,6 +188,17 @@ export function DrePage({ organizationId }: { organizationId: string }) {
     index?: number,
     from?: Axis,
   ) {
+    if (
+      !from &&
+      item.dimension === "category" &&
+      layout.rows.some(
+        (n) =>
+          n.kind === item.kind &&
+          n.dimension === item.dimension &&
+          n.value === item.value,
+      )
+    )
+      return;
     if (item.dimension === "category" && target === "columns") {
       setError(
         "As classificações ficam nas linhas. Arraste para a primeira coluna da tabela.",
@@ -454,16 +466,30 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         type="button"
         className={"dre-field-button" + (used ? " is-used" : "")}
         key={item.id}
-        draggable
+        disabled={used && item.dimension === "category"}
+        draggable={!(used && item.dimension === "category")}
         aria-label={`Adicionar ${item.label}`}
-        title={`Arraste para ${target === "rows" ? "uma linha" : "uma coluna"} ou para os filtros. Clique para adicionar.`}
-        onDragStart={(e) => dragged(e, item)}
+        title={
+          used && item.dimension === "category"
+            ? "Classificação já utilizada nesta DRE. Remova a linha para utilizá-la novamente."
+            : `Arraste para ${target === "rows" ? "uma linha" : "uma coluna"} ou para os filtros. Clique para adicionar.`
+        }
+        onDragStart={(e) => {
+          if (used && item.dimension === "category") e.preventDefault();
+          else dragged(e, item);
+        }}
         onDragEnd={() => setDropTarget(null)}
         onClick={() => place(item, target)}
       >
         <Icon size={16} />
         <span>{item.label}</span>
-        <GripVertical size={14} className="dre-grip" />
+        {used && item.dimension === "category" ? (
+          <span className="dre-field-used">
+            <Check size={13} /> Em uso
+          </span>
+        ) : (
+          <GripVertical size={14} className="dre-grip" />
+        )}
       </button>
     );
   }

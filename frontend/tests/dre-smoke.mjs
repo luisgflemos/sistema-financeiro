@@ -117,6 +117,40 @@ try {
     .locator(".dre-matrix")
     .getByText("Receita Sintética", { exact: true })
     .waitFor();
+  const usedCategory = fields.getByRole("button", {
+    name: "Adicionar Receita Sintética",
+    exact: true,
+  });
+  assert.equal(await usedCategory.isDisabled(), true);
+  assert.equal(await usedCategory.getAttribute("draggable"), "false");
+  await usedCategory.getByText("Em uso", { exact: true }).waitFor();
+  // A stale drag payload must not insert the same classification again.
+  const duplicateTransfer = await page.evaluateHandle((value) => {
+    const transfer = new DataTransfer();
+    transfer.setData(
+      "application/finare-dre",
+      JSON.stringify({
+        item: {
+          id: "stale",
+          kind: "member",
+          dimension: "category",
+          value,
+          label: "Receita Sintética",
+        },
+      }),
+    );
+    return transfer;
+  }, categories.sale.category_id);
+  await page
+    .locator(".dre-add-row")
+    .dispatchEvent("drop", { dataTransfer: duplicateTransfer });
+  assert.equal(
+    await page
+      .locator(".dre-matrix")
+      .getByText("Receita Sintética", { exact: true })
+      .count(),
+    1,
+  );
   await fields
     .getByRole("button", { name: "Adicionar Impostos Sintéticos", exact: true })
     .click();
