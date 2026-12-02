@@ -1,8 +1,10 @@
 """Identificações gerenciais versionadas, separadas do registro bancário."""
 
 import json
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -254,6 +256,31 @@ def identify(
         if current_distribution(connection, organization_id, transaction_id):
             raise HTTPException(409, "Revise este movimento pela distribuição de recebimentos.")
         return save_identification(connection, organization_id, record, payload)
+
+
+@router.get("/periods")
+def transaction_periods(organization_id: UUID, request: Request, account_id: UUID | None = None):
+    """Unfiltered source history bounds, independent of pagination and identification."""
+    with request.app.state.database.connect() as connection:
+        if not connection.scalar(
+            text("SELECT 1 FROM organizations WHERE id=:org"), {"org": organization_id}
+        ):
+            raise HTTPException(404, "Organização não encontrada.")
+        return dict(
+            connection.execute(
+                text("""SELECT min(t.posted_on) AS first, max(t.posted_on) AS last
+                FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
+                WHERE a.organization_id=:org AND t.posted_on<=:today
+                AND (CAST(:account AS uuid) IS NULL OR a.id=:account)"""),
+                {
+                    "org": organization_id,
+                    "account": account_id,
+                    "today": datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
+                },
+            )
+            .mappings()
+            .one()
+        )
 
 
 @router.get("")

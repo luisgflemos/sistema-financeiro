@@ -104,3 +104,5 @@ DRE: visualização em tela inteira com botão à esquerda do título e saída p
 Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanhamento e rateio histórico, com Todo Período inicial. Comparações preservam equivalência e limites. Lançamentos segue mês atual e Fluxo de Caixa mantém o horizonte aprovado.
 
 - Comandos recorrentes da Fin: intenção preservada ao consultar histórico, saída estruturada no fluxo, perguntas por dados faltantes e reparo de formato antes da prévia (decisão 0050).
+
+- Atalhos de histórico limitados ao último movimento disponível, por organização/conta, sem alterar o horizonte de previsões (decisão 0051).

@@ -127,10 +127,24 @@ try {
       .getByRole("button", { name: "Todo Período", exact: true })
       .click();
   }
+  async function year() {
+    const picker = page.getByRole("group", { name: "Período", exact: true });
+    await picker.locator(".planning-period-trigger").click();
+    const dialog = page.getByRole("dialog", {
+      name: "Escolher período",
+      exact: true,
+    });
+    await dialog.getByRole("button", { name: "Este ano", exact: true }).click();
+    assert.match(await picker.innerText(), /02\/01\/2026/);
+    assert.doesNotMatch(await picker.innerText(), /31\/12\/2026/);
+    assert.equal(await page.getByRole("alert").count(), 0);
+  }
   await menu("Transações", "Histórico");
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await year();
+  await all();
   await selectPeriod(page, "2026-01-02", "2026-01-02");
   await page.getByText("3 resultados", { exact: true }).waitFor();
   await all();
@@ -142,6 +156,8 @@ try {
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await year();
+  await all();
   await month();
   await all();
   await page.screenshot({
@@ -152,6 +168,8 @@ try {
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await year();
+  await all();
   await month();
   await page.getByRole("button", { name: "Limpar", exact: true }).click();
   await page
@@ -165,6 +183,8 @@ try {
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await year();
+  await all();
   await month();
   await all();
   await page.screenshot({
@@ -182,6 +202,8 @@ try {
   await modal
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await year();
+  await all();
   await month();
   await modal
     .getByRole("button", { name: "Simular Distribuição", exact: true })

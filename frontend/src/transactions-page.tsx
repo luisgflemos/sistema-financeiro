@@ -725,6 +725,9 @@ export function TransactionsPage({
             />
           </div>
           <PeriodSelector
+            historyOrganizationId={organizationId}
+            historyRevision={refresh}
+            historyAccountId={account || undefined}
             start={start}
             end={end}
             onChange={(range) => {

@@ -1010,6 +1010,7 @@ export function AllocationRulesPage({
         >
           <div className="allocation-form">
             <PeriodSelector
+              historyOrganizationId={organizationId}
               minDate={data.bounds?.first ?? undefined}
               maxDate={planningToday()}
               start={period.start}

@@ -41,6 +41,33 @@ def dimensions(client, base, kind="REVENUE"):
     }
 
 
+def test_history_period_bounds_use_source_scope_and_ignore_future_dates(statements):
+    from datetime import date, timedelta
+
+    client, connection, base, _ = statements
+    rows = imported(client, base)
+    expected = sorted(r["posted_on"] for r in rows)
+    response = client.get(base + "/transactions/periods")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"first": expected[0], "last": expected[-1]}
+    other = client.post("/organizations", json={"name": "Histórico vazio sintético"}).json()["id"]
+    assert client.get(f"/organizations/{other}/transactions/periods").json() == {
+        "first": None,
+        "last": None,
+    }
+    account = rows[0]["account_id"]
+    assert (
+        client.get(base + "/transactions/periods", params={"account_id": account}).json()
+        == response.json()
+    )
+    connection.execute(
+        text("UPDATE bank_transactions SET posted_on=:future WHERE id=:id"),
+        {"future": date.today() + timedelta(days=30), "id": rows[0]["id"]},
+    )
+    result = client.get(base + "/transactions/periods").json()
+    assert result["last"] == max(r["posted_on"] for r in rows[1:])
+
+
 def test_identification_is_versioned_and_bank_movement_is_unchanged(statements):
     client, connection, base, _ = statements
     rows = imported(client, base)

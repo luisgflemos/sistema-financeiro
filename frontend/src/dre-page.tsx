@@ -649,6 +649,8 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           />
         </label>
         <PeriodSelector
+          historyOrganizationId={organizationId}
+          historyRevision={refresh}
           start={layout.start}
           end={layout.end}
           onChange={(range) =>

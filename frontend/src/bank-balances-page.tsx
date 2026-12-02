@@ -556,6 +556,9 @@ export function BankBalancesPage({
             </div>
             <div className="bank-ledger-dates">
               <PeriodSelector
+                historyOrganizationId={organizationId}
+                historyRevision={refresh}
+                historyAccountId={!isAll ? account || undefined : undefined}
                 start={start}
                 end={end}
                 onChange={(range) => {

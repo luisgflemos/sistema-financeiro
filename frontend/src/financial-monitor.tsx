@@ -741,6 +741,9 @@ export function FinancialMonitor({
         ))}
         {!comparisonDraft && (
           <PeriodSelector
+            historyOrganizationId={organizationId}
+            historyRevision={refresh}
+            historyAccountId={filters.account_id}
             start={filters.start}
             end={filters.end}
             onChange={(range) =>
