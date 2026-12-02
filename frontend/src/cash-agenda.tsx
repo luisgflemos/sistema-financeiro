@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Sparkles,
   Eye,
@@ -6,6 +6,8 @@ import {
   Minus,
   SlidersHorizontal,
   RotateCcw,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { openCashRule } from "./cash-rule-editor";
 import { api } from "./api";
@@ -405,6 +407,66 @@ export function CashAgenda({
   filters: Filters;
   onDetail: (title: string, items: Item[]) => void;
 }) {
+  const agendaRef = useRef<HTMLElement>(null);
+  const [fullView, setFullView] = useState(false);
+  useEffect(() => {
+    if (!fullView) return;
+    const section = agendaRef.current;
+    if (!section) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    document.body.classList.add("cash-agenda-expanded");
+    section
+      .querySelector<HTMLElement>(".cash-agenda-view-toggle button")
+      ?.focus();
+    function keydown(event: KeyboardEvent) {
+      // Native dialogs own Escape and focus while an agenda action is being reviewed.
+      if (event.defaultPrevented || document.querySelector("dialog[open]"))
+        return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFullView(false);
+      }
+      if (event.key === "Tab") {
+        const roots = [
+          section!,
+          ...document.querySelectorAll<HTMLElement>(".assistant-panel"),
+        ];
+        const items = roots
+          .flatMap((root) =>
+            Array.from(
+              root.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
+              ),
+            ),
+          )
+          .filter((el) => el.getClientRects().length > 0);
+        const first = items[0],
+          last = items[items.length - 1];
+        const inside = roots.some((root) =>
+          root.contains(document.activeElement),
+        );
+        if (event.shiftKey && (document.activeElement === first || !inside)) {
+          event.preventDefault();
+          last?.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last || !inside)
+        ) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+    document.addEventListener("keydown", keydown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.body.style.overflow = previousOverflow;
+      document.body.classList.remove("cash-agenda-expanded");
+      previousFocus?.focus();
+    };
+  }, [fullView]);
   const [mode, setMode] = useState("monthly"),
     [group, setGroup] = useState("category"),
     [origin, setOrigin] = useState("");
@@ -718,10 +780,31 @@ export function CashAgenda({
   });
   return (
     <>
-      <section className="panel listing cash-agenda">
+      <section
+        ref={agendaRef}
+        className={
+          "panel listing cash-agenda" + (fullView ? " is-full-view" : "")
+        }
+        aria-label={
+          fullView ? "Agenda de Caixa em Tela Inteira" : "Agenda de Caixa"
+        }
+      >
         <div className="cash-section-heading">
           <div>
-            <h2>Agenda de Caixa</h2>
+            <h2 className="cash-agenda-title">
+              <span className="cash-agenda-view-toggle">
+                <ActionButton
+                  label={
+                    fullView
+                      ? "Sair da Tela Inteira da Agenda"
+                      : "Expandir Agenda para Tela Inteira"
+                  }
+                  icon={fullView ? Minimize2 : Maximize2}
+                  onClick={() => setFullView((v) => !v)}
+                />
+              </span>
+              Agenda de Caixa
+            </h2>
             <small>
               Âmbar: cadastrado · Azul: Fin original · Roxo: revisão do usuário
               · Cinza: desconsiderada

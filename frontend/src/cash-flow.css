@@ -287,6 +287,42 @@
   gap: 0.6rem;
   padding: 0.6rem 0.75rem;
 }
+.cash-agenda-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cash-agenda.is-full-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cash-agenda.is-full-view > .cash-section-heading,
+.cash-agenda.is-full-view > .cash-agenda-controls {
+  flex: none;
+  background: white;
+}
+.cash-agenda.is-full-view > .table-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+.cash-agenda.is-full-view .cash-pivot thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+body.cash-agenda-expanded .assistant-panel,
+body.cash-agenda-expanded .assistant-launcher {
+  z-index: 10020;
+}
 .cash-pivot {
   width: max-content;
   min-width: 100%;

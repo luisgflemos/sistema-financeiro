@@ -92,6 +92,75 @@ try {
     path: "import-layout-cash-flow-desktop.png",
     fullPage: true,
   });
+  await page
+    .getByRole("button", {
+      name: "Expandir Agenda para Tela Inteira",
+      exact: true,
+    })
+    .click();
+  const agenda = page.getByRole("region", {
+    name: "Agenda de Caixa em Tela Inteira",
+    exact: true,
+  });
+  await agenda.waitFor();
+  const bounds = await agenda.boundingBox();
+  assert.equal(bounds.x, 0);
+  assert.equal(bounds.y, 0);
+  assert.equal(Math.round(bounds.width), 1440);
+  assert.equal(Math.round(bounds.height), 1000);
+  await agenda
+    .getByRole("button", { name: "Expandir toda a agenda", exact: true })
+    .click();
+  await agenda
+    .getByRole("button", { name: "Revisar projeção de Despesas", exact: true })
+    .click();
+  const fullReview = page.getByRole("dialog");
+  await fullReview.waitFor();
+  await page.keyboard.press("Escape");
+  await fullReview.waitFor({ state: "hidden" });
+  await agenda.waitFor();
+  await agenda
+    .getByRole("button", { name: "Ver composição de Despesas", exact: true })
+    .click();
+  const composition = page.getByRole("dialog");
+  await composition.waitFor();
+  await composition
+    .getByRole("button", { name: "Fechar", exact: true })
+    .click();
+  await agenda.waitFor();
+  await agenda
+    .getByRole("button", { name: "Questionar Fin sobre Despesas", exact: true })
+    .click();
+  const fin = page.getByRole("region", {
+    name: "Conversa com Assistente Finare",
+    exact: true,
+  });
+  await fin.waitFor();
+  assert.ok(
+    await fin.evaluate(
+      (el) =>
+        el.getBoundingClientRect().width > 0 &&
+        getComputedStyle(el).zIndex === "10020",
+    ),
+  );
+  await fin.getByRole("textbox").focus();
+  await page.keyboard.press("Escape");
+  await fin.waitFor({ state: "hidden" });
+  await agenda.waitFor();
+  await page.screenshot({
+    path: "import-layout-cash-agenda-fullscreen.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileBounds = await agenda.boundingBox();
+  assert.equal(Math.round(mobileBounds.width), 390);
+  await page.screenshot({
+    path: "import-layout-cash-agenda-fullscreen-mobile.png",
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".cash-agenda.is-full-view").count(), 0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator("details.cash-suggestions > summary").click();
   const july = page
     .getByRole("row")
