@@ -49,6 +49,12 @@ try {
     .getByLabel("Descrição", { exact: true })
     .fill("Energia recorrente sintética");
   await dialog.getByLabel("Vencimento", { exact: true }).fill("2026-11-27");
+  const estimated = dialog.getByRole("checkbox", {
+    name: "Valor Estimado",
+    exact: true,
+  });
+  assert.equal(await estimated.isChecked(), false);
+  await estimated.check();
   const money = dialog.getByLabel("Valor previsto (R$)", { exact: true });
   await money.pressSequentially("500");
   assert.equal(
@@ -122,6 +128,7 @@ try {
   assert.equal(payload.frequency, "MONTHLY");
   assert.equal(payload.occurrences, 4);
   assert.equal(payload.expected_amount, "500.00");
+  assert.equal(payload.estimated_value, true);
   await dialog.waitFor({ state: "hidden" });
   await page
     .getByRole("status")
@@ -129,6 +136,7 @@ try {
     .waitFor();
   const data = await api(base + "/planned-entries");
   assert.equal(data.total, 4);
+  assert.ok(data.rows.every((row) => row.estimated_value === true));
   assert.deepEqual(
     data.rows.map((row) => row.due_on),
     ["2026-11-27", "2026-12-27", "2027-01-27", "2027-02-27"],
@@ -155,6 +163,12 @@ try {
   });
   assert.equal(
     await editing
+      .getByRole("checkbox", { name: "Valor Estimado", exact: true })
+      .isChecked(),
+    true,
+  );
+  assert.equal(
+    await editing
       .getByLabel("Valor previsto (R$)", { exact: true })
       .inputValue(),
     "500,00",
@@ -178,12 +192,17 @@ try {
     .getByLabel("Valor previsto (R$)", { exact: true })
     .fill("1.234,56");
   await editing
+    .getByRole("checkbox", { name: "Valor Estimado", exact: true })
+    .uncheck();
+  await editing
     .getByRole("button", { name: "Salvar Lançamento", exact: true })
     .click();
   await editing.waitFor({ state: "hidden" });
   const changed = await api(base + "/planned-entries");
   assert.equal(changed.total, 4);
   assert.equal(changed.rows[0].expected_amount, "1234.56");
+  assert.equal(changed.rows[0].estimated_value, false);
+  assert.ok(changed.rows.slice(1).every((row) => row.estimated_value === true));
   assert.ok(
     changed.rows.slice(1).every((row) => row.expected_amount === "500.00"),
   );

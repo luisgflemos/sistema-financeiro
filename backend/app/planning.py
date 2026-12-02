@@ -63,6 +63,7 @@ class EntryFields(BaseModel):
     due_on: date
     direction: Literal["CREDIT", "DEBIT"]
     expected_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    estimated_value: bool = False
     account_id: UUID | None = None
     category_id: UUID
     subcategory_id: UUID
@@ -213,7 +214,11 @@ def create_entries(connection, organization_id, payload):
         ]
     except (ValueError, OverflowError) as error:
         raise HTTPException(422, "O período da recorrência é inválido.") from error
-    digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    digest = hashlib.sha256(
+        payload.model_dump_json(
+            exclude={"estimated_value"} if not payload.estimated_value else set()
+        ).encode()
+    ).hexdigest()
     lock_organization(connection, organization_id)
     prior = (
         connection.execute(
@@ -244,8 +249,8 @@ def create_entries(connection, organization_id, payload):
     values = payload.model_dump(exclude={"request_key"})
     for index, due in enumerate(dates):
         connection.execute(
-            text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes)
-            VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes)"""),
+            text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes,estimated_value)
+            VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes,:estimated_value)"""),
             {
                 **values,
                 "description": payload.description.strip(),
@@ -320,6 +325,7 @@ def listing(
         "with_payments",
     ] = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
+    estimated_value: bool | None = None,
     query: str = Query(default="", max_length=200),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=100, ge=1, le=500),
@@ -370,6 +376,9 @@ def listing(
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
         date_column = "e.due_on" if date_basis == "due_on" else "COALESCE(d.expected_on,e.due_on)"
+        if estimated_value is not None:
+            sql += " AND e.estimated_value=:estimated"
+            params["estimated"] = estimated_value
         for value, clause, key in (
             (start, date_column + ">=:start", "start"),
             (end, date_column + "<=:end", "end"),
@@ -481,7 +490,7 @@ def edit(organization_id: UUID, entry_id: UUID, payload: EditEntry, request: Req
         validate_fields(connection, organization_id, payload)
         connection.execute(
             text(
-                """UPDATE planned_entries SET description=:description,direction=:direction,expected_amount=:expected_amount,account_id=:account_id,category_id=:category_id,subcategory_id=:subcategory_id,cost_center_id=:cost_center_id,party_id=:party_id,notes=:notes,version=version+1 WHERE id=:id"""
+                """UPDATE planned_entries SET description=:description,direction=:direction,expected_amount=:expected_amount,account_id=:account_id,category_id=:category_id,subcategory_id=:subcategory_id,cost_center_id=:cost_center_id,party_id=:party_id,notes=:notes,estimated_value=:estimated_value,version=version+1 WHERE id=:id"""
             ),
             {**payload.model_dump(exclude={"expected_version"}), "id": entry_id},
         )

@@ -231,6 +231,11 @@ export function FinReview({
                 <p>
                   <strong>{String(proposal.payload.description)}</strong> ·{" "}
                   {direction === "DEBIT" ? "Despesa" : "Receita"}
+                  {proposal.payload.estimated_value === true && (
+                    <span className="planning-estimated-badge">
+                      Valor Estimado
+                    </span>
+                  )}
                 </p>
                 <dl className="fin-entry-summary">
                   {Object.entries(preview.labels ?? {}).map(

@@ -42,6 +42,56 @@ def link(client, base, plan, movement, **kwargs):
     )
 
 
+def test_estimated_value_defaults_false_recurs_filters_and_can_be_revised(statements):
+    client, connection, base, _ = statements
+    rows, exact = new_plan(client, base)
+    assert rows[0]["estimated_value"] is False
+    rows, estimated = new_plan(
+        client,
+        base,
+        description="Provisão sintética",
+        estimated_value=True,
+        frequency="MONTHLY",
+        occurrences=3,
+    )
+    found = client.get(base + "/planned-entries", params={"estimated_value": "true"}).json()
+    assert found["total"] == 3
+    assert found["totals"]["receivable"] == "300.00"
+    assert all(row["estimated_value"] for row in found["rows"])
+    correct = client.get(base + "/planned-entries", params={"estimated_value": "false"}).json()
+    assert correct["total"] == 1 and correct["rows"][0]["description"] == exact["description"]
+    row = found["rows"][0]
+    fields = {
+        k: estimated[k]
+        for k in (
+            "description",
+            "due_on",
+            "direction",
+            "expected_amount",
+            "category_id",
+            "subcategory_id",
+            "cost_center_id",
+            "party_id",
+        )
+    }
+    fields["due_on"] = row["due_on"]
+    changed = client.put(
+        base + "/planned-entries/" + row["id"],
+        json={**fields, "estimated_value": False, "expected_version": row["version"]},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["estimated_value"] is False
+    assert (
+        client.get(base + "/planned-entries", params={"estimated_value": "true"}).json()["total"]
+        == 2
+    )
+    assert (
+        client.get(base + "/planned-entries", params={"estimated_value": "false"}).json()["total"]
+        == 2
+    )
+    assert client.post(base + "/planned-entries", json=estimated).json()["repeated"]
+
+
 def test_recurring_plans_are_idempotent_and_do_not_create_bank_movements(statements):
     client, connection, base, _ = statements
     rows, payload = new_plan(client, base, frequency="MONTHLY", occurrences=3)

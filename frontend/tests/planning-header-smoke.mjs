@@ -69,6 +69,7 @@ for (const [description, due_on, expected_amount, direction, index] of [
     expected_amount,
     direction,
     account_id: accounts[index].id,
+    estimated_value: direction === "DEBIT",
   });
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -131,6 +132,34 @@ try {
     .click();
   await page.getByRole("row").filter({ hasText: "Receita Novembro" }).waitFor();
   await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
+  await page.getByLabel("Precisão do Valor", { exact: true }).click();
+  await page
+    .getByRole("option", { name: "Valores Estimados", exact: true })
+    .click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Receita Novembro" })
+    .waitFor({ state: "hidden" });
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Despesa Novembro" })
+    .locator(".planning-estimated-badge")
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-estimated-values-filter.png",
+    fullPage: true,
+  });
+  await page.getByLabel("Precisão do Valor", { exact: true }).click();
+  await page
+    .getByRole("option", { name: "Valores Corretos", exact: true })
+    .click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Despesa Novembro" })
+    .waitFor({ state: "hidden" });
+  await page.getByRole("row").filter({ hasText: "Receita Novembro" }).waitFor();
+  await page.getByLabel("Precisão do Valor", { exact: true }).click();
+  await page.getByRole("option", { name: "Todos", exact: true }).click();
   await page.getByLabel("Natureza dos lançamentos", { exact: true }).click();
   await page.getByRole("option", { name: "Receitas", exact: true }).click();
   await page

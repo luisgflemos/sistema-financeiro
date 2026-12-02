@@ -435,6 +435,7 @@ CREATE_ENTRIES: usuário pediu criar receita/despesa prevista, única ou recorre
 {"description":"...","due_on":"AAAA-MM-DD","direction":"CREDIT|DEBIT","expected_amount":"500.00",
 "frequency":"ONCE|WEEKLY|MONTHLY|YEARLY","occurrences":12,"category":"nome","subcategory":"nome",
 "cost_center":"nome ou null","party":null,"account":null,"notes":null}.
+"estimated_value" é uma flag booleana: true somente quando o operador disser que o valor é aproximado, estimado ou uma provisão; por padrão false. Recorrência sozinha não significa valor estimado. Preserve essa flag nas revisões do pedido.
 Pergunte somente os dados que faltam. Não invente valor, data inicial, quantidade, classificações ou centro.
 Quando faltar dado obrigatório, use action null e faça uma pergunta curta pelos dados ausentes, retomando os demais dados do diálogo. Dia 25 define o dia mensal, mas sozinho não define o mês de início; não escolha um mês por conta própria.
 Exemplo: "Conta de Luz por 4 meses, dia 25, Despesas Estruturais > Conta de Luz, sem CC e conta bancária" pede apenas valor e mês inicial. Não peça centro de custos, conta ou cliente: são opcionais e "sem CC" é uma decisão válida. Ao receber "500 reais, começando em dezembro", retome todo o pedido e prepare as quatro ocorrências sem fazer o operador repetir.

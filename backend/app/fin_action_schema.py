@@ -67,6 +67,7 @@ def answer_schema(cash_flow=False):
                         "kind": {"type": "string", "enum": ["CREATE_ENTRIES"]},
                         "payload": object_schema(
                             {
+                                "estimated_value": {"type": "boolean"},
                                 **{
                                     k: name
                                     for k in (

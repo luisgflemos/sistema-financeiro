@@ -106,3 +106,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Comandos recorrentes da Fin: intenção preservada ao consultar histórico, saída estruturada no fluxo, perguntas por dados faltantes e reparo de formato antes da prévia (decisão 0050).
 
 - Atalhos de histórico limitados ao último movimento disponível, por organização/conta, sem alterar o horizonte de previsões (decisão 0051).
+
+- Lançamentos: flag Valor Estimado desmarcada por padrão, marcação nas recorrências, destaque em âmbar e filtro por precisão do valor (decisão 0052).

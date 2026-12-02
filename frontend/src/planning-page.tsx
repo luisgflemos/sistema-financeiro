@@ -35,6 +35,7 @@ export type PlannedEntry = {
   follow_up_count: number;
   direction: "CREDIT" | "DEBIT";
   expected_amount: string;
+  estimated_value: boolean;
   paid: string;
   outstanding: string;
   difference: string;
@@ -88,6 +89,7 @@ const blank = (direction: string): Draft => ({
   due_on: new Date().toLocaleDateString("sv-SE"),
   direction,
   expected_amount: "",
+  estimated_value: "false",
   account_id: "",
   category_id: "",
   subcategory_id: "",
@@ -330,6 +332,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 "due_on",
                 "direction",
                 "expected_amount",
+                "estimated_value",
                 "account_id",
                 "category_id",
                 "subcategory_id",
@@ -341,6 +344,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
             .map(([key, value]) => [key, value || null]),
         ),
         expected_amount: moneyDecimal(draft.expected_amount),
+        estimated_value: draft.estimated_value === "true",
       };
       let created = 0;
       if (editing)
@@ -608,7 +612,23 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                         {row.party_name ? " · " + row.party_name : ""}
                       </small>
                     </td>
-                    <td>{brl(row.expected_amount, row.direction)}</td>
+                    <td
+                      className={
+                        row.estimated_value
+                          ? "planning-estimated-cell"
+                          : undefined
+                      }
+                    >
+                      {brl(row.expected_amount, row.direction)}
+                      {row.estimated_value && (
+                        <span
+                          className="planning-estimated-badge"
+                          title="Provisão com valor aproximado, ainda sujeito a confirmação."
+                        >
+                          Valor Estimado
+                        </span>
+                      )}
+                    </td>
                     <td>{brl(row.paid, row.direction)}</td>
                     <td>{brl(row.outstanding, row.direction)}</td>
                     <td>
@@ -755,14 +775,27 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                     onChange={(e) => update("due_on", e.target.value)}
                   />
                 </label>
-                <label>
-                  Valor previsto (R$)
-                  <MoneyInput
-                    value={draft.expected_amount}
-                    direction={draft.direction}
-                    onChange={(value) => update("expected_amount", value)}
-                  />
-                </label>
+                <div className="planning-amount-field">
+                  <label>
+                    Valor previsto (R$)
+                    <MoneyInput
+                      value={draft.expected_amount}
+                      direction={draft.direction}
+                      onChange={(value) => update("expected_amount", value)}
+                    />
+                  </label>
+                  <label className="planning-estimated-toggle">
+                    <input
+                      type="checkbox"
+                      aria-label="Valor Estimado"
+                      checked={draft.estimated_value === "true"}
+                      onChange={(e) =>
+                        update("estimated_value", String(e.target.checked))
+                      }
+                    />
+                    Valor Estimado
+                  </label>
+                </div>
                 {[
                   ["category_id", "Classificação", "categories"],
                   ["subcategory_id", "Subclassificação", "subcategories"],

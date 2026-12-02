@@ -142,6 +142,39 @@ button.planning-danger:hover:not(:disabled) {
   gap: 12px 16px;
   align-items: start;
 }
+.planning-amount-field > label:first-child {
+  display: block;
+}
+.planning-form .planning-estimated-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  font-size: 13px;
+  color: #92400e;
+  cursor: pointer;
+}
+.planning-estimated-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #d97706;
+}
+.planning-estimated-cell {
+  background: #fffbeb;
+}
+.planning-estimated-badge {
+  display: block;
+  width: max-content;
+  margin: 5px auto 0;
+  padding: 3px 7px;
+  border: 1px solid #fcd34d;
+  border-radius: 5px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+}
 .planning-description,
 .planning-field-category_id,
 .planning-field-subcategory_id,
