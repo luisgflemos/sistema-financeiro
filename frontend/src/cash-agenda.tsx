@@ -791,7 +791,7 @@ export function CashAgenda({
       >
         <div className="cash-section-heading">
           <div>
-            <h2 className="cash-agenda-title">
+            <div className="cash-agenda-title">
               <span className="cash-agenda-view-toggle">
                 <ActionButton
                   label={
@@ -803,8 +803,8 @@ export function CashAgenda({
                   onClick={() => setFullView((v) => !v)}
                 />
               </span>
-              Agenda de Caixa
-            </h2>
+              <h2>Agenda de Caixa</h2>
+            </div>
             <small>
               Âmbar: cadastrado · Azul: Fin original · Roxo: revisão do usuário
               · Cinza: desconsiderada
