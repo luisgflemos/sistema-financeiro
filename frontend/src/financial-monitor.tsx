@@ -1,6 +1,14 @@
 import { PeriodSelector } from "./period-selector";
-import { Fragment, useEffect, useState } from "react";
-import { Plus, Minus, Search, CircleHelp } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  Plus,
+  Minus,
+  Search,
+  CircleHelp,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
+import { useReportFullView } from "./report-full-view";
 import { api } from "./api";
 import { SearchSelect } from "./search-select";
 import { ActionButton } from "./action-button";
@@ -141,6 +149,18 @@ export function FinancialMonitor({
   const [data, setData] = useState<Report | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState("");
+  const reportRef = useRef<HTMLDivElement>(null);
+  const [fullView, setFullView] = useState(false);
+  useReportFullView(
+    reportRef,
+    fullView,
+    setFullView,
+    "monitor-expanded",
+    ".monitor-view-toggle button",
+  );
+  useEffect(() => {
+    if (error) setFullView(false);
+  }, [error]);
   const [refresh, setRefresh] = useState(0),
     [query, setQuery] = useState("");
   const [availability, setAvailability] = useState<Availability>({
@@ -874,7 +894,7 @@ export function FinancialMonitor({
         </p>
       )}
       {loading && <p role="status">Carregando movimentos realizados…</p>}
-      {data && !loading && !error && (
+      {data && (!loading || fullView) && !error && (
         <>
           <p className="monitor-coverage">
             {data.last_imported
@@ -892,12 +912,38 @@ export function FinancialMonitor({
               conta, antes dos demais filtros. Não compõem a tabela.
             </p>
           )}
-          <div className="panel listing monitor-panel">
+          <div
+            ref={reportRef}
+            className={
+              "panel listing monitor-panel" + (fullView ? " is-full-view" : "")
+            }
+            role="region"
+            aria-label={
+              fullView
+                ? "Acompanhamento Financeiro em Tela Inteira"
+                : "Tabela do Acompanhamento Financeiro"
+            }
+          >
             <div className="monitor-table-toolbar">
               <div>
-                <h2>
-                  {comparison ? "Comparativo de Períodos" : "Realizado por Mês"}
-                </h2>
+                <div className="monitor-title">
+                  <span className="monitor-view-toggle">
+                    <ActionButton
+                      label={
+                        fullView
+                          ? "Sair da Tela Inteira do Acompanhamento"
+                          : "Expandir Acompanhamento para Tela Inteira"
+                      }
+                      icon={fullView ? Minimize2 : Maximize2}
+                      onClick={() => setFullView((v) => !v)}
+                    />
+                  </span>
+                  <h2>
+                    {comparison
+                      ? "Comparativo de Períodos"
+                      : "Realizado por Mês"}
+                  </h2>
+                </div>
                 <small>
                   {visible.reduce((n, g) => n + g.count, 0)} movimentos{" "}
                   {comparison ? "nos dois períodos" : "na seleção"}

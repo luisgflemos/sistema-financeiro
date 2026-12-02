@@ -110,3 +110,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Lançamentos: flag Valor Estimado desmarcada por padrão, marcação nas recorrências, destaque em âmbar e filtro por precisão do valor (decisão 0052).
 
 - Agenda de Caixa em tela inteira, preservando filtros e ações, chat e caixas de revisão; saída por botão ou Esc (decisão 0053).
+
+- Acompanhamento Financeiro: tela inteira em Realizado por Mês e Comparativo de Períodos, com filtros, hierarquia e detalhes ativos (decisão 0054).

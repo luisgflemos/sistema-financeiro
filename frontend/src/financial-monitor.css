@@ -67,6 +67,37 @@
   min-height: 180px;
   isolation: isolate;
 }
+.monitor-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.monitor-panel.is-full-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100%;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.monitor-panel.is-full-view > .monitor-table-toolbar,
+.monitor-panel.is-full-view > .monitor-comparison-caption,
+.monitor-panel.is-full-view > .monitor-partial-note {
+  flex: none;
+  background: white;
+}
+.monitor-panel.is-full-view > .monitor-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+body.monitor-expanded .assistant-panel,
+body.monitor-expanded .assistant-launcher {
+  z-index: 10020;
+}
 .monitor-pivot {
   border-collapse: separate;
   border-spacing: 0;

@@ -203,6 +203,23 @@ try {
       .innerText(),
     /Sem base/,
   );
+  await page
+    .getByRole("button", {
+      name: "Expandir Acompanhamento para Tela Inteira",
+      exact: true,
+    })
+    .click();
+  const fullReport = page.getByRole("region", {
+    name: "Acompanhamento Financeiro em Tela Inteira",
+    exact: true,
+  });
+  await fullReport
+    .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-comparison-fullscreen.png",
+    fullPage: true,
+  });
   await water
     .getByRole("button", {
       name: "Ver período de comparação de Despesas Estruturais Sintéticas",
@@ -222,6 +239,14 @@ try {
   await dialog.getByRole("cell", { name: /AGUA SINTETICA/ }).waitFor();
   assert.match(await dialog.innerText(), /-R\$\s+550,00/);
   await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await fullReport.waitFor();
+  await page
+    .getByRole("button", {
+      name: "Sair da Tela Inteira do Acompanhamento",
+      exact: true,
+    })
+    .click();
+  assert.equal(await page.locator(".monitor-panel.is-full-view").count(), 0);
   await page.screenshot({
     path: "import-layout-monitor-comparison-desktop.png",
     fullPage: true,

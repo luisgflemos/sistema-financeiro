@@ -121,6 +121,21 @@ try {
   const centerRow = table
     .getByRole("row")
     .filter({ hasText: "Unidade Sintética" });
+  await page
+    .getByRole("button", {
+      name: "Expandir Acompanhamento para Tela Inteira",
+      exact: true,
+    })
+    .click();
+  const fullReport = page.getByRole("region", {
+    name: "Acompanhamento Financeiro em Tela Inteira",
+    exact: true,
+  });
+  const bounds = await fullReport.boundingBox();
+  assert.equal(bounds.x, 0);
+  assert.equal(bounds.y, 0);
+  assert.equal(Math.round(bounds.width), 1440);
+  assert.equal(Math.round(bounds.height), 1000);
   await centerRow
     .getByRole("button", {
       name: /Ver lançamentos de Unidade Sintética em fev/,
@@ -133,7 +148,22 @@ try {
     path: "import-layout-financial-monitor-details.png",
     fullPage: true,
   });
-  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await fullReport.waitFor();
+  await page.screenshot({
+    path: "import-layout-monitor-fullscreen.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(Math.round((await fullReport.boundingBox()).width), 390);
+  await page.screenshot({
+    path: "import-layout-monitor-fullscreen-mobile.png",
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".monitor-panel.is-full-view").count(), 0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   assert.match(await table.locator("tfoot").innerText(), /-R\$\s+3.000,00/);
   await page.screenshot({
     path: "import-layout-financial-monitor-desktop.png",
