@@ -42,7 +42,11 @@ def dimensions(client, base, kind="REVENUE"):
 
 
 def test_history_period_bounds_use_source_scope_and_ignore_future_dates(statements):
+    import base64
+    import io
     from datetime import date, timedelta
+
+    from openpyxl import load_workbook
 
     client, connection, base, _ = statements
     rows = imported(client, base)
@@ -60,12 +64,22 @@ def test_history_period_bounds_use_source_scope_and_ignore_future_dates(statemen
         client.get(base + "/transactions/periods", params={"account_id": account}).json()
         == response.json()
     )
-    connection.execute(
-        text("UPDATE bank_transactions SET posted_on=:future WHERE id=:id"),
-        {"future": date.today() + timedelta(days=30), "id": rows[0]["id"]},
+    future = source(single=True, name="data-futura-sintetica.xlsx")
+    workbook = load_workbook(io.BytesIO(base64.b64decode(future["content"])))
+    workbook.active["A4"] = (date.today() + timedelta(days=30)).strftime("%d/%m/%Y")
+    output = io.BytesIO()
+    workbook.save(output)
+    future["content"] = base64.b64encode(output.getvalue()).decode()
+    payload = {"files": [future]}
+    preview = client.post(base + "/statements/preview", json=payload).json()
+    assert (
+        client.post(
+            base + "/statements/commit", json={**payload, "token": preview["token"]}
+        ).status_code
+        == 200
     )
     result = client.get(base + "/transactions/periods").json()
-    assert result["last"] == max(r["posted_on"] for r in rows[1:])
+    assert result == response.json()
 
 
 def test_identification_is_versioned_and_bank_movement_is_unchanged(statements):
