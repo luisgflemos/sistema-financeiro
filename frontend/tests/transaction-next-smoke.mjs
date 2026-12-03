@@ -35,7 +35,7 @@ const csv = [
   ...Array.from(
     { length: 105 },
     (_, i) =>
-      `02/01/2026;SEQUENCIA ${String(i).padStart(3, "0")};${i};100;${(i + 1) * 100}`,
+      `02/01/2026;SEQUENCIA ${String(i).padStart(3, "0")};${i};100;${(105 - i) * 100}`,
   ),
 ].join("\n");
 const payload = {

@@ -334,7 +334,7 @@ def test_next_transaction_uses_full_filtered_display_order(statements):
         "AGENCIA;0001;CONTA;123456",
         ";;;;",
         "Data;Histórico;Documento;Valor (R$);Saldo (R$)",
-    ] + [f"02/01/2026;SEQUENCIA {i:03d};{i:05d};100;{(i + 1) * 100}" for i in range(105)]
+    ] + [f"02/01/2026;SEQUENCIA {i:03d};{i:05d};100;{(105 - i) * 100}" for i in range(105)]
     payload = {
         "files": [
             {
