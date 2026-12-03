@@ -325,7 +325,6 @@ def test_party_is_optional_and_complementary_description_is_preserved(statements
     assert result["notes"] == values["notes"]
     assert result["raw_description"] == row["raw_description"]
 
-
 def test_next_transaction_uses_full_filtered_display_order(statements):
     import base64
 
