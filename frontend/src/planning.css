@@ -258,7 +258,7 @@ button.planning-danger:hover:not(:disabled) {
   display: grid;
   --planning-filter-height: max(40px, var(--control-height));
   grid-template-columns:
-    minmax(220px, 0.9fr) minmax(220px, 1.2fr)
+    minmax(275px, 1fr) minmax(200px, 1.2fr)
     minmax(185px, 0.85fr) minmax(185px, 0.85fr) auto;
   align-items: end;
   gap: 14px;
