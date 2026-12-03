@@ -38,8 +38,3 @@ table th[data-numeric] :is(.sortable-header-button, .transaction-sort) > svg {
 table td[data-numeric] > :is(button, a) {
   text-align: center;
 }
-
-table td[data-numeric] > .planning-estimated-badge {
-  display: table;
-  margin-inline: auto;
-}

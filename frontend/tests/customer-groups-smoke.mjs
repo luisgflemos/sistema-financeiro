@@ -221,6 +221,15 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Grupos de Clientes", exact: true })
     .click();
+  // Move the floating assistant away from the rightmost action on mobile.
+  const launcher = await page.locator(".assistant-launcher").boundingBox();
+  await page.mouse.move(
+    launcher.x + launcher.width / 2,
+    launcher.y + launcher.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(45, 630, { steps: 12 });
+  await page.mouse.up();
   await page
     .getByRole("button", { name: "Editar grupo Grupo Teste", exact: true })
     .click();
