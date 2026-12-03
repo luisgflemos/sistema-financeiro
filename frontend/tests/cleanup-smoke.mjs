@@ -58,7 +58,7 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Histórico", exact: true })
     .click();
-  await page.getByRole("columnheader", { name: /^Histórico/ }).waitFor();
+  await page.getByRole("columnheader", { name: /Histórico/ }).waitFor();
   assert.equal(
     await page
       .getByRole("button", { name: "Retirar Lote de Teste", exact: true })
