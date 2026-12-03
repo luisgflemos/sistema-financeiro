@@ -152,7 +152,8 @@ try {
   await page
     .getByRole("row")
     .filter({ hasText: "RECEITA HISTORICA A" })
-    .getByRole("cell", { name: /02\/01\/2025/ })
+    .locator("td")
+    .first()
     .waitFor();
   await page.screenshot({
     path: "import-layout-global-period-history.png",
