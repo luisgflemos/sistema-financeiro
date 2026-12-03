@@ -282,6 +282,11 @@ button.planning-danger:hover:not(:disabled) {
 .planning-header-main .planning-more-button,
 .planning-header-main .planning-period-controls {
   height: var(--planning-filter-height);
+  min-height: var(--planning-filter-height);
+}
+.planning-header-main .search-select {
+  display: flex;
+  align-items: center;
 }
 .planning-header-main .planning-period-controls > button {
   min-height: 0;

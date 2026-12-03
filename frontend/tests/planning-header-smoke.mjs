@@ -158,6 +158,7 @@ try {
         Math.abs(control.y - controls[0].y) <= 1 &&
         Math.abs(control.height - controls[0].height) <= 1,
     ),
+    JSON.stringify(controls),
   );
   const overviewBox = await page.locator(".planning-overview").boundingBox();
   const gridBox = await page
