@@ -108,6 +108,12 @@ try {
     .filter({ hasText: "Receita Janeiro" })
     .waitFor({ state: "hidden" });
   await page.getByRole("row").filter({ hasText: "Despesa Novembro" }).waitFor();
+  const overviewBox = await page.locator(".planning-overview").boundingBox();
+  const gridBox = await page
+    .locator(".catalog-list > .table-scroll")
+    .boundingBox();
+  assert.ok(Math.abs(overviewBox.x - gridBox.x) <= 1);
+  assert.ok(Math.abs(overviewBox.width - gridBox.width) <= 1);
   await page.screenshot({
     path: "import-layout-planning-header-desktop.png",
     fullPage: true,
