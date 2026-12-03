@@ -29,7 +29,7 @@ SUMMARY = """
     SELECT e.*, d.expected_on AS revised_on, COALESCE(d.follow_up_count,0) AS follow_up_count,
         COALESCE(d.expected_on,e.due_on) AS expected_on, COALESCE(s.paid, 0) AS paid, COALESCE(s.finished, false) AS finished,
         COALESCE(s.discount, 0) AS discount, COALESCE(s.surcharge, 0) AS surcharge,
-        NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id) AS can_delete,
+        (e.loss_amount=0 AND NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id)) AS can_delete,
         p.display_name AS party_name, a.label AS account_label,
         c.name AS category_name, sub.name AS subcategory_name, cc.name AS cost_center_name
     FROM planned_entries e
@@ -89,6 +89,130 @@ class Version(BaseModel):
     expected_version: int = Field(ge=1)
 
 
+class LossRequest(Version):
+    reason: str = Field(min_length=3, max_length=2000)
+    scope: Literal["current", "following"] = "current"
+    expected_revision: str | None = Field(default=None, min_length=64, max_length=64)
+
+
+def loss_selection(connection, org, identifier, payload):
+    old = entry(connection, org, identifier)
+    if old["version"] != payload.expected_version:
+        raise HTTPException(409, "O título mudou. Atualize antes de declarar a perda.")
+    if old["direction"] != "CREDIT" or old["state"] not in ("open", "partial"):
+        raise HTTPException(422, "A perda exige um título a receber com saldo em aberto.")
+    if len(payload.reason.strip()) < 3:
+        raise HTTPException(422, "Informe a justificativa da perda.")
+    rows = (
+        [old]
+        if payload.scope == "current"
+        else [
+            present(row)
+            for row in connection.execute(
+                text(
+                    SUMMARY
+                    + """ WHERE e.organization_id=:org AND e.series_id=:series
+                AND e.occurrence>=:occurrence AND e.deleted_at IS NULL ORDER BY e.occurrence,e.id"""
+                ),
+                {"org": org, "series": old["series_id"], "occurrence": old["occurrence"]},
+            ).mappings()
+        ]
+    )
+    eligible = [
+        r
+        for r in rows
+        if r["direction"] == "CREDIT"
+        and r["state"] in ("open", "partial")
+        and Decimal(r["outstanding"]) > 0
+    ]
+    revision = hashlib.sha256(
+        json.dumps(
+            {
+                "request": payload.model_dump(mode="json", exclude={"expected_revision"}),
+                "rows": [[str(r["id"]), r["version"], r["state"], r["outstanding"]] for r in rows],
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return eligible, len(rows) - len(eligible), revision
+
+
+@router.post("/{entry_id}/loss-preview")
+def loss_preview(organization_id: UUID, entry_id: UUID, payload: LossRequest, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        rows, skipped, revision = loss_selection(connection, organization_id, entry_id, payload)
+        return {
+            "count": len(rows),
+            "skipped": skipped,
+            "revision": revision,
+            "amount": f"{sum((Decimal(r['outstanding']) for r in rows), Decimal(0)):.2f}",
+            "first_due_on": rows[0]["due_on"],
+            "last_due_on": rows[-1]["due_on"],
+        }
+
+
+@router.post("/{entry_id}/loss")
+def declare_loss(organization_id: UUID, entry_id: UUID, payload: LossRequest, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        rows, skipped, revision = loss_selection(connection, organization_id, entry_id, payload)
+        if not payload.expected_revision or payload.expected_revision != revision:
+            raise HTTPException(409, "Confira ou atualize a prévia antes de confirmar a perda.")
+        for row in rows:
+            connection.execute(
+                text("""UPDATE planned_entries SET loss_amount=:amount,
+                loss_reason=:reason,loss_on=clock_timestamp(),version=version+1 WHERE id=:id"""),
+                {
+                    "id": row["id"],
+                    "amount": Decimal(row["outstanding"]),
+                    "reason": payload.reason.strip(),
+                },
+            )
+            audit(
+                connection,
+                organization_id,
+                "planned_entries",
+                row["id"],
+                "declare_loss",
+                row,
+                {
+                    "amount": row["outstanding"],
+                    "reason": payload.reason.strip(),
+                    "scope": payload.scope,
+                },
+            )
+        return {"count": len(rows), "skipped": skipped}
+
+
+@router.post("/{entry_id}/reopen-loss")
+def reopen_loss(organization_id: UUID, entry_id: UUID, payload: LossRequest, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        old = entry(connection, organization_id, entry_id)
+        if old["version"] != payload.expected_version:
+            raise HTTPException(409, "O título mudou. Atualize antes de reabrir.")
+        if old["state"] != "loss" or payload.scope != "current" or len(payload.reason.strip()) < 3:
+            raise HTTPException(
+                422, "Selecione um título com perda e justifique a reabertura individual."
+            )
+        connection.execute(
+            text("""UPDATE planned_entries SET loss_amount=0,loss_reason=NULL,
+            loss_on=NULL,version=version+1 WHERE id=:id"""),
+            {"id": entry_id},
+        )
+        audit(
+            connection,
+            organization_id,
+            "planned_entries",
+            entry_id,
+            "reopen_loss",
+            old,
+            {"reason": payload.reason.strip()},
+        )
+        return entry(connection, organization_id, entry_id)
+
+
 class Exclusion(Version):
     scope: Literal["current", "following"] = "current"
     expected_revision: str = Field(min_length=64, max_length=64)
@@ -129,12 +253,24 @@ def present(row):
     result = dict(row)
     expected, paid = row["expected_amount"], row["paid"]
     principal = paid + row["discount"] - row["surcharge"]
-    closed = row["cancelled"] or row["finished"] or principal >= expected
+    loss = Decimal(row.get("loss_amount", 0))
+    result["loss_amount"] = f"{loss:.2f}"
+    closed = row["cancelled"] or row["finished"] or principal >= expected or loss > 0
     result["state"] = (
-        "cancelled" if row["cancelled"] else "realized" if closed else "partial" if paid else "open"
+        "loss"
+        if loss > 0
+        else "cancelled"
+        if row["cancelled"]
+        else "realized"
+        if closed
+        else "partial"
+        if paid
+        else "open"
     )
     result["situation"] = (
-        "cancelled"
+        "loss"
+        if loss > 0
+        else "cancelled"
         if row["cancelled"]
         else "paid"
         if closed
@@ -143,7 +279,9 @@ def present(row):
         else "upcoming"
     )
     result["outstanding"] = f"{Decimal(0) if closed else max(Decimal(0), expected - principal):.2f}"
-    result["difference"] = f"{paid - expected:.2f}" if closed and not row["cancelled"] else "0.00"
+    result["difference"] = (
+        f"{paid - expected:.2f}" if closed and not row["cancelled"] and not loss else "0.00"
+    )
     for key in ("paid", "expected_amount", "discount", "surcharge"):
         result[key] = f"{result[key]:.2f}"
     return result
@@ -325,6 +463,7 @@ def listing(
         "paid",
         "due_today",
         "with_payments",
+        "loss",
     ] = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     estimated_value: bool | None = None,
@@ -424,6 +563,7 @@ def listing(
             "overdue": "Vencido",
             "paid": "Baixado",
             "cancelled": "Cancelado",
+            "loss": "Perda",
         }
 
         def order_value(row):
@@ -939,6 +1079,13 @@ def reverse(organization_id: UUID, transaction_id: UUID, request: Request):
         )
         if not links:
             raise HTTPException(404, "Vínculo ativo não encontrado.")
+        if any(
+            entry(connection, organization_id, link["entry_id"])["state"] == "loss"
+            for link in links
+        ):
+            raise HTTPException(
+                409, "Reabra o título marcado como Perda antes de desfazer a baixa."
+            )
         for link in links:
             identifier = connection.scalar(
                 text(

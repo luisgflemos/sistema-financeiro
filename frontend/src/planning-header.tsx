@@ -161,6 +161,7 @@ export function PlanningHeader({
                 label: "Com pagamentos / recebimentos",
               },
               { value: "partial", label: "Com baixa parcial" },
+              { value: "loss", label: "Perda" },
               { value: "cancelled", label: "Cancelado" },
             ],
             onState,

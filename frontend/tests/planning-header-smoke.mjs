@@ -205,6 +205,98 @@ try {
     path: "import-layout-planning-header-mobile.png",
     fullPage: true,
   });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await api(base + "/planned-entries", {
+    ...fields.CREDIT,
+    request_key: crypto.randomUUID(),
+    description: "Perda recorrente sintética",
+    direction: "CREDIT",
+    expected_amount: "70.00",
+    due_on: "2027-01-15",
+    frequency: "MONTHLY",
+    occurrences: 3,
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("finare:planning-changed")),
+  );
+  const lossRows = page
+    .getByRole("row")
+    .filter({ hasText: "Perda recorrente sintética" });
+  await lossRows
+    .first()
+    .getByRole("button", { name: "Declarar perda", exact: true })
+    .click();
+  const lossDialog = page.getByRole("dialog", {
+    name: "Declarar Perda",
+    exact: true,
+  });
+  assert.equal(
+    await lossDialog
+      .getByRole("button", { name: "Conferir Perda", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await lossDialog
+    .getByRole("button", { name: "Este e os próximos", exact: true })
+    .click();
+  await lossDialog
+    .getByLabel("Justificativa da perda", { exact: true })
+    .fill("Inadimplência sintética após tentativas de cobrança.");
+  await lossDialog
+    .getByRole("button", { name: "Conferir Perda", exact: true })
+    .click();
+  await lossDialog
+    .getByRole("status")
+    .filter({ hasText: "3 título(s)" })
+    .waitFor();
+  assert.equal((await api(base + "/planned-entries?state=loss")).total, 0);
+  await page.screenshot({
+    path: "import-layout-loss-preview.png",
+    fullPage: true,
+  });
+  await lossDialog
+    .getByRole("button", { name: "Confirmar Perda", exact: true })
+    .click();
+  await lossDialog.waitFor({ state: "hidden" });
+  await lossRows.first().getByText("Perda", { exact: true }).waitFor();
+  assert.equal(await lossRows.locator(".planning-state-loss").count(), 3);
+  await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
+  await page.getByLabel("Situação dos lançamentos", { exact: true }).click();
+  await page.getByRole("option", { name: "Perda", exact: true }).click();
+  await page.getByText("3 registros", { exact: true }).waitFor();
+  await page.screenshot({
+    path: "import-layout-loss-grid.png",
+    fullPage: true,
+  });
+  await lossRows
+    .first()
+    .getByRole("button", { name: "Ver perda", exact: true })
+    .click();
+  const reasonDialog = page.getByRole("dialog", {
+    name: "Perda do Título",
+    exact: true,
+  });
+  await reasonDialog.getByText(/Inadimplência sintética/).waitFor();
+  await reasonDialog
+    .getByRole("button", { name: "Fechar", exact: true })
+    .click();
+  await lossRows
+    .first()
+    .getByRole("button", { name: "Reabrir título", exact: true })
+    .click();
+  const reopenDialog = page.getByRole("dialog", {
+    name: "Reabrir Título",
+    exact: true,
+  });
+  await reopenDialog
+    .getByLabel("Justificativa da reabertura", { exact: true })
+    .fill("Cliente retomou a negociação sintética.");
+  await reopenDialog
+    .getByRole("button", { name: "Reabrir título", exact: true })
+    .click();
+  await reopenDialog.waitFor({ state: "hidden" });
+  await page.getByText("2 registros", { exact: true }).waitFor();
+  assert.equal((await api(base + "/transactions?state=all")).total, 0);
   console.log(
     "Cabeçalho de Lançamentos: períodos, atalhos, dimensões, indicadores e seleção filtrada OK",
   );

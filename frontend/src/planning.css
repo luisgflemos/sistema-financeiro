@@ -167,6 +167,12 @@ button.planning-danger:hover:not(:disabled) {
   margin: 16px 0;
   gap: 12px;
 }
+.transaction-state.planning-state-loss {
+  background: #ffe4e6;
+  color: #9f1239;
+  border: 1px solid #fda4af;
+  font-weight: 700;
+}
 .planning-estimated-badge {
   display: block;
   width: max-content;

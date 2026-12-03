@@ -20,6 +20,9 @@ import {
   Trash2,
   Unlink,
   NotebookPen,
+  FileX2,
+  RotateCcw,
+  Eye,
 } from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./planning.css";
@@ -36,6 +39,9 @@ export type PlannedEntry = {
   direction: "CREDIT" | "DEBIT";
   expected_amount: string;
   estimated_value: boolean;
+  loss_amount: string;
+  loss_reason: string | null;
+  loss_on: string | null;
   paid: string;
   outstanding: string;
   difference: string;
@@ -60,6 +66,7 @@ const labels: Record<string, string> = {
   overdue: "Vencido",
   paid: "Baixado",
   cancelled: "Cancelado",
+  loss: "Perda",
 };
 type Draft = Record<string, string>;
 function lastDueDate(draft: Draft) {
@@ -130,6 +137,20 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [requestKey, setRequestKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [lossTarget, setLossTarget] = useState<PlannedEntry | null>(null);
+  const [lossMode, setLossMode] = useState<"declare" | "reopen" | "view">(
+    "declare",
+  );
+  const [lossReason, setLossReason] = useState("");
+  const [lossScope, setLossScope] = useState<"current" | "following" | "">("");
+  const [lossPreview, setLossPreview] = useState<{
+    count: number;
+    skipped: number;
+    revision: string;
+    amount: string;
+    first_due_on: string;
+    last_due_on: string;
+  } | null>(null);
   const [pendingEdit, setPendingEdit] = useState<Record<
     string,
     unknown
@@ -474,6 +495,74 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       setBusy(false);
     }
   }
+  function startLoss(row: PlannedEntry, mode: "declare" | "reopen" | "view") {
+    setLossTarget(row);
+    setLossMode(mode);
+    setLossReason("");
+    setLossScope(row.occurrences > 1 && mode === "declare" ? "" : "current");
+    setLossPreview(null);
+    setFormError("");
+  }
+  async function reviewLoss() {
+    if (!lossTarget || !lossScope || busy) return;
+    setBusy(true);
+    setFormError("");
+    setLossPreview(null);
+    try {
+      setLossPreview(
+        await api(
+          base + "/planned-entries/" + lossTarget.id + "/loss-preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              expected_version: lossTarget.version,
+              scope: lossScope,
+              reason: lossReason,
+            }),
+          },
+        ),
+      );
+    } catch (e) {
+      setFormError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmLoss() {
+    if (!lossTarget || busy || (lossMode === "declare" && !lossPreview)) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      const result = await api<{ count?: number }>(
+        base +
+          "/planned-entries/" +
+          lossTarget.id +
+          (lossMode === "reopen" ? "/reopen-loss" : "/loss"),
+        {
+          method: "POST",
+          body: JSON.stringify({
+            expected_version: lossTarget.version,
+            scope: lossScope || "current",
+            reason: lossReason,
+            expected_revision: lossPreview?.revision,
+          }),
+        },
+      );
+      setNotice(
+        lossMode === "reopen"
+          ? "Título reaberto. Histórico da perda preservado."
+          : result.count +
+              " título(s) marcado(s) como Perda. Nenhum recebimento foi gerado.",
+      );
+      setLossTarget(null);
+      setRefresh((v) => v + 1);
+    } catch (e) {
+      setFormError((e as Error).message);
+      setLossPreview(null);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function exclude() {
     if (!excluding || !exclusionPreview || previewLoading || busy) return;
     setBusy(true);
@@ -715,6 +804,11 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                       {row.state === "partial" && (
                         <span className="planning-partial">Baixa parcial</span>
                       )}
+                      {row.state === "loss" && (
+                        <small className="planning-meta">
+                          Perda: {brl(row.loss_amount)}
+                        </small>
+                      )}
                       {row.discount !== "0.00" && (
                         <small className="planning-meta">
                           Desconto: {brl(row.discount)}
@@ -764,12 +858,39 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                             }}
                           />
                         )}
+                        {row.direction === "CREDIT" &&
+                          ["open", "partial"].includes(row.state) && (
+                            <ActionButton
+                              label="Declarar perda"
+                              icon={FileX2}
+                              tone="danger"
+                              onClick={() => startLoss(row, "declare")}
+                            />
+                          )}
+                        {row.state === "loss" && (
+                          <>
+                            <ActionButton
+                              label="Ver perda"
+                              icon={Eye}
+                              onClick={() => startLoss(row, "view")}
+                            />
+                            <ActionButton
+                              label="Reabrir título"
+                              icon={RotateCcw}
+                              onClick={() => startLoss(row, "reopen")}
+                            />
+                          </>
+                        )}
                         <ActionButton
                           label="Excluir"
                           icon={Trash2}
                           tone="danger"
                           disabled={!row.can_delete}
-                          disabledReason="Lançamentos com histórico de baixas não podem ser excluídos"
+                          disabledReason={
+                            row.state === "loss"
+                              ? "Reabra o título antes de excluir. A justificativa da perda será preservada no histórico."
+                              : "Lançamentos com histórico de baixas não podem ser excluídos"
+                          }
                           onClick={() => {
                             setExclusionScope("current");
                             setExclusionPreview(null);
@@ -1088,6 +1209,144 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
               Voltar à edição
             </button>
           </div>
+        </Modal>
+      )}
+      {lossTarget && (
+        <Modal
+          title={
+            lossMode === "view"
+              ? "Perda do Título"
+              : lossMode === "reopen"
+                ? "Reabrir Título"
+                : "Declarar Perda"
+          }
+          busy={busy}
+          onClose={() => setLossTarget(null)}
+        >
+          <p>
+            <strong>{lossTarget.description}</strong>
+          </p>
+          {lossMode !== "declare" && (
+            <div className="planning-exclusion-preview">
+              <p>
+                Perda registrada: <strong>{brl(lossTarget.loss_amount)}</strong>
+              </p>
+              {lossTarget.loss_on && (
+                <p>
+                  {new Date(lossTarget.loss_on).toLocaleString("pt-BR", {
+                    timeZone: "America/Sao_Paulo",
+                  })}
+                </p>
+              )}
+              <p>
+                <strong>Justificativa:</strong> {lossTarget.loss_reason}
+              </p>
+            </div>
+          )}
+          {lossMode !== "view" && (
+            <>
+              <p>
+                {lossMode === "reopen"
+                  ? "O saldo voltará a ficar em aberto e na projeção de caixa. O histórico da perda e as baixas serão preservados."
+                  : "A perda encerra somente o saldo que não será recebido. O título permanece no histórico; nenhum recebimento ou pagamento será criado."}
+              </p>
+              {lossMode === "declare" && lossTarget.occurrences > 1 && (
+                <div className="actions planning-edit-scope">
+                  <button
+                    aria-pressed={lossScope === "current"}
+                    className={lossScope === "current" ? "primary" : ""}
+                    disabled={busy}
+                    onClick={() => {
+                      setLossScope("current");
+                      setLossPreview(null);
+                    }}
+                  >
+                    Apenas este
+                  </button>
+                  <button
+                    aria-pressed={lossScope === "following"}
+                    className={lossScope === "following" ? "primary" : ""}
+                    disabled={busy}
+                    onClick={() => {
+                      setLossScope("following");
+                      setLossPreview(null);
+                    }}
+                  >
+                    Este e os próximos
+                  </button>
+                </div>
+              )}
+              <label>
+                {lossMode === "reopen"
+                  ? "Justificativa da reabertura"
+                  : "Justificativa da perda"}
+                <textarea
+                  required
+                  maxLength={2000}
+                  value={lossReason}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setLossReason(e.target.value);
+                    setLossPreview(null);
+                  }}
+                />
+              </label>
+              {lossMode === "declare" && (
+                <div className="actions transaction-save">
+                  <button
+                    disabled={
+                      busy || !lossScope || lossReason.trim().length < 3
+                    }
+                    onClick={() => void reviewLoss()}
+                  >
+                    Conferir Perda
+                  </button>
+                </div>
+              )}
+              {lossPreview && (
+                <div className="planning-exclusion-preview" role="status">
+                  <strong>
+                    {lossPreview.count} título(s) · Perda:{" "}
+                    {brl(lossPreview.amount)}
+                  </strong>
+                  <p>
+                    {brazilDate(lossPreview.first_due_on)} a{" "}
+                    {brazilDate(lossPreview.last_due_on)}
+                  </p>
+                  {!!lossPreview.skipped && (
+                    <p>
+                      {lossPreview.skipped} título(s) já encerrados ou sem saldo
+                      elegível serão preservados.
+                    </p>
+                  )}
+                  <p>
+                    Baixas existentes e vencimentos originais serão preservados.
+                  </p>
+                </div>
+              )}
+              {formError && (
+                <p role="alert" className="error">
+                  {formError}
+                </p>
+              )}
+              <div className="actions transaction-save">
+                <button
+                  className="primary"
+                  disabled={
+                    busy ||
+                    lossReason.trim().length < 3 ||
+                    (lossMode === "declare" && !lossPreview)
+                  }
+                  onClick={() => void confirmLoss()}
+                >
+                  {lossMode === "reopen" ? "Reabrir título" : "Confirmar Perda"}
+                </button>
+                <button disabled={busy} onClick={() => setLossTarget(null)}>
+                  Voltar
+                </button>
+              </div>
+            </>
+          )}
         </Modal>
       )}
       {cancelling && (

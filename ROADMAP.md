@@ -120,3 +120,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Edição recorrente exige escolher Apenas este ou Este e os próximos, com prévia versionada e replicação somente dos campos alterados (decisão 0056).
 
 - Totalizadores de Lançamentos alinhados às bordas da tabela, sem recuos laterais no desktop e celular.
+
+- Perda de títulos a receber com justificativa obrigatória, prévia individual/recorrente, retirada do saldo da projeção, filtro, consulta e reabertura auditada (decisão 0057).
