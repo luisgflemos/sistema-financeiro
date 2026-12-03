@@ -657,3 +657,108 @@ textarea {
     grid-column: 1/-1;
   }
 }
+
+/* Histórico: dimensões separadas, sem repetir a conta e a classificação. */
+.history-listing .transaction-toolbar {
+  align-items: end;
+}
+.history-listing .transaction-state-filter {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.history-listing .transaction-state-filter > label {
+  font-size: 0.75rem;
+}
+.history-listing .transaction-filters {
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr) minmax(17rem, 1.25fr)
+    minmax(0, 1fr);
+}
+.history-listing .history-dimension-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.history-listing .transaction-filters .search-select {
+  display: flex;
+}
+.history-listing .transaction-filters .search-select > input,
+.history-listing .transaction-filters .planning-period-controls {
+  height: max(40px, var(--control-height));
+}
+.history-listing .transaction-filters .planning-period-controls > button {
+  min-height: 0;
+}
+.history-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 1100px;
+}
+.history-col-date {
+  width: 9%;
+}
+.history-col-account {
+  width: 10%;
+}
+.history-col-description {
+  width: 28%;
+}
+.history-col-category {
+  width: 14%;
+}
+.history-col-subcategory {
+  width: 13%;
+}
+.history-col-amount {
+  width: 11%;
+}
+.history-col-state {
+  width: 11%;
+}
+.history-col-actions {
+  width: 4%;
+}
+.history-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.history-table .transaction-description {
+  min-width: 0;
+}
+.history-table .transaction-sort {
+  white-space: normal;
+  text-align: left;
+}
+.history-table td[data-numeric] {
+  white-space: nowrap;
+}
+.history-table td:first-child {
+  white-space: nowrap;
+}
+.history-table .transaction-state {
+  max-width: 100%;
+}
+.history-table :is(th, td):last-child {
+  padding-inline: 5px;
+  text-align: center;
+}
+@media (max-width: 1050px) {
+  .history-listing .transaction-filters,
+  .history-listing .history-dimension-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .history-listing .transaction-filters,
+  .history-listing .history-dimension-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.history-listing .transaction-state-filter .search-select {
+  display: flex;
+}
+.history-listing
+  .transaction-toolbar
+  :is(.catalog-search input, .search-select > input) {
+  height: max(40px, var(--control-height));
+}

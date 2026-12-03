@@ -126,3 +126,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Colunas numéricas centralizadas com os cabeçalhos em Lançamentos, extratos, Histórico, relatórios gerenciais, importações e detalhes; descrições preservadas à esquerda.
 
 - Salvar e próximo respeita a ordem completa da seleção atual, sem retornar aos pendentes anteriores, inclusive entre páginas; ao terminar, encerra a sequência.
+
+- Histórico: Centro de Custos ocupa o lugar do filtro Extrato; Data, Conta, Histórico, Classificação e Subclassificação em colunas próprias, com Valor centralizado e situação chamada Movimento. Natureza distingue créditos/débitos; Pendentes de identificação mantém a nomenclatura aprovada.

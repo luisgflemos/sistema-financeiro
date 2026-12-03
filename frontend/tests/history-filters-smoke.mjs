@@ -102,6 +102,62 @@ try {
       .count(),
     0,
   );
+  assert.equal(await page.getByLabel("Extrato", { exact: true }).count(), 0);
+  assert.deepEqual(
+    await page.locator(".history-table thead th").allTextContents(),
+    [
+      "Data",
+      "Conta",
+      "Histórico",
+      "Classificação",
+      "Subclassificação",
+      "Valor",
+      "Movimento",
+      "Ações",
+    ],
+  );
+  const accountBox = await page
+    .getByLabel("Conta bancária", { exact: true })
+    .boundingBox();
+  const centerBox = await page
+    .getByLabel("Centro de Custos", { exact: true })
+    .boundingBox();
+  assert.ok(Math.abs(accountBox.y - centerBox.y) <= 1);
+  const sourceRow = page
+    .getByRole("row")
+    .filter({ hasText: "RECEITA SINTETICA A" });
+  assert.equal(
+    await sourceRow.locator("td").nth(1).innerText(),
+    "Conta sintética",
+  );
+  assert.equal(await sourceRow.locator("td").nth(3).innerText(), category.name);
+  assert.equal(await sourceRow.locator("td").nth(4).innerText(), subA.name);
+  for (const [label, field] of [
+    ["Classificação", "category"],
+    ["Subclassificação", "subcategory"],
+  ]) {
+    for (const order of ["asc", "desc"]) {
+      const responsePromise = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith("/transactions") &&
+          url.searchParams.get("sort_by") === field &&
+          url.searchParams.get("sort_order") === order
+        );
+      });
+      await page
+        .getByRole("button", {
+          name: `Ordenar por ${label}: ${order === "asc" ? "crescente" : "decrescente"}`,
+          exact: true,
+        })
+        .click();
+      assert.equal((await responsePromise).status(), 200);
+    }
+  }
+  await page.screenshot({
+    path: "import-layout-history-columns-desktop.png",
+    fullPage: true,
+  });
   async function select(label, search, option, total) {
     await page.getByRole("combobox", { name: label, exact: true }).fill(search);
     await page.getByRole("option", { name: option, exact: true }).click();

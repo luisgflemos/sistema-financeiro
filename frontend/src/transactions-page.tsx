@@ -54,6 +54,7 @@ type Movement = {
   rateio_count: number;
   party_name: string | null;
   category_name: string | null;
+  subcategory_name: string | null;
   cost_center_name: string | null;
   suggestion_id: string | null;
   suggestion: Record<string, unknown> | null;
@@ -75,7 +76,9 @@ type SortField =
   | "account"
   | "description"
   | "amount"
-  | "identification";
+  | "identification"
+  | "category"
+  | "subcategory";
 const states = [
   { value: "pending", label: "Pendentes de identificação" },
   { value: "suggested", label: "Sugestões da IA" },
@@ -689,22 +692,32 @@ export function TransactionsPage({
           {error}
         </p>
       )}
-      <section className="panel listing">
+      <section
+        className={
+          "panel listing" + (mode === "history" ? " history-listing" : "")
+        }
+      >
         <div className="transaction-toolbar">
           <div className="catalog-toolbar-title">
             <h2>Movimentos</h2>
             <span className="catalog-toolbar-count">{total} resultados</span>
           </div>
           <CatalogSearch value={query} onChange={setQuery} />
-          <SearchSelect
-            id="transaction-state"
-            value={state}
-            options={states}
-            onChange={(value) => {
-              setState(value);
-              setPage(1);
-            }}
-          />
+          <div className="transaction-state-filter">
+            {mode === "history" && (
+              <label htmlFor="transaction-state">Movimento</label>
+            )}
+            <SearchSelect
+              id="transaction-state"
+              ariaLabel={mode === "history" ? "Movimento" : undefined}
+              value={state}
+              options={states}
+              onChange={(value) => {
+                setState(value);
+                setPage(1);
+              }}
+            />
+          </div>
         </div>
         <div className="transaction-filters">
           <div>
@@ -722,24 +735,44 @@ export function TransactionsPage({
               }}
             />
           </div>
-          <div className="statement-filter">
-            <label htmlFor="transaction-statement">Extrato</label>
-            <SearchSelect
-              id="transaction-statement"
-              value={statementId}
-              options={[
-                { value: "", label: "Todos os extratos" },
-                ...statements.map((item) => ({
-                  value: item.id,
-                  label: item.account_label + " · " + item.file_name,
-                })),
-              ]}
-              onChange={(value) => {
-                setStatementId(value);
-                setPage(1);
-              }}
-            />
-          </div>
+          {mode === "history" ? (
+            <div>
+              <label htmlFor="history-filter-cost-centers">
+                Centro de Custos
+              </label>
+              <SearchSelect
+                id="history-filter-cost-centers"
+                value={costCenterFilter}
+                options={[
+                  { value: "", label: "Todos" },
+                  ...options("cost-centers"),
+                ]}
+                onChange={(value) => {
+                  setCostCenterFilter(value);
+                  setPage(1);
+                }}
+              />
+            </div>
+          ) : (
+            <div className="statement-filter">
+              <label htmlFor="transaction-statement">Extrato</label>
+              <SearchSelect
+                id="transaction-statement"
+                value={statementId}
+                options={[
+                  { value: "", label: "Todos os extratos" },
+                  ...statements.map((item) => ({
+                    value: item.id,
+                    label: item.account_label + " · " + item.file_name,
+                  })),
+                ]}
+                onChange={(value) => {
+                  setStatementId(value);
+                  setPage(1);
+                }}
+              />
+            </div>
+          )}
           <PeriodSelector
             historyOrganizationId={organizationId}
             historyRevision={refresh}
@@ -753,7 +786,9 @@ export function TransactionsPage({
             }}
           />
           <div>
-            <label htmlFor="transaction-direction">Movimento</label>
+            <label htmlFor="transaction-direction">
+              {mode === "history" ? "Natureza" : "Movimento"}
+            </label>
             <SearchSelect
               id="transaction-direction"
               value={direction}
@@ -792,12 +827,6 @@ export function TransactionsPage({
                 label: "Cliente / Fornecedor",
                 value: partyFilter,
                 change: setPartyFilter,
-              },
-              {
-                key: "cost-centers",
-                label: "Centro de Custos",
-                value: costCenterFilter,
-                change: setCostCenterFilter,
               },
             ].map((filter) => (
               <div key={filter.key}>
@@ -856,25 +885,69 @@ export function TransactionsPage({
           </div>
         ) : (
           <div className="table-scroll">
-            <table className="transactions-table">
+            <table
+              className={
+                "transactions-table" +
+                (mode === "history" ? " history-table" : "")
+              }
+            >
+              {mode === "history" && (
+                <colgroup>
+                  <col className="history-col-date" />
+                  <col className="history-col-account" />
+                  <col className="history-col-description" />
+                  <col className="history-col-category" />
+                  <col className="history-col-subcategory" />
+                  <col className="history-col-amount" />
+                  <col className="history-col-state" />
+                  <col className="history-col-actions" />
+                </colgroup>
+              )}
               <thead>
                 <tr>
                   {mode === "import" && selection.header}
-                  <th scope="col" aria-sort={ariaSort("date", "account")}>
-                    <span className="transaction-sort-pair">
-                      {sortButton("date", "Data")}
-                      <span aria-hidden="true">/</span>
-                      {sortButton("account", "Conta")}
-                    </span>
-                  </th>
+                  {mode === "history" ? (
+                    <>
+                      <th scope="col" aria-sort={ariaSort("date")}>
+                        {sortButton("date", "Data")}
+                      </th>
+                      <th scope="col" aria-sort={ariaSort("account")}>
+                        {sortButton("account", "Conta")}
+                      </th>
+                    </>
+                  ) : (
+                    <th scope="col" aria-sort={ariaSort("date", "account")}>
+                      <span className="transaction-sort-pair">
+                        {sortButton("date", "Data")}
+                        <span aria-hidden="true">/</span>
+                        {sortButton("account", "Conta")}
+                      </span>
+                    </th>
+                  )}
                   <th scope="col" aria-sort={ariaSort("description")}>
-                    {sortButton("description", "Histórico do Banco")}
+                    {sortButton(
+                      "description",
+                      mode === "history" ? "Histórico" : "Histórico do Banco",
+                    )}
                   </th>
+                  {mode === "history" && (
+                    <>
+                      <th scope="col" aria-sort={ariaSort("category")}>
+                        {sortButton("category", "Classificação")}
+                      </th>
+                      <th scope="col" aria-sort={ariaSort("subcategory")}>
+                        {sortButton("subcategory", "Subclassificação")}
+                      </th>
+                    </>
+                  )}
                   <th data-numeric scope="col" aria-sort={ariaSort("amount")}>
                     {sortButton("amount", "Valor")}
                   </th>
                   <th scope="col" aria-sort={ariaSort("identification")}>
-                    {sortButton("identification", "Identificação")}
+                    {sortButton(
+                      "identification",
+                      mode === "history" ? "Movimento" : "Identificação",
+                    )}
                   </th>
                   <th>
                     <span className="sr-only">Ações</span>
@@ -891,8 +964,11 @@ export function TransactionsPage({
                     {mode === "import" && selection.cell(row)}
                     <td>
                       {brazilDate(row.posted_on)}
-                      <small>{row.account_label}</small>
+                      {mode !== "history" && <small>{row.account_label}</small>}
                     </td>
+                    {mode === "history" && (
+                      <td className="history-account">{row.account_label}</td>
+                    )}
                     <td className="transaction-description">
                       {row.raw_description}
                       {row.allocation_count > 0 && (
@@ -913,7 +989,7 @@ export function TransactionsPage({
                               row.customer_group_name
                                 ? `Grupo: ${row.customer_group_name}`
                                 : null,
-                              row.category_name,
+                              mode === "history" ? null : row.category_name,
                               row.cost_center_name,
                             ]
                               .filter(Boolean)
@@ -930,6 +1006,12 @@ export function TransactionsPage({
                         </small>
                       )}
                     </td>
+                    {mode === "history" && (
+                      <>
+                        <td>{row.category_name || "—"}</td>
+                        <td>{row.subcategory_name || "—"}</td>
+                      </>
+                    )}
                     <td
                       data-numeric
                       className={

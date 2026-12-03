@@ -299,7 +299,9 @@ def list_transactions(
     end: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     page: int = Query(default=1, ge=1),
-    sort_by: Literal["date", "account", "description", "amount", "identification"] = "date",
+    sort_by: Literal[
+        "date", "account", "description", "amount", "identification", "category", "subcategory"
+    ] = "date",
     sort_order: Literal["asc", "desc"] = "desc",
     selection_only: bool = False,
     after_id: UUID | None = None,
@@ -395,6 +397,8 @@ def list_transactions(
         "date": "t.posted_on",
         "account": "lower(a.label)",
         "description": "lower(t.raw_description)",
+        "category": "(SELECT lower(c.name) FROM categories c WHERE c.id=i.category_id)",
+        "subcategory": "(SELECT lower(c.name) FROM subcategories c WHERE c.id=i.subcategory_id)",
         "amount": "CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END",
         "identification": f"""CASE WHEN NOT t.editable THEN 'Já existente'
             WHEN i.id IS NOT NULL AND {ACTIVE_PLANNED_LINK} THEN 'Vinculado'
@@ -477,6 +481,7 @@ def list_transactions(
                         SELECT 1 FROM settlement_reversals r WHERE r.settlement_id=l.id
                     ) ORDER BY l.created_at DESC LIMIT 1) AS planning_description,
                 (SELECT c.name FROM categories c WHERE c.id = i.category_id) AS category_name,
+                (SELECT c.name FROM subcategories c WHERE c.id = i.subcategory_id) AS subcategory_name,
                 (SELECT c.name FROM cost_centers c WHERE c.id = i.cost_center_id) AS cost_center_name,
                 (SELECT p.display_name FROM parties p WHERE p.id = i.party_id) AS party_name,
                 (SELECT g.name FROM customer_groups g WHERE g.id = i.customer_group_id) AS customer_group_name
