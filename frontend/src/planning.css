@@ -151,27 +151,27 @@ button.planning-danger:hover:not(:disabled) {
   gap: 7px;
   margin-top: 7px;
   font-size: 13px;
-  color: #92400e;
+  color: #155e75;
   cursor: pointer;
 }
 .planning-estimated-toggle input {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: #d97706;
+  accent-color: #0891b2;
 }
 .planning-estimated-cell {
-  background: #fffbeb;
+  background: #f0fdff;
 }
 .planning-estimated-badge {
   display: block;
   width: max-content;
   margin: 5px auto 0;
   padding: 3px 7px;
-  border: 1px solid #fcd34d;
+  border: 1px solid #67e8f9;
   border-radius: 5px;
-  background: #fef3c7;
-  color: #92400e;
+  background: #cffafe;
+  color: #155e75;
   font-size: 12px;
   font-weight: 600;
 }

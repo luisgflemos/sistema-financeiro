@@ -107,10 +107,12 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 
 - Atalhos de histórico limitados ao último movimento disponível, por organização/conta, sem alterar o horizonte de previsões (decisão 0051).
 
-- Lançamentos: flag Valor Estimado desmarcada por padrão, marcação nas recorrências, destaque em âmbar e filtro por precisão do valor (decisão 0052).
+- Lançamentos: flag Valor Estimado desmarcada por padrão, marcação nas recorrências, destaque em turquesa e filtro por precisão do valor (decisão 0052).
 
 - Agenda de Caixa em tela inteira, preservando filtros e ações, chat e caixas de revisão; saída por botão ou Esc (decisão 0053).
 
 - Acompanhamento Financeiro: tela inteira em Realizado por Mês e Comparativo de Períodos, com filtros, hierarquia e detalhes ativos (decisão 0054).
 
 - Comparativo: oculta resultado anterior ao alterar períodos, com atualização pendente explícita; cobertura de Todo Período mantida nas telas históricas (decisão 0055).
+
+- Valor Estimado passa a usar turquesa, distinguindo a marcação das cores de vencimento e situação.
