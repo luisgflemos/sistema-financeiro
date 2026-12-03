@@ -700,13 +700,13 @@ textarea {
   width: 10%;
 }
 .history-col-description {
-  width: 28%;
+  width: 26%;
 }
 .history-col-category {
   width: 14%;
 }
 .history-col-subcategory {
-  width: 13%;
+  width: 15%;
 }
 .history-col-amount {
   width: 11%;
@@ -725,7 +725,7 @@ textarea {
   min-width: 0;
 }
 .history-table .transaction-sort {
-  white-space: normal;
+  white-space: nowrap;
   text-align: left;
 }
 .history-table td[data-numeric] {
@@ -761,4 +761,8 @@ textarea {
   .transaction-toolbar
   :is(.catalog-search input, .search-select > input) {
   height: max(40px, var(--control-height));
+}
+
+.history-table .transaction-sort > svg {
+  flex: none;
 }

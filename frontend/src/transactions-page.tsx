@@ -705,7 +705,9 @@ export function TransactionsPage({
           <CatalogSearch value={query} onChange={setQuery} />
           <div className="transaction-state-filter">
             {mode === "history" && (
-              <label htmlFor="transaction-state">Movimento</label>
+              <label className="sr-only" htmlFor="transaction-state">
+                Movimento
+              </label>
             )}
             <SearchSelect
               id="transaction-state"
