@@ -149,7 +149,11 @@ try {
   await page.getByText("3 resultados", { exact: true }).waitFor();
   await all();
   await page.getByText("4 resultados", { exact: true }).waitFor();
-  await page.getByText("RECEITA HISTORICA A", { exact: true }).waitFor();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "RECEITA HISTORICA A" })
+    .getByText("02/01/2025", { exact: true })
+    .waitFor();
   await page.screenshot({
     path: "import-layout-global-period-history.png",
     fullPage: true,
