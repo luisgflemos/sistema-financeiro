@@ -72,6 +72,15 @@
   align-items: center;
   gap: 8px;
 }
+.monitor-comparison-pending {
+  padding: 20px;
+  border: 1px solid #f1ca77;
+  background: #fffbeb;
+  color: #854d0e;
+}
+.monitor-comparison-pending p {
+  margin: 8px 0;
+}
 .monitor-panel.is-full-view {
   position: fixed;
   inset: 0;

@@ -124,7 +124,28 @@ try {
       .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
       .waitFor();
   }
+  // A new draft must not leave the old monthly comparison visible underneath.
+  await choose("Mesmo período do ano anterior");
+  await page
+    .getByText("Comparação aguardando atualização", { exact: true })
+    .waitFor();
+  assert.equal(await page.locator(".monitor-pivot").count(), 0);
+  await apply();
+  await page
+    .getByRole("columnheader", { name: /Período Base.*01\/01\/2025/ })
+    .waitFor();
+  await page
+    .getByRole("columnheader", { name: /Período Comparado.*01\/01\/2026/ })
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-comparison-year-applied.png",
+    fullPage: true,
+  });
   await choose("Mês");
+  await page
+    .getByText("Comparação aguardando atualização", { exact: true })
+    .waitFor();
+  assert.equal(await page.locator(".monitor-pivot").count(), 0);
   const prior = page.getByRole("combobox", {
     name: "Período Base",
     exact: true,

@@ -201,6 +201,16 @@ export function FinancialMonitor({
   const [comparison, setComparison] = useState<ComparisonRange | null>(null);
   const [comparisonDraft, setComparisonDraft] =
     useState<ComparisonRange | null>(null);
+  const comparisonPending = Boolean(
+    comparisonDraft &&
+      (!comparison ||
+        (["start", "end", "previous_start", "previous_end"] as const).some(
+          (key) => comparisonDraft[key] !== comparison[key],
+        )),
+  );
+  useEffect(() => {
+    if (comparisonPending) setFullView(false);
+  }, [comparisonPending]);
   const [preset, setPreset] = useState<ComparisonPreset>("year");
   const [comparisonMessage, setComparisonMessage] = useState("");
   const [previousReport, setPreviousReport] = useState<Report | null>(null);
@@ -880,12 +890,11 @@ export function FinancialMonitor({
               {comparisonMessage}
             </p>
           )}
-          {JSON.stringify(comparisonDraft) !== JSON.stringify(comparison) &&
-            !comparisonMessage && (
-              <p className="monitor-comparison-draft">
-                Datas alteradas. Clique em Comparar para atualizar a tabela.
-              </p>
-            )}
+          {comparisonPending && !comparisonMessage && (
+            <p className="monitor-comparison-draft">
+              Datas alteradas. Clique em Comparar para atualizar a tabela.
+            </p>
+          )}
         </div>
       )}
       {error && (
@@ -894,7 +903,20 @@ export function FinancialMonitor({
         </p>
       )}
       {loading && <p role="status">Carregando movimentos realizados…</p>}
-      {data && (!loading || fullView) && !error && (
+      {comparisonPending && (
+        <div className="panel monitor-comparison-pending" role="status">
+          <strong>Comparação aguardando atualização</strong>
+          <p>
+            Os períodos foram alterados. Clique em Comparar para consultar a
+            nova seleção.
+          </p>
+          <small>
+            O resultado anterior ficará oculto para evitar a leitura de valores
+            de outro período.
+          </small>
+        </div>
+      )}
+      {data && (!loading || fullView) && !error && !comparisonPending && (
         <>
           <p className="monitor-coverage">
             {data.last_imported

@@ -60,7 +60,7 @@ const partyB = await api(base + "/parties", {
   type: "BOTH",
 });
 const csv =
-  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n02/01/2026;DESPESA SINTETICA C;03;-30;320\n02/01/2026;RECEITA SINTETICA B;02;200;350\n02/01/2026;RECEITA SINTETICA A;01;100;150\n";
+  "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n02/01/2026;DESPESA SINTETICA C;03;-30;320\n02/01/2026;RECEITA SINTETICA B;02;200;350\n02/01/2026;RECEITA SINTETICA A;01;100;150\n02/01/2025;RECEITA HISTORICA A;04;50;50\n";
 const files = [
   { file_name: "filtros.csv", content: Buffer.from(csv).toString("base64") },
 ];
@@ -148,6 +148,8 @@ try {
   await selectPeriod(page, "2026-01-02", "2026-01-02");
   await page.getByText("3 resultados", { exact: true }).waitFor();
   await all();
+  await page.getByText("4 resultados", { exact: true }).waitFor();
+  await page.getByText("RECEITA HISTORICA A", { exact: true }).waitFor();
   await page.screenshot({
     path: "import-layout-global-period-history.png",
     fullPage: true,
@@ -164,6 +166,9 @@ try {
     path: "import-layout-global-period-bank.png",
     fullPage: true,
   });
+  await page
+    .getByRole("cell", { name: "RECEITA HISTORICA A", exact: false })
+    .waitFor();
   await menu("Gerencial", "DRE");
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
@@ -175,6 +180,8 @@ try {
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
+  await page.getByRole("button", { name: "Períodos", exact: true }).click();
+  await page.getByRole("button", { name: /jan\/2025/i }).waitFor();
   await page.screenshot({
     path: "import-layout-global-period-dre.png",
     fullPage: true,
@@ -185,6 +192,10 @@ try {
     .waitFor();
   await year();
   await all();
+  await page
+    .locator(".monitor-pivot thead")
+    .getByText("jan/25*", { exact: false })
+    .waitFor();
   await month();
   await all();
   await page.screenshot({
