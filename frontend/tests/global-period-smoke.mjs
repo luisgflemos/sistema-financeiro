@@ -185,7 +185,7 @@ try {
   await page
     .getByRole("button", { name: "Todo Período", exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "Períodos", exact: true }).click();
+  await page.getByRole("tab", { name: "Períodos", exact: true }).click();
   await page.getByRole("button", { name: /jan\/2025/i }).waitFor();
   await page.screenshot({
     path: "import-layout-global-period-dre.png",

@@ -80,6 +80,8 @@ class NewEntry(EntryFields):
 
 class EditEntry(EntryFields):
     expected_version: int = Field(ge=1)
+    scope: Literal["current", "following"] = "current"
+    expected_revision: str | None = Field(default=None, min_length=64, max_length=64)
 
 
 class Version(BaseModel):
@@ -471,39 +473,118 @@ def listing(
         }
 
 
+def edit_selection(connection, organization_id, entry_id, payload):
+    old = entry(connection, organization_id, entry_id)
+    if old["version"] != payload.expected_version:
+        raise HTTPException(409, "O lançamento mudou. Atualize antes de salvar.")
+    if old["state"] != "open":
+        raise HTTPException(409, "Somente lançamentos sem baixas e em aberto podem ser editados.")
+    if payload.due_on != old["due_on"]:
+        raise HTTPException(
+            422, "Vencimento Original é imutável. Use o Diário de Cobrança para revisar a data."
+        )
+    validate_fields(connection, organization_id, payload)
+    fields = payload.model_dump(
+        exclude={"due_on", "expected_version", "scope", "expected_revision"}
+    )
+    changes = {
+        key: value
+        for key, value in fields.items()
+        if value != (Decimal(old[key]) if key == "expected_amount" else old[key])
+    }
+    rows = (
+        [old]
+        if payload.scope == "current"
+        else [
+            present(row)
+            for row in connection.execute(
+                text(
+                    SUMMARY
+                    + """ WHERE e.organization_id=:org AND e.series_id=:series
+                 AND e.occurrence>=:occurrence AND e.deleted_at IS NULL AND NOT e.cancelled
+                 ORDER BY e.occurrence,e.id"""
+                ),
+                {
+                    "org": organization_id,
+                    "series": old["series_id"],
+                    "occurrence": old["occurrence"],
+                },
+            ).mappings()
+        ]
+    )
+    revision = hashlib.sha256(
+        json.dumps(
+            {
+                "request": payload.model_dump(mode="json", exclude={"expected_revision"}),
+                "rows": [[str(row["id"]), row["version"], row["state"]] for row in rows],
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return rows, changes, revision
+
+
+@router.post("/{entry_id}/edit-preview")
+def edit_preview(organization_id: UUID, entry_id: UUID, payload: EditEntry, request: Request):
+    with request.app.state.database.begin() as connection:
+        lock_organization(connection, organization_id)
+        rows, changes, revision = edit_selection(connection, organization_id, entry_id, payload)
+        return {
+            "count": len(rows),
+            "blocked": sum(row["state"] != "open" for row in rows),
+            "revision": revision,
+            "changed_fields": list(changes),
+            "first_due_on": rows[0]["due_on"],
+            "last_due_on": rows[-1]["due_on"],
+        }
+
+
 @router.put("/{entry_id}")
 def edit(organization_id: UUID, entry_id: UUID, payload: EditEntry, request: Request):
     with request.app.state.database.begin() as connection:
         lock_organization(connection, organization_id)
-        old = entry(connection, organization_id, entry_id)
-        if old["version"] != payload.expected_version:
-            raise HTTPException(409, "O lançamento mudou. Atualize antes de salvar.")
-        if old["state"] != "open":
+        rows, changes, revision = edit_selection(connection, organization_id, entry_id, payload)
+        if payload.scope == "following" and not payload.expected_revision:
+            raise HTTPException(
+                422, "Confira a prévia antes de alterar esta e as próximas ocorrências."
+            )
+        if payload.expected_revision and payload.expected_revision != revision:
+            raise HTTPException(409, "A recorrência mudou. Atualize a prévia antes de salvar.")
+        if any(row["state"] != "open" for row in rows):
             raise HTTPException(
                 409,
-                "Somente lançamentos sem baixas e em aberto podem ser editados. Desvincule as baixas antes de alterar.",
+                "A seleção contém lançamentos com baixas. Nenhum foi alterado. Escolha apenas este ou revise a seleção.",
             )
-        if payload.due_on != old["due_on"]:
-            raise HTTPException(
-                422, "Vencimento Original é imutável. Use o Diário de Cobrança para revisar a data."
+        for row in rows:
+            validate_fields(
+                connection,
+                organization_id,
+                EntryFields.model_validate(
+                    {key: changes.get(key, row[key]) for key in EntryFields.model_fields}
+                ),
             )
-        validate_fields(connection, organization_id, payload)
-        connection.execute(
-            text(
-                """UPDATE planned_entries SET description=:description,direction=:direction,expected_amount=:expected_amount,account_id=:account_id,category_id=:category_id,subcategory_id=:subcategory_id,cost_center_id=:cost_center_id,party_id=:party_id,notes=:notes,estimated_value=:estimated_value,version=version+1 WHERE id=:id"""
-            ),
-            {**payload.model_dump(exclude={"expected_version"}), "id": entry_id},
-        )
-        audit(
-            connection,
-            organization_id,
-            "planned_entries",
-            entry_id,
-            "edit",
-            old,
-            payload.model_dump(),
-        )
-        return entry(connection, organization_id, entry_id)
+        for row in rows if changes else []:
+            connection.execute(
+                text(
+                    "UPDATE planned_entries SET "
+                    + ",".join(key + "=:" + key for key in changes)
+                    + ",version=version+1 WHERE id=:id"
+                ),
+                {**changes, "id": row["id"]},
+            )
+            audit(
+                connection,
+                organization_id,
+                "planned_entries",
+                row["id"],
+                "edit",
+                row,
+                {"changes": changes, "scope": payload.scope, "source_entry_id": entry_id},
+            )
+        return {
+            **entry(connection, organization_id, entry_id),
+            "updated": len(rows) if changes else 0,
+        }
 
 
 @router.post("/{entry_id}/cancel")

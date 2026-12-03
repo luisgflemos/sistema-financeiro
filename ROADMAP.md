@@ -116,3 +116,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Comparativo: oculta resultado anterior ao alterar períodos, com atualização pendente explícita; cobertura de Todo Período mantida nas telas históricas (decisão 0055).
 
 - Valor Estimado passa a usar turquesa, distinguindo a marcação das cores de vencimento e situação.
+
+- Edição recorrente exige escolher Apenas este ou Este e os próximos, com prévia versionada e replicação somente dos campos alterados (decisão 0056).

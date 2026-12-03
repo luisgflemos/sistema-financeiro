@@ -130,6 +130,21 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [requestKey, setRequestKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [pendingEdit, setPendingEdit] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+  const [editScope, setEditScope] = useState<"current" | "following" | null>(
+    null,
+  );
+  const [editPreview, setEditPreview] = useState<{
+    count: number;
+    blocked: number;
+    revision: string;
+    changed_fields: string[];
+    first_due_on: string;
+    last_due_on: string;
+  } | null>(null);
   const [cancelling, setCancelling] = useState<PlannedEntry | null>(null);
   const [excluding, setExcluding] = useState<PlannedEntry | null>(null);
   const [exclusionScope, setExclusionScope] = useState("current");
@@ -346,6 +361,13 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
         expected_amount: moneyDecimal(draft.expected_amount),
         estimated_value: draft.estimated_value === "true",
       };
+      if (editing && editing.occurrences > 1) {
+        setPendingEdit(payload);
+        setEditScope(null);
+        setEditPreview(null);
+        setForm(false);
+        return;
+      }
       let created = 0;
       if (editing)
         await api(base + "/planned-entries/" + editing.id, {
@@ -379,6 +401,57 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
       setRefresh((v) => v + 1);
     } catch (e) {
       setFormError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reviewEdit(scope: "current" | "following") {
+    if (!editing || !pendingEdit || busy) return;
+    setBusy(true);
+    setFormError("");
+    setEditScope(scope);
+    setEditPreview(null);
+    try {
+      setEditPreview(
+        await api(base + "/planned-entries/" + editing.id + "/edit-preview", {
+          method: "POST",
+          body: JSON.stringify({
+            ...pendingEdit,
+            expected_version: editing.version,
+            scope,
+          }),
+        }),
+      );
+    } catch (e) {
+      setFormError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmEdit() {
+    if (!editing || !pendingEdit || !editScope || !editPreview || busy) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      const result = await api<{ updated: number }>(
+        base + "/planned-entries/" + editing.id,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            ...pendingEdit,
+            expected_version: editing.version,
+            scope: editScope,
+            expected_revision: editPreview.revision,
+          }),
+        },
+      );
+      setPendingEdit(null);
+      setEditPreview(null);
+      setNotice(result.updated + " lançamento(s) atualizado(s).");
+      setRefresh((v) => v + 1);
+    } catch (e) {
+      setFormError((e as Error).message);
+      setEditPreview(null);
     } finally {
       setBusy(false);
     }
@@ -910,7 +983,9 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
               )}
               {editing && (
                 <p className="page-subtitle">
-                  A alteração vale somente para esta ocorrência.
+                  {editing.occurrences > 1
+                    ? "Ao salvar, escolha se a alteração vale apenas para esta ocorrência ou também para as próximas."
+                    : "A alteração vale somente para esta ocorrência."}
                 </p>
               )}
               <div className="actions transaction-save">
@@ -932,6 +1007,87 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
               </p>
             )}
           </form>
+        </Modal>
+      )}
+      {pendingEdit && editing && (
+        <Modal
+          title="Alterar Lançamento Recorrente"
+          busy={busy}
+          onClose={() => {
+            setPendingEdit(null);
+            setForm(true);
+            setFormError("");
+          }}
+        >
+          <p>
+            <strong>{editing.description}</strong>
+          </p>
+          <p>Onde deseja aplicar as alterações?</p>
+          <div className="actions planning-edit-scope">
+            <button
+              type="button"
+              className={editScope === "current" ? "primary" : ""}
+              aria-pressed={editScope === "current"}
+              disabled={busy}
+              onClick={() => void reviewEdit("current")}
+            >
+              Apenas este
+            </button>
+            <button
+              type="button"
+              className={editScope === "following" ? "primary" : ""}
+              aria-pressed={editScope === "following"}
+              disabled={busy}
+              onClick={() => void reviewEdit("following")}
+            >
+              Este e os próximos
+            </button>
+          </div>
+          {busy && <p role="status">Conferindo a recorrência…</p>}
+          {editPreview && (
+            <div className="planning-exclusion-preview" role="status">
+              <strong>{editPreview.count} lançamento(s) selecionado(s)</strong>
+              <p>
+                {brazilDate(editPreview.first_due_on)} a{" "}
+                {brazilDate(editPreview.last_due_on)}
+              </p>
+              <p>
+                Somente os campos alterados serão replicados. Vencimentos
+                originais, datas revisadas e baixas serão preservados.
+              </p>
+              {!!editPreview.blocked && (
+                <p className="error">
+                  {editPreview.blocked} lançamento(s) com baixas impedem esta
+                  alteração em conjunto. Nenhum será alterado. Escolha Apenas
+                  este ou revise as baixas.
+                </p>
+              )}
+            </div>
+          )}
+          {formError && (
+            <p className="error" role="alert">
+              {formError}
+            </p>
+          )}
+          <div className="actions transaction-save">
+            <button
+              className="primary"
+              disabled={busy || !editPreview || !!editPreview.blocked}
+              onClick={() => void confirmEdit()}
+            >
+              Confirmar Alterações
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setPendingEdit(null);
+                setForm(true);
+                setFormError("");
+              }}
+            >
+              Voltar à edição
+            </button>
+          </div>
         </Modal>
       )}
       {cancelling && (

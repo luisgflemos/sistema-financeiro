@@ -92,6 +92,84 @@ def test_estimated_value_defaults_false_recurs_filters_and_can_be_revised(statem
     assert client.post(base + "/planned-entries", json=estimated).json()["repeated"]
 
 
+def test_recurring_edits_preview_changed_fields_versions_and_protect_settlements(statements):
+    client, _, base, _ = statements
+    rows, _ = new_plan(client, base, frequency="MONTHLY", occurrences=3)
+    dates = [r["due_on"] for r in rows]
+
+    def body(row, **changes):
+        return {
+            **{
+                key: row[key]
+                for key in (
+                    "description",
+                    "due_on",
+                    "direction",
+                    "expected_amount",
+                    "estimated_value",
+                    "account_id",
+                    "category_id",
+                    "subcategory_id",
+                    "cost_center_id",
+                    "party_id",
+                    "notes",
+                )
+            },
+            "expected_version": row["version"],
+            **changes,
+        }
+
+    endpoint = base + "/planned-entries/" + rows[0]["id"]
+    request = body(rows[0], estimated_value=True, scope="following")
+    preview = client.post(endpoint + "/edit-preview", json=request).json()
+    assert preview["count"] == 3 and preview["changed_fields"] == ["estimated_value"]
+    assert client.put(endpoint, json=request).status_code == 422
+    second_url = base + "/planned-entries/" + rows[1]["id"]
+    individual = client.put(
+        second_url, json=body(rows[1], notes="Nota individual sintética")
+    ).json()
+    assert (
+        client.put(endpoint, json={**request, "expected_revision": preview["revision"]}).status_code
+        == 409
+    )
+    assert not any(
+        r["estimated_value"] for r in client.get(base + "/planned-entries").json()["rows"]
+    )
+    preview = client.post(endpoint + "/edit-preview", json=request).json()
+    result = client.put(endpoint, json={**request, "expected_revision": preview["revision"]})
+    assert result.status_code == 200, result.text
+    assert result.json()["updated"] == 3
+    rows = client.get(base + "/planned-entries").json()["rows"]
+    assert all(r["estimated_value"] for r in rows)
+    assert [r["due_on"] for r in rows] == dates
+    assert rows[1]["notes"] == individual["notes"]
+    assert rows[0]["notes"] is None and rows[2]["notes"] is None
+    changed = client.put(second_url, json=body(rows[1], estimated_value=False)).json()
+    assert changed["estimated_value"] is False
+    request = body(changed, expected_amount="200.00", scope="following")
+    preview = client.post(second_url + "/edit-preview", json=request).json()
+    assert preview["count"] == 2 and preview["changed_fields"] == ["expected_amount"]
+    assert (
+        client.put(
+            second_url, json={**request, "expected_revision": preview["revision"]}
+        ).status_code
+        == 200
+    )
+    rows = client.get(base + "/planned-entries").json()["rows"]
+    assert [r["expected_amount"] for r in rows] == ["100.00", "200.00", "200.00"]
+    assert [r["estimated_value"] for r in rows] == [True, False, True]
+    movements = imported(client, base)
+    assert link(client, base, rows[2], movements[0]).status_code == 200
+    request = body(rows[0], estimated_value=False, scope="following")
+    preview = client.post(endpoint + "/edit-preview", json=request).json()
+    assert preview["blocked"] == 1
+    assert (
+        client.put(endpoint, json={**request, "expected_revision": preview["revision"]}).status_code
+        == 409
+    )
+    assert client.get(base + "/planned-entries").json()["rows"][0]["estimated_value"] is True
+
+
 def test_recurring_plans_are_idempotent_and_do_not_create_bank_movements(statements):
     client, connection, base, _ = statements
     rows, payload = new_plan(client, base, frequency="MONTHLY", occurrences=3)

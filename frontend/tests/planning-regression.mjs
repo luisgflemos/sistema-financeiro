@@ -198,6 +198,25 @@ try {
     .getByRole("button", { name: "Salvar Lançamento", exact: true })
     .click();
   await editing.waitFor({ state: "hidden" });
+  const scopeDialog = page.getByRole("dialog", {
+    name: "Alterar Lançamento Recorrente",
+    exact: true,
+  });
+  await scopeDialog.waitFor();
+  assert.equal(
+    (await api(base + "/planned-entries")).rows[0].expected_amount,
+    "500.00",
+  );
+  await scopeDialog
+    .getByRole("button", { name: "Apenas este", exact: true })
+    .click();
+  await scopeDialog
+    .getByText("1 lançamento(s) selecionado(s)", { exact: true })
+    .waitFor();
+  await scopeDialog
+    .getByRole("button", { name: "Confirmar Alterações", exact: true })
+    .click();
+  await scopeDialog.waitFor({ state: "hidden" });
   const changed = await api(base + "/planned-entries");
   assert.equal(changed.total, 4);
   assert.equal(changed.rows[0].expected_amount, "1234.56");
@@ -207,6 +226,45 @@ try {
     changed.rows.slice(1).every((row) => row.expected_amount === "500.00"),
   );
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole("row")
+    .filter({ hasText: "27/12/2026" })
+    .getByRole("button", { name: "Editar", exact: true })
+    .click();
+  const followingEdit = page.getByRole("dialog", {
+    name: "Editar Lançamento",
+    exact: true,
+  });
+  await followingEdit
+    .getByRole("checkbox", { name: "Valor Estimado", exact: true })
+    .uncheck();
+  await followingEdit
+    .getByRole("button", { name: "Salvar Lançamento", exact: true })
+    .click();
+  await scopeDialog
+    .getByRole("button", { name: "Este e os próximos", exact: true })
+    .click();
+  await scopeDialog
+    .getByText("3 lançamento(s) selecionado(s)", { exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: "import-layout-recurring-edit-scope.png",
+    fullPage: true,
+  });
+  await scopeDialog
+    .getByRole("button", { name: "Confirmar Alterações", exact: true })
+    .click();
+  await scopeDialog.waitFor({ state: "hidden" });
+  const allRevised = await api(base + "/planned-entries");
+  assert.ok(allRevised.rows.every((row) => row.estimated_value === false));
+  assert.deepEqual(
+    allRevised.rows.map((row) => row.due_on),
+    data.rows.map((row) => row.due_on),
+  );
+  assert.equal(allRevised.rows[0].expected_amount, "1234.56");
+  assert.ok(
+    allRevised.rows.slice(1).every((row) => row.expected_amount === "500.00"),
+  );
   const firstRow = page.getByRole("row").filter({ hasText: "27/11/2026" });
   await firstRow.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page

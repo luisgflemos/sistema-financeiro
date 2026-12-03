@@ -163,6 +163,10 @@ button.planning-danger:hover:not(:disabled) {
 .planning-estimated-cell {
   background: #f0fdff;
 }
+.planning-edit-scope {
+  margin: 16px 0;
+  gap: 12px;
+}
 .planning-estimated-badge {
   display: block;
   width: max-content;
