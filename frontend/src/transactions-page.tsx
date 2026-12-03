@@ -461,6 +461,19 @@ export function TransactionsPage({
     setSaving(true);
     setSaveError("");
     try {
+      let following: Movement | undefined;
+      let followingPage = page;
+      if (next) {
+        const params = new URLSearchParams(selectionParams);
+        params.set("after_id", selected.id);
+        params.set("sort_by", sort.field);
+        params.set("sort_order", sort.order);
+        const navigation = await api<{ rows: Movement[]; page: number }>(
+          base + "/transactions?" + params,
+        );
+        following = navigation.rows[0];
+        followingPage = navigation.page;
+      }
       const result = await api<{ allocation_pending?: string[] }>(
         base + "/transactions/" + selected.id + "/identification",
         {
@@ -474,9 +487,6 @@ export function TransactionsPage({
           }),
         },
       );
-      const following = rows.find(
-        (row) => row.id !== selected.id && !row.version,
-      );
       setNotice(
         "Identificação salva." +
           (result.allocation_pending?.length
@@ -486,8 +496,14 @@ export function TransactionsPage({
             : ""),
       );
       setRefresh((value) => value + 1);
-      if (next && following) edit(following);
-      else setSelected(null);
+      if (next && following) {
+        setPage(followingPage);
+        edit(following);
+      } else {
+        setSelected(null);
+        if (next)
+          setNotice((message) => message + " Fim da sequência nesta seleção.");
+      }
     } catch (problem) {
       setSaveError((problem as Error).message);
     } finally {

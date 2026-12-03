@@ -302,6 +302,7 @@ def list_transactions(
     sort_by: Literal["date", "account", "description", "amount", "identification"] = "date",
     sort_order: Literal["asc", "desc"] = "desc",
     selection_only: bool = False,
+    after_id: UUID | None = None,
 ):
     from datetime import date
 
@@ -409,8 +410,8 @@ def list_transactions(
         + " "
         + sort_order.upper()
         + ", t.posted_on DESC, lower(a.label), t.import_file_id, t.source_row, t.id"
-        + " LIMIT 100 OFFSET :offset"
     )
+    pagination = " LIMIT 100 OFFSET :offset"
     with request.app.state.database.connect() as connection:
         if not connection.scalar(
             text("SELECT 1 FROM organizations WHERE id = :org"),
@@ -428,6 +429,35 @@ def list_transactions(
                 .all()
             )
             return {"ids": ids, "total": len(ids)}
+        if after_id is not None:
+            # Resolve the successor before saving can remove/reorder the current row.
+            # Use the same complete filtered order, including its stable tie breakers.
+            params["after_id"] = after_id
+            successor = (
+                connection.execute(
+                    text(
+                        "WITH ordered AS (SELECT t.id, t.editable, row_number() OVER ("
+                        + ordering
+                        + ") AS position "
+                        + joins
+                        + conditions
+                        + """ ) SELECT id, position FROM ordered
+                        WHERE editable AND position > (
+                            SELECT min(position) FROM ordered WHERE id=:after_id
+                        ) ORDER BY position LIMIT 1"""
+                    ),
+                    params,
+                )
+                .mappings()
+                .first()
+            )
+            if successor is None:
+                return {"total": count, "page": page, "rows": []}
+            params["following_id"] = successor["id"]
+            conditions += " AND t.id=:following_id"
+            pagination = " LIMIT 1"
+            removed_current = 1 if state in ("pending", "suggested") else 0
+            page = max(1, (successor["position"] - 1 - removed_current) // 100 + 1)
         rows = connection.execute(
             text(
                 """
@@ -454,6 +484,7 @@ def list_transactions(
                 + joins
                 + conditions
                 + ordering
+                + pagination
             ),
             params,
         ).mappings()

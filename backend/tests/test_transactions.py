@@ -324,3 +324,110 @@ def test_party_is_optional_and_complementary_description_is_preserved(statements
     assert result["party_id"] is None
     assert result["notes"] == values["notes"]
     assert result["raw_description"] == row["raw_description"]
+
+
+def test_next_transaction_uses_full_filtered_display_order(statements):
+    import base64
+
+    client, connection, base, accounts = statements
+    lines = [
+        "AGENCIA;0001;CONTA;123456",
+        ";;;;",
+        "Data;Histórico;Documento;Valor (R$);Saldo (R$)",
+    ] + [f"02/01/2026;SEQUENCIA {i:03d};{i:05d};100;{(i + 1) * 100}" for i in range(105)]
+    payload = {
+        "files": [
+            {
+                "file_name": "sequencia-sintetica.csv",
+                "content": base64.b64encode("\n".join(lines).encode()).decode(),
+            }
+        ]
+    }
+    preview = client.post(base + "/statements/preview", json=payload)
+    assert preview.status_code == 200, preview.text
+    committed = client.post(
+        base + "/statements/commit",
+        json={
+            **payload,
+            "token": preview.json()["token"],
+        },
+    )
+    assert committed.status_code == 200, committed.text
+    original = connection.execute(
+        text(
+            "SELECT id, amount, posted_on, raw_description FROM bank_transactions WHERE account_id=:account ORDER BY id"
+        ),
+        {"account": accounts[0]},
+    ).all()
+    for field in ("date", "description", "amount", "account", "identification"):
+        for order in ("asc", "desc"):
+            params = {"state": "all", "sort_by": field, "sort_order": order}
+            first = client.get(base + "/transactions", params=params).json()["rows"]
+            second = client.get(base + "/transactions", params={**params, "page": 2}).json()["rows"]
+            rows = first + second
+            assert len(rows) == 105
+            for index in (0, 37, 99, 100, 104):
+                result = client.get(
+                    base + "/transactions", params={**params, "after_id": rows[index]["id"]}
+                )
+                assert result.status_code == 200, result.text
+                assert [r["id"] for r in result.json()["rows"]] == [
+                    r["id"] for r in rows[index + 1 : index + 2]
+                ]
+                assert result.json()["total"] == 105
+    params = {
+        "state": "pending",
+        "sort_by": "description",
+        "sort_order": "asc",
+        "direction": "CREDIT",
+    }
+    rows = client.get(base + "/transactions", params=params).json()["rows"]
+    # An earlier skipped item stays pending, while an already identified item remains
+    # a legitimate next row when the operator chooses all movements.
+    assert (
+        client.put(
+            base + "/transactions/" + rows[2]["id"] + "/identification",
+            json={
+                "movement_kind": "AUTOMATIC_PROCESS",
+                "expected_version": 0,
+            },
+        ).status_code
+        == 200
+    )
+    following = client.get(
+        base + "/transactions", params={**params, "after_id": rows[1]["id"]}
+    ).json()
+    assert following["rows"][0]["id"] == rows[3]["id"]
+    all_following = client.get(
+        base + "/transactions", params={**params, "state": "all", "after_id": rows[1]["id"]}
+    ).json()
+    assert all_following["rows"][0]["id"] == rows[2]["id"]
+    assert all_following["rows"][0]["version"] == 1
+    filtered = client.get(
+        base + "/transactions",
+        params={**params, "query": "SEQUENCIA 00", "after_id": rows[8]["id"]},
+    ).json()
+    assert filtered["rows"][0]["id"] == rows[9]["id"]
+    assert (
+        client.get(
+            base + "/transactions",
+            params={**params, "query": "SEQUENCIA 00", "after_id": rows[9]["id"]},
+        ).json()["rows"]
+        == []
+    )
+    assert (
+        client.get(
+            base + "/transactions",
+            params={**params, "account_id": accounts[1], "after_id": rows[1]["id"]},
+        ).json()["rows"]
+        == []
+    )
+    assert (
+        connection.execute(
+            text(
+                "SELECT id, amount, posted_on, raw_description FROM bank_transactions WHERE account_id=:account ORDER BY id"
+            ),
+            {"account": accounts[0]},
+        ).all()
+        == original
+    )

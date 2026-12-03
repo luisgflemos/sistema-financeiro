@@ -124,3 +124,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Perda de títulos a receber com justificativa obrigatória, prévia individual/recorrente, retirada do saldo da projeção, filtro, consulta e reabertura auditada (decisão 0057).
 
 - Colunas numéricas centralizadas com os cabeçalhos em Lançamentos, extratos, Histórico, relatórios gerenciais, importações e detalhes; descrições preservadas à esquerda.
+
+- Salvar e próximo respeita a ordem completa da seleção atual, sem retornar aos pendentes anteriores, inclusive entre páginas; ao terminar, encerra a sequência.

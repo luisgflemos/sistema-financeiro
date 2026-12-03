@@ -34,6 +34,7 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright@1.51.1
           node tests/catalog-smoke.mjs
           node tests/transactions-smoke.mjs
+          node tests/transaction-next-smoke.mjs
           node tests/statement-dates-smoke.mjs
           node tests/statement-mapping-smoke.mjs
           node tests/history-filters-smoke.mjs
