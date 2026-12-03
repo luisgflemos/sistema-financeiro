@@ -119,10 +119,34 @@ export function PlanningHeader({
           <CatalogSearch value={query} onChange={onQuery} />
         </div>
         {select(
-          "Conta Bancária",
-          filters.account_id,
-          opts("bank-accounts"),
-          (v) => onFilters({ ...filters, account_id: v }),
+          "Situação dos lançamentos",
+          state,
+          [
+            { value: "active", label: "Sem cancelados" },
+            { value: "all", label: "Todas as situações" },
+            { value: "overdue", label: "Vencido" },
+            { value: "due_today", label: "Vencem hoje" },
+            { value: "upcoming", label: "A vencer" },
+            { value: "paid", label: "Baixado" },
+            {
+              value: "with_payments",
+              label: "Com pagamentos / recebimentos",
+            },
+            { value: "partial", label: "Com baixa parcial" },
+            { value: "loss", label: "Perda" },
+            { value: "cancelled", label: "Cancelado" },
+          ],
+          onState,
+        )}
+        {select(
+          "Natureza dos lançamentos",
+          direction,
+          [
+            { value: "", label: "Receitas e despesas" },
+            { value: "CREDIT", label: "Receitas" },
+            { value: "DEBIT", label: "Despesas" },
+          ],
+          onDirection,
         )}
         <button
           className="planning-more-button"
@@ -147,34 +171,10 @@ export function PlanningHeader({
       {more && (
         <div className="planning-more-filters" id="planning-more-filters">
           {select(
-            "Situação dos lançamentos",
-            state,
-            [
-              { value: "active", label: "Sem cancelados" },
-              { value: "all", label: "Todas as situações" },
-              { value: "overdue", label: "Vencido" },
-              { value: "due_today", label: "Vencem hoje" },
-              { value: "upcoming", label: "A vencer" },
-              { value: "paid", label: "Baixado" },
-              {
-                value: "with_payments",
-                label: "Com pagamentos / recebimentos",
-              },
-              { value: "partial", label: "Com baixa parcial" },
-              { value: "loss", label: "Perda" },
-              { value: "cancelled", label: "Cancelado" },
-            ],
-            onState,
-          )}
-          {select(
-            "Natureza dos lançamentos",
-            direction,
-            [
-              { value: "", label: "Receitas e despesas" },
-              { value: "CREDIT", label: "Receitas" },
-              { value: "DEBIT", label: "Despesas" },
-            ],
-            onDirection,
+            "Conta Bancária",
+            filters.account_id,
+            opts("bank-accounts"),
+            (v) => onFilters({ ...filters, account_id: v }),
           )}
           {select(
             "Classificação",

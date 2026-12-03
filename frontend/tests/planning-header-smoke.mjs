@@ -129,6 +129,36 @@ try {
   assert.ok(
     numericAlignment.every((column) => column.centered && column.cells),
   );
+  await page.getByLabel("Situação dos lançamentos", { exact: true }).waitFor();
+  await page.getByLabel("Natureza dos lançamentos", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByLabel("Conta Bancária", { exact: true }).count(),
+    0,
+  );
+  const controls = await page
+    .locator(".planning-header-main")
+    .evaluate((header) => {
+      const selectors = [
+        ".planning-period-controls",
+        ".catalog-search input",
+        ".search-select > input",
+        ".planning-more-button",
+      ];
+      return selectors.flatMap((selector) =>
+        [...header.querySelectorAll(selector)].map((element) => {
+          const box = element.getBoundingClientRect();
+          return { y: box.y, height: box.height };
+        }),
+      );
+    });
+  assert.equal(controls.length, 5);
+  assert.ok(
+    controls.every(
+      (control) =>
+        Math.abs(control.y - controls[0].y) <= 1 &&
+        Math.abs(control.height - controls[0].height) <= 1,
+    ),
+  );
   const overviewBox = await page.locator(".planning-overview").boundingBox();
   const gridBox = await page
     .locator(".catalog-list > .table-scroll")
