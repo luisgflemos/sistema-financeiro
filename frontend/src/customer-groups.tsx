@@ -204,7 +204,7 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
                     <tr key={g.id}>
                       <th scope="row">{g.name}</th>
                       <td>{g.code}</td>
-                      <td>
+                      <td data-numeric>
                         <strong>{g.member_ids.length}</strong>
                         <div className="field-help">
                           {clients

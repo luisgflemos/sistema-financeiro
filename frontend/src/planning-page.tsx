@@ -775,6 +775,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                       </small>
                     </td>
                     <td
+                      data-numeric
                       className={
                         row.estimated_value
                           ? "planning-estimated-cell"
@@ -791,8 +792,8 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                         </span>
                       )}
                     </td>
-                    <td>{brl(row.paid, row.direction)}</td>
-                    <td>{brl(row.outstanding, row.direction)}</td>
+                    <td data-numeric>{brl(row.paid, row.direction)}</td>
+                    <td data-numeric>{brl(row.outstanding, row.direction)}</td>
                     <td>
                       <span
                         className={

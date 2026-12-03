@@ -301,6 +301,7 @@ export function CashPreparation({
                     <td>{i.cost_center_name}</td>
                     <td>{brazilDate(i.due_on!)}</td>
                     <td
+                      data-numeric
                       className={
                         i.direction === "CREDIT"
                           ? "amount-credit"
@@ -632,6 +633,7 @@ export function CashAgenda({
           </td>
           {periods.map((p) => (
             <td
+              data-numeric
               key={p}
               className={
                 node.items
@@ -675,7 +677,7 @@ export function CashAgenda({
               </button>
             </td>
           ))}
-          <td>
+          <td data-numeric>
             <strong>
               {money(sum(node.items), node.focus.focus_direction)}
             </strong>
@@ -861,6 +863,7 @@ export function CashAgenda({
                 <th colSpan={2}>Resultado do Recorte</th>
                 {periods.map((p) => (
                   <td
+                    data-numeric
                     key={p}
                     className={
                       net(items, p) < 0n ? "amount-debit" : "amount-credit"
@@ -869,7 +872,7 @@ export function CashAgenda({
                     {money(net(items, p))}
                   </td>
                 ))}
-                <td>{money(net(items))}</td>
+                <td data-numeric>{money(net(items))}</td>
                 <td />
               </tr>
               <tr>
@@ -881,6 +884,7 @@ export function CashAgenda({
                   const value = lines[lines.length - 1]?.balance;
                   return (
                     <td
+                      data-numeric
                       key={p}
                       className={Number(value) < 0 ? "amount-debit" : ""}
                     >
@@ -888,7 +892,9 @@ export function CashAgenda({
                     </td>
                   );
                 })}
-                <td>{data.closing === null ? "—" : brl(data.closing)}</td>
+                <td data-numeric>
+                  {data.closing === null ? "—" : brl(data.closing)}
+                </td>
                 <td />
               </tr>
             </tfoot>
@@ -995,7 +1001,7 @@ export function CashAgenda({
                           : "Sem posição"}
                       </small>
                     </td>
-                    <td>
+                    <td data-numeric>
                       <strong
                         className={Number(m.minimum) < 0 ? "amount-debit" : ""}
                       >
@@ -1014,7 +1020,7 @@ export function CashAgenda({
                         )}
                       </small>
                     </td>
-                    <td>
+                    <td data-numeric>
                       <strong>
                         {m.maximum === null || m.maximum === undefined
                           ? "—"
@@ -1027,6 +1033,7 @@ export function CashAgenda({
                       </small>
                     </td>
                     <td
+                      data-numeric
                       className={
                         "cash-month-close " +
                         (Number(m.balance) < 0 ? "is-negative" : "")

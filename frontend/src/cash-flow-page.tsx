@@ -762,10 +762,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                               {p.direction === "CREDIT" ? "Receita" : "Despesa"}
                             </small>
                           </td>
-                          <td>{val(p.target, p.direction)}</td>
-                          <td>{val(p.actual, p.direction)}</td>
-                          <td>{val(p.registered, p.direction)}</td>
+                          <td data-numeric>{val(p.target, p.direction)}</td>
+                          <td data-numeric>{val(p.actual, p.direction)}</td>
+                          <td data-numeric>{val(p.registered, p.direction)}</td>
                           <td
+                            data-numeric
                             className={
                               p.excluded_by_user
                                 ? "cash-user-excluded"
@@ -978,6 +979,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                       </td>
                       <td>{i.account_name}</td>
                       <td
+                        data-numeric
                         className={
                           i.direction === "CREDIT"
                             ? "amount-credit"

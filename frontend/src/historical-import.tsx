@@ -245,9 +245,9 @@ export function HistoricalImport({
                 <thead>
                   <tr>
                     <th>Conta</th>
-                    <th>Movimentos</th>
-                    <th>Créditos</th>
-                    <th>Débitos</th>
+                    <th data-numeric>Movimentos</th>
+                    <th data-numeric>Créditos</th>
+                    <th data-numeric>Débitos</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -260,9 +260,11 @@ export function HistoricalImport({
                           {brazilDate(group.period_end)}
                         </div>
                       </td>
-                      <td>{group.count.toLocaleString("pt-BR")}</td>
-                      <td>{brl(group.credits)}</td>
-                      <td>{brl(group.debits, "DEBIT")}</td>
+                      <td data-numeric>
+                        {group.count.toLocaleString("pt-BR")}
+                      </td>
+                      <td data-numeric>{brl(group.credits)}</td>
+                      <td data-numeric>{brl(group.debits, "DEBIT")}</td>
                     </tr>
                   ))}
                 </tbody>

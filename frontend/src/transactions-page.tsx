@@ -854,7 +854,7 @@ export function TransactionsPage({
                   <th scope="col" aria-sort={ariaSort("description")}>
                     {sortButton("description", "Histórico do Banco")}
                   </th>
-                  <th scope="col" aria-sort={ariaSort("amount")}>
+                  <th data-numeric scope="col" aria-sort={ariaSort("amount")}>
                     {sortButton("amount", "Valor")}
                   </th>
                   <th scope="col" aria-sort={ariaSort("identification")}>
@@ -915,6 +915,7 @@ export function TransactionsPage({
                       )}
                     </td>
                     <td
+                      data-numeric
                       className={
                         row.direction === "CREDIT"
                           ? "amount-credit"

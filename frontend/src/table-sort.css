@@ -17,3 +17,29 @@ table .sortable-header-button:hover,
 table .sortable-header-button[data-active="true"] {
   color: #08783e;
 }
+
+/* Shared numeric presentation, including totals and cells with status badges. */
+table :is(th, td)[data-numeric] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+table th[data-numeric] :is(.sortable-header-button, .transaction-sort) {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding-inline: 20px;
+  white-space: normal;
+}
+table th[data-numeric] :is(.sortable-header-button, .transaction-sort) > svg {
+  position: absolute;
+  right: 0;
+}
+table td[data-numeric] > :is(button, a) {
+  text-align: center;
+}
+
+table td[data-numeric] > .planning-estimated-badge {
+  display: table;
+  margin-inline: auto;
+}

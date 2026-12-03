@@ -66,6 +66,10 @@ export function SortHeader({
   order: TableOrder;
   onChange: (field: string) => void;
 }) {
+  const numeric =
+    /^(amount|balance|reported|difference|expected_amount|paid|outstanding|percentage|total|previous|delta|minimum|maximum|target|actual|registered|projected|after|after_credit|after_debit|members)$/.test(
+      field,
+    ) || /^\d{4}-\d{2}(?:-\d{2})?$/.test(field);
   const active = order.field === field;
   const next =
     active && order.direction === "asc" ? "decrescente" : "crescente";
@@ -77,6 +81,7 @@ export function SortHeader({
   return (
     <th
       scope="col"
+      data-numeric={numeric || undefined}
       aria-sort={
         active
           ? order.direction === "asc"

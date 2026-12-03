@@ -709,7 +709,9 @@ export function TableImport({
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Linha do arquivo</th>
+                  <th data-numeric scope="col">
+                    Linha do arquivo
+                  </th>
                   {reviewFields.map((field) => (
                     <th scope="col" key={field.name}>
                       {field.label}
@@ -734,7 +736,7 @@ export function TableImport({
                         row.status === "error" ? "import-row-error" : ""
                       }
                     >
-                      <td>{row.row}</td>
+                      <td data-numeric>{row.row}</td>
                       {reviewFields.map((field) => (
                         <td key={field.name}>
                           {row.values?.[field.name] || "—"}

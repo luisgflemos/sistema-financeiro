@@ -634,6 +634,7 @@ export function BankBalancesPage({
                             </small>
                           </td>
                           <td
+                            data-numeric
                             className={
                               r.signed_amount.startsWith("-")
                                 ? "amount-debit"
@@ -642,9 +643,9 @@ export function BankBalancesPage({
                           >
                             {brl(r.signed_amount)}
                           </td>
-                          <td>{value(r.calculated_balance)}</td>
-                          <td>{value(r.bank_balance)}</td>
-                          <td>{value(r.difference)}</td>
+                          <td data-numeric>{value(r.calculated_balance)}</td>
+                          <td data-numeric>{value(r.bank_balance)}</td>
+                          <td data-numeric>{value(r.difference)}</td>
                         </tr>
                       ))}
                     </tbody>

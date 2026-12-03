@@ -257,19 +257,19 @@ export function FinReview({
                   <table>
                     <thead>
                       <tr>
-                        <th>Parcela</th>
+                        <th data-numeric>Parcela</th>
                         <th>Vencimento</th>
-                        <th>Valor</th>
+                        <th data-numeric>Valor</th>
                       </tr>
                     </thead>
                     <tbody>
                       {preview.dates.map((date, i) => (
                         <tr key={date}>
-                          <td>
+                          <td data-numeric>
                             {i + 1}/{preview.count}
                           </td>
                           <td>{brazilDate(date)}</td>
-                          <td>
+                          <td data-numeric>
                             {brl(
                               String(proposal.payload.expected_amount),
                               direction,

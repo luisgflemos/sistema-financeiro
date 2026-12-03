@@ -136,13 +136,13 @@ function Distribution({
             {shares.map((share) => (
               <tr key={share.center_id}>
                 <td>{center(share.center_id)}</td>
-                <td>
+                <td data-numeric>
                   {Number(share.percentage).toLocaleString("pt-BR", {
                     maximumFractionDigits: 4,
                   })}
                   %
                 </td>
-                <td>{brl(share.amount, direction)}</td>
+                <td data-numeric>{brl(share.amount, direction)}</td>
               </tr>
             ))}
           </tbody>

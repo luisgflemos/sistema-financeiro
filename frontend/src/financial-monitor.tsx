@@ -620,7 +620,7 @@ export function FinancialMonitor({
           </th>
           {comparison ? (
             <>
-              <td>
+              <td data-numeric>
                 <button
                   className="monitor-cell"
                   onClick={() => open(node, undefined, true)}
@@ -629,7 +629,7 @@ export function FinancialMonitor({
                   {money(previousSum(node.groups))}
                 </button>
               </td>
-              <td>
+              <td data-numeric>
                 <button
                   className="monitor-cell"
                   onClick={() => open(node)}
@@ -638,10 +638,11 @@ export function FinancialMonitor({
                   {money(sum(node.groups))}
                 </button>
               </td>
-              <td className={varianceClass(node.groups)}>
+              <td data-numeric className={varianceClass(node.groups)}>
                 {money(sum(node.groups) - previousSum(node.groups))}
               </td>
               <td
+                data-numeric
                 className={varianceClass(node.groups)}
                 title={
                   !previousSum(node.groups)
@@ -660,7 +661,7 @@ export function FinancialMonitor({
             </>
           ) : (
             data!.months.map((m) => (
-              <td key={m.date}>
+              <td data-numeric key={m.date}>
                 <button
                   className="monitor-cell"
                   disabled={!node.groups.some((g) => m.date in g.months)}
@@ -680,7 +681,7 @@ export function FinancialMonitor({
             ))
           )}
           {!comparison && (
-            <td className="monitor-total">
+            <td data-numeric className="monitor-total">
               <button
                 className="monitor-cell"
                 onClick={() => open(node)}
@@ -1122,10 +1123,12 @@ export function FinancialMonitor({
                       <th scope="row">Resultado do recorte</th>
                       {comparison ? (
                         <>
-                          <td>{money(previousSum(visible))}</td>
-                          <td>{money(sum(visible))}</td>
-                          <td>{money(sum(visible) - previousSum(visible))}</td>
-                          <td>
+                          <td data-numeric>{money(previousSum(visible))}</td>
+                          <td data-numeric>{money(sum(visible))}</td>
+                          <td data-numeric>
+                            {money(sum(visible) - previousSum(visible))}
+                          </td>
+                          <td data-numeric>
                             {percentageChange(
                               previousSum(visible),
                               sum(visible),
@@ -1135,10 +1138,14 @@ export function FinancialMonitor({
                         </>
                       ) : (
                         data.months.map((m) => (
-                          <td key={m.date}>{money(sum(visible, m.date))}</td>
+                          <td data-numeric key={m.date}>
+                            {money(sum(visible, m.date))}
+                          </td>
                         ))
                       )}
-                      {!comparison && <td>{money(sum(visible))}</td>}
+                      {!comparison && (
+                        <td data-numeric>{money(sum(visible))}</td>
+                      )}
                     </tr>
                   </tfoot>
                 </table>
@@ -1183,7 +1190,7 @@ export function FinancialMonitor({
                       <th>Data</th>
                       <th>Histórico do Banco</th>
                       <th>Conta Bancária</th>
-                      <th>Valor</th>
+                      <th data-numeric>Valor</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1193,6 +1200,7 @@ export function FinancialMonitor({
                         <td>{r.raw_description}</td>
                         <td>{r.account_name}</td>
                         <td
+                          data-numeric
                           className={
                             r.signed_amount.startsWith("-")
                               ? "amount-debit"

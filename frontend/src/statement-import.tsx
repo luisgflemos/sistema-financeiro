@@ -502,8 +502,8 @@ export function StatementImport({
                                 <th>Data</th>
                                 <th>Histórico</th>
                                 <th>Documento</th>
-                                <th>Valor</th>
-                                <th>Saldo</th>
+                                <th data-numeric>Valor</th>
+                                <th data-numeric>Saldo</th>
                                 <th>Conferência</th>
                               </tr>
                             </thead>
@@ -521,6 +521,7 @@ export function StatementImport({
                                     <td>{row.description}</td>
                                     <td>{row.document || "—"}</td>
                                     <td
+                                      data-numeric
                                       className={
                                         row.direction === "CREDIT"
                                           ? "amount-credit"
@@ -529,7 +530,7 @@ export function StatementImport({
                                     >
                                       {brl(row.amount, row.direction)}
                                     </td>
-                                    <td>
+                                    <td data-numeric>
                                       {row.balance == null
                                         ? "Não informado"
                                         : brl(row.balance)}

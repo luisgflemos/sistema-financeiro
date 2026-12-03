@@ -192,9 +192,9 @@ export function PayerLinks({
                   <tr>
                     <th>Pagador no extrato</th>
                     <th>Cliente ou Grupo</th>
-                    <th>Movimentos</th>
-                    <th>Total</th>
-                    <th>Já vinculados</th>
+                    <th data-numeric>Movimentos</th>
+                    <th data-numeric>Total</th>
+                    <th data-numeric>Já vinculados</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -204,9 +204,9 @@ export function PayerLinks({
                       <td>
                         <strong>{g.client}</strong>
                       </td>
-                      <td>{g.count}</td>
-                      <td>{brl(g.total)}</td>
-                      <td>{g.existing}</td>
+                      <td data-numeric>{g.count}</td>
+                      <td data-numeric>{brl(g.total)}</td>
+                      <td data-numeric>{g.existing}</td>
                     </tr>
                   ))}
                 </tbody>

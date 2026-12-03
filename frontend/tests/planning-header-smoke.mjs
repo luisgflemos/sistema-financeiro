@@ -108,6 +108,27 @@ try {
     .filter({ hasText: "Receita Janeiro" })
     .waitFor({ state: "hidden" });
   await page.getByRole("row").filter({ hasText: "Despesa Novembro" }).waitFor();
+  const numericAlignment = await page
+    .locator(".catalog-list > .table-scroll table")
+    .evaluate((table) => {
+      const columns = [...table.querySelectorAll("thead th[data-numeric]")];
+      return columns.map((header) => ({
+        centered: getComputedStyle(header).textAlign === "center",
+        cells: [
+          ...table.querySelectorAll(
+            `tbody tr td:nth-child(${header.cellIndex + 1})`,
+          ),
+        ].every(
+          (cell) =>
+            cell.hasAttribute("data-numeric") &&
+            getComputedStyle(cell).textAlign === "center",
+        ),
+      }));
+    });
+  assert.equal(numericAlignment.length, 3);
+  assert.ok(
+    numericAlignment.every((column) => column.centered && column.cells),
+  );
   const overviewBox = await page.locator(".planning-overview").boundingBox();
   const gridBox = await page
     .locator(".catalog-list > .table-scroll")

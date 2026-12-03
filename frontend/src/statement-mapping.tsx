@@ -288,7 +288,7 @@ export function StatementMapping({
         <table>
           <thead>
             <tr>
-              <th>Linha</th>
+              <th data-numeric>Linha</th>
               {Array.from({ length: info.column_count }, (_, i) => (
                 <th key={i}>Coluna {i + 1}</th>
               ))}
@@ -304,7 +304,7 @@ export function StatementMapping({
                     : ""
                 }
               >
-                <th>{row.row}</th>
+                <th data-numeric>{row.row}</th>
                 {Array.from({ length: info.column_count }, (_, i) => (
                   <td key={i}>{row.values[i] ?? ""}</td>
                 ))}

@@ -612,7 +612,7 @@ export function AllocationRulesPage({
                     {a.snapshot.rule.name}
                     <small>Movimento de {brazilDate(a.snapshot.date)}</small>
                   </td>
-                  <td>
+                  <td data-numeric>
                     {brl(
                       String(
                         Number(a.amount) *

@@ -819,6 +819,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                       </th>
                       {colNodes.map((c) => (
                         <th
+                          data-numeric
                           key={c.id}
                           scope="col"
                           className={
@@ -1074,6 +1075,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                           const value = report.values[r.id]?.[c.id];
                           return (
                             <td
+                              data-numeric
                               key={c.id}
                               className={
                                 c.kind === "percent"

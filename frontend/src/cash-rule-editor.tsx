@@ -456,14 +456,14 @@ export function CashRuleEditor({
                           { month: "short", year: "numeric" },
                         )}
                       </td>
-                      <td>
+                      <td data-numeric>
                         {brl(m.before_credit)} → {brl(m.after_credit)}
                       </td>
-                      <td>
+                      <td data-numeric>
                         {brl(m.before_debit, "DEBIT")} →{" "}
                         {brl(m.after_debit, "DEBIT")}
                       </td>
-                      <td>
+                      <td data-numeric>
                         {m.before === null ? "—" : brl(m.before)} →{" "}
                         {m.after === null ? "—" : brl(m.after)}
                       </td>
