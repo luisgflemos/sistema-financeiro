@@ -1,6 +1,7 @@
 // Existing single-choice regression scenarios now use the explicit filter Apply step.
 // Form controls keep their original selection behavior.
 export async function selectSingleOption(option) {
+  await option.waitFor({ state: "visible" });
   const popup = option.locator(
     'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " multi-filter-popup ")]',
   );

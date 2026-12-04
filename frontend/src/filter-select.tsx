@@ -32,12 +32,18 @@ export function FilterSelect({
 }) {
   const generated = useId();
   const root = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<string[]>([]);
   const [allRequested, setAllRequested] = useState(false);
   const [up, setUp] = useState(false);
-  const [popup, setPopup] = useState({ left: 0, height: 240 });
+  const [popup, setPopup] = useState({
+    left: 0,
+    top: 0,
+    width: 320,
+    height: 240,
+  });
   const all = options.find(
     (o) => ["", "all", "ALL"].includes(o.value) || o.value.startsWith("all:"),
   );
@@ -96,10 +102,18 @@ export function FilterSelect({
         rect.width,
         Math.min(320, window.innerWidth * 0.88),
       );
+      const height = Math.max(
+        40,
+        Math.min(240, (upwards ? above : below) - 145),
+      );
       setPopup({
-        left: Math.min(0, window.innerWidth - 12 - rect.left - width),
-        height: Math.max(40, Math.min(240, (upwards ? above : below) - 145)),
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 12 - width)),
+        top: upwards ? rect.top - height - 150 : rect.bottom + 5,
+        width,
+        height,
       });
+      if (popupRef.current && !popupRef.current.matches(":popover-open"))
+        popupRef.current.showPopover();
     }
     position();
     window.addEventListener("resize", position);
@@ -154,9 +168,11 @@ export function FilterSelect({
       {open && (
         <div
           role="dialog"
+          ref={popupRef}
+          popover="manual"
           aria-label={ariaLabel ? "Filtrar " + ariaLabel : "Selecionar filtros"}
           className={"multi-filter-popup " + (up ? "multi-filter-up" : "")}
-          style={{ left: popup.left }}
+          style={{ left: popup.left, top: popup.top, width: popup.width }}
         >
           <input
             autoFocus

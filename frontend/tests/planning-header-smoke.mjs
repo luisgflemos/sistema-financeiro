@@ -319,6 +319,17 @@ try {
     path: "import-layout-planning-header-mobile.png",
     fullPage: true,
   });
+  await page.getByLabel("Situação dos lançamentos", { exact: true }).click();
+  const mobilePopup = page.locator(".multi-filter-popup");
+  const mobileBounds = await mobilePopup.boundingBox();
+  assert.ok(mobileBounds.x >= 0 && mobileBounds.x + mobileBounds.width <= 390);
+  await page.screenshot({
+    path: "import-layout-multiple-filters-mobile.png",
+    fullPage: true,
+  });
+  await mobilePopup
+    .getByRole("button", { name: "Cancelar", exact: true })
+    .click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await api(base + "/planned-entries", {
     ...fields.CREDIT,

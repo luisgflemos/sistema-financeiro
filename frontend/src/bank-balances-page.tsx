@@ -417,10 +417,12 @@ export function BankBalancesPage({
         <>
           {isAll && (
             <p className="bank-balance-note">
-              Todas as contas · {selectedCurrency}. Os saldos exibidos em cada
-              linha pertencem à conta de origem. Por padrão, são exibidas
-              somente as contas que compõem o total, desde sua referência de
-              abertura.
+              {account.includes(",")
+                ? "Contas selecionadas"
+                : "Todas as contas"}{" "}
+              · {selectedCurrency}. Os saldos exibidos em cada linha pertencem à
+              conta de origem. Por padrão, são exibidas somente as contas que
+              compõem o total, desde sua referência de abertura.
             </p>
           )}
           {selected && (
