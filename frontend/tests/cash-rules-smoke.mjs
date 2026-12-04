@@ -128,14 +128,12 @@ try {
     request_key: crypto.randomUUID(),
   });
   await page.getByRole("button", { name: "Atualizar", exact: true }).click();
-  const mixedRow = page
-    .locator(".cash-pivot tbody tr")
-    .filter({
-      has: page.getByRole("button", {
-        name: "Ver composição de " + target,
-        exact: true,
-      }),
-    });
+  const mixedRow = page.locator(".cash-pivot tbody tr").filter({
+    has: page.getByRole("button", {
+      name: "Ver composição de " + target,
+      exact: true,
+    }),
+  });
   await mixedRow.getByText("-R$ 100,00", { exact: true }).waitFor();
   assert.ok((await mixedRow.locator(".cash-original-excluded").count()) > 0);
   assert.ok(
