@@ -35,6 +35,7 @@ export function FilterSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<string[]>([]);
+  const [allRequested, setAllRequested] = useState(false);
   const [up, setUp] = useState(false);
   const [popup, setPopup] = useState({ left: 0, height: 240 });
   const all = options.find(
@@ -56,11 +57,14 @@ export function FilterSelect({
       .split(/\s+/)
       .every((word) => normalized(o.label).includes(word)),
   );
-  const toggle = (v: string) =>
+  const toggle = (v: string) => {
+    setAllRequested(false);
     setDraft((old) =>
       old.includes(v) ? old.filter((x) => x !== v) : [...old, v],
     );
+  };
   function show() {
+    setAllRequested(!!all && value === all.value);
     setDraft(selected);
     setQuery("");
     setOpen(true);
@@ -164,11 +168,20 @@ export function FilterSelect({
           <div className="multi-filter-tools">
             <button
               type="button"
-              onClick={() => setDraft(records.map((o) => o.value))}
+              onClick={() => {
+                setAllRequested(true);
+                setDraft(records.map((o) => o.value));
+              }}
             >
               Selecionar todos
             </button>
-            <button type="button" onClick={() => setDraft([])}>
+            <button
+              type="button"
+              onClick={() => {
+                setAllRequested(false);
+                setDraft([]);
+              }}
+            >
               Limpar seleção
             </button>
           </div>
@@ -179,19 +192,20 @@ export function FilterSelect({
             className="multi-filter-list"
             style={{ maxHeight: popup.height }}
           >
-            {all && !query && (
+            {all && normalized(all.label).includes(normalized(query)) && (
               <button
                 type="button"
                 role="option"
                 aria-selected={draft.length === records.length}
                 data-filter-all="true"
-                onClick={() =>
+                onClick={() => {
+                  setAllRequested(draft.length !== records.length);
                   setDraft(
                     draft.length === records.length
                       ? []
                       : records.map((o) => o.value),
-                  )
-                }
+                  );
+                }}
               >
                 <input
                   type="checkbox"
@@ -232,7 +246,9 @@ export function FilterSelect({
               disabled={!draft.length}
               onClick={() => {
                 const canonical =
-                  all && records.every((o) => draft.includes(o.value))
+                  all &&
+                  (allRequested || records.length > 1) &&
+                  records.every((o) => draft.includes(o.value))
                     ? all.value
                     : records
                         .filter((o) => draft.includes(o.value))
