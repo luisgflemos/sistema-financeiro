@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./planning.css";
-import { ReceivableImport } from "./receivable-import";
 import { CollectionDiary } from "./collection-diary";
 import { usePlanningSelection } from "./planning-selection";
 
@@ -659,23 +658,6 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           </p>
         </div>
         <div className="actions">
-          <ReceivableImport
-            organizationId={organizationId}
-            catalogs={catalogs}
-            onImported={(message) => {
-              setNotice(message);
-              setPeriod(planningPreset("all"));
-              setFilters({
-                ...emptyPlanningFilters,
-                import_source: "Conta Azul",
-              });
-              setState("all");
-              setQuery("");
-              setSearch("");
-              setPage(1);
-              setRefresh((v) => v + 1);
-            }}
-          />
           <button className="primary" onClick={() => start("CREDIT")}>
             Nova Receita
           </button>

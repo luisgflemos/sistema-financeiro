@@ -1,3 +1,4 @@
+import { allPlanningPeriods } from "./planning-test-period.mjs";
 import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -46,6 +47,22 @@ const encoded = execFileSync(
   ["compose", "exec", "-T", "api", "python", "-c", python],
   { encoding: "utf8" },
 ).trim();
+const catalogs = {
+  category_id: category.id,
+  subcategory_id: (await api(base + "/subcategories"))[0].id,
+  cost_center_id: (await api(base + "/cost-centers"))[0].id,
+};
+const payload = {
+  ...catalogs,
+  file_name: "carteira-sintetica.xls",
+  content: encoded,
+};
+const preview = await api(base + "/receivable-import/preview", payload);
+assert.equal((await api(base + "/planned-entries")).total, 0);
+await api(base + "/receivable-import/commit", {
+  ...payload,
+  token: preview.token,
+});
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 try {
@@ -58,39 +75,29 @@ try {
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
   await nav.getByRole("button", { name: "Lançamentos", exact: true }).click();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Importar Carteira", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Conferir Conta Azul", exact: true })
+      .count(),
+    0,
+  );
+  await allPlanningPeriods(page);
+  await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
   await page
-    .getByRole("button", { name: "Importar Carteira", exact: true })
+    .getByRole("combobox", { name: "Origem dos Títulos", exact: true })
     .click();
-  let dialog = page.getByRole("dialog", {
-    name: "Importar Carteira do Conta Azul",
-    exact: true,
-  });
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: "carteira-sintetica.xls",
-    mimeType: "application/vnd.ms-excel",
-    buffer: Buffer.from(encoded, "base64"),
-  });
-  await dialog
-    .getByRole("button", { name: "Conferir Carteira", exact: true })
+  await selectSingleOption(
+    page.getByRole("option", { name: "Conta Azul", exact: true }),
+  );
+  await page
+    .getByRole("button", { name: "Menos Filtros", exact: true })
     .click();
-  await dialog.getByText("4 títulos", { exact: true }).waitFor();
-  assert.equal((await api(base + "/planned-entries")).total, 0);
-  await page.screenshot({
-    path: "import-layout-receivable-preview.png",
-    fullPage: true,
-  });
-  await dialog
-    .getByRole("button", { name: "Importar 4 títulos", exact: true })
-    .click();
-  dialog = page.getByRole("dialog", {
-    name: "Conferência da Carteira Conta Azul",
-    exact: true,
-  });
-  await dialog.getByText("4 títulos importados", { exact: true }).waitFor();
-  await page.screenshot({
-    path: "import-layout-receivable-reconciled.png",
-    fullPage: true,
-  });
   const result = await api(
     base + "/planned-entries?import_source=Conta%20Azul",
   );
@@ -98,10 +105,7 @@ try {
   assert.equal(result.totals.paid, "190.00");
   assert.equal(result.totals.receivable, "200.00");
   assert.equal((await api(base + "/transactions?state=all")).total, 0);
-  await dialog
-    .getByRole("button", { name: "Fechar", exact: true })
-    .last()
-    .click();
+  let dialog;
   await page.getByText("4 registros", { exact: true }).waitFor();
   assert.equal(
     (await page.locator(".planning-overview-total strong").innerText()).replace(
@@ -143,9 +147,6 @@ try {
     path: "import-layout-receivable-filter.png",
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Conferir Conta Azul", exact: true })
-    .click();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(
@@ -157,7 +158,7 @@ try {
     fullPage: true,
   });
   console.log(
-    "Carteira externa: prévia, quatro situações, saldo, filtro, conferência e ausência de movimentos bancários aprovados.",
+    "Carteira importada preservada: quatro situações, saldo, filtro e baixas históricas sem botões de carga no cabeçalho.",
   );
 } catch (error) {
   await page.screenshot({
