@@ -25,6 +25,7 @@ from app.payer_links import router as payer_links_router
 from app.planning import router as planning_router
 from app.planning_bulk import router as planning_bulk_router
 from app.receipt_distribution import router as receipt_distribution_router
+from app.receivable_import import router as receivable_import_router
 from app.recognition import router as recognition_router
 from app.statement_cleanup import router as statement_cleanup_router
 from app.statements import router as statements_router
@@ -66,6 +67,7 @@ app.include_router(recognition_router)
 app.include_router(assistant_router)
 app.include_router(fin_actions_router)
 app.include_router(fin_knowledge_router)
+app.include_router(receivable_import_router)
 app.include_router(planning_router)
 app.include_router(planning_bulk_router)
 app.include_router(collection_diary_router)

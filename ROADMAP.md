@@ -130,3 +130,5 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Histórico: Centro de Custos ocupa o lugar do filtro Extrato; Data, Conta, Histórico, Classificação e Subclassificação em colunas próprias, com Valor centralizado e situação chamada Movimento. Natureza distingue créditos/débitos; Pendentes de identificação mantém a nomenclatura aprovada.
 
 - Preparar Datas do Fluxo: filtro pesquisável de créditos/débitos, combinado com pesquisa e pendências, limpando a seleção ao trocar a natureza.
+
+- Carteira Conta Azul: prévia, vínculo a clientes existentes, títulos quitados/perdidos/em aberto, histórico recebido sem criar movimentos bancários, filtro por origem e conferência imutável da carga (decisão 0058).

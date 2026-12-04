@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { ActionButton } from "./action-button";
 import "./planning.css";
+import { ReceivableImport } from "./receivable-import";
 import { CollectionDiary } from "./collection-diary";
 import { usePlanningSelection } from "./planning-selection";
 
@@ -60,6 +61,8 @@ export type PlannedEntry = {
   account_id: string | null;
   notes: string | null;
   can_delete: boolean;
+  import_source?: string | null;
+  import_status?: string | null;
 };
 const labels: Record<string, string> = {
   upcoming: "A vencer",
@@ -185,6 +188,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
     {
       id: string;
       transaction_id: string;
+      historical?: boolean;
       amount: string;
       posted_on: string;
       raw_description: string;
@@ -655,6 +659,23 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           </p>
         </div>
         <div className="actions">
+          <ReceivableImport
+            organizationId={organizationId}
+            catalogs={catalogs}
+            onImported={(message) => {
+              setNotice(message);
+              setPeriod(planningPreset("all"));
+              setFilters({
+                ...emptyPlanningFilters,
+                import_source: "Conta Azul",
+              });
+              setState("all");
+              setQuery("");
+              setSearch("");
+              setPage(1);
+              setRefresh((v) => v + 1);
+            }}
+          />
           <button className="primary" onClick={() => start("CREDIT")}>
             Nova Receita
           </button>
@@ -766,6 +787,14 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                     </td>
                     <td>
                       <strong>{row.description}</strong>
+                      {row.import_source && (
+                        <span
+                          className="planning-import-source"
+                          title={"Situação na origem: " + row.import_status}
+                        >
+                          {row.import_source}
+                        </span>
+                      )}
                       <small className="planning-meta">
                         {row.direction === "CREDIT" ? "Receita" : "Despesa"}
                         {row.occurrences > 1
@@ -1514,9 +1543,13 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
                 )}
                 <small>
                   {item.account_label} ·{" "}
-                  {item.reversed ? "Vínculo desfeito" : "Vínculo ativo"}
+                  {item.historical
+                    ? "Histórico sem nova movimentação financeira"
+                    : item.reversed
+                      ? "Vínculo desfeito"
+                      : "Vínculo ativo"}
                 </small>
-                {!item.reversed && (
+                {!item.reversed && !item.historical && (
                   <ActionButton
                     label={
                       item.active_links > 1

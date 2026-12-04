@@ -27,12 +27,14 @@ router = APIRouter(prefix="/organizations/{organization_id}/planned-entries", ta
 
 SUMMARY = """
     SELECT e.*, d.expected_on AS revised_on, COALESCE(d.follow_up_count,0) AS follow_up_count,
-        COALESCE(d.expected_on,e.due_on) AS expected_on, COALESCE(s.paid, 0) AS paid, COALESCE(s.finished, false) AS finished,
-        COALESCE(s.discount, 0) AS discount, COALESCE(s.surcharge, 0) AS surcharge,
-        (e.loss_amount=0 AND NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id)) AS can_delete,
+        COALESCE(d.expected_on,e.due_on) AS expected_on, COALESCE(s.paid, 0)+COALESCE(h.received_amount,0) AS paid, (COALESCE(s.finished, false) OR COALESCE(h.finished,false)) AS finished,
+        COALESCE(s.discount, 0)+COALESCE(h.applied_discount,0) AS discount, COALESCE(s.surcharge, 0)+COALESCE(h.applied_surcharge,0) AS surcharge,
+        h.source AS import_source,h.source_status AS import_status,h.received_on AS imported_received_on,h.snapshot_json AS import_snapshot,
+        (h.entry_id IS NULL AND e.loss_amount=0 AND NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id)) AS can_delete,
         p.display_name AS party_name, a.label AS account_label,
         c.name AS category_name, sub.name AS subcategory_name, cc.name AS cost_center_name
     FROM planned_entries e
+    LEFT JOIN receivable_import_rows h ON h.entry_id=e.id
     LEFT JOIN LATERAL (
         SELECT sum(l.amount) AS paid, bool_or(l.finish) AS finished,
             sum(l.discount) AS discount, sum(l.surcharge) AS surcharge
@@ -468,6 +470,7 @@ def listing(
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     estimated_value: bool | None = None,
     query: str = Query(default="", max_length=200),
+    import_source: Literal["Conta Azul"] | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=100, ge=1, le=500),
     sort_by: Literal[
@@ -516,6 +519,9 @@ def listing(
             SUMMARY
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
+        if import_source:
+            sql += " AND h.source=:import_source"
+            params["import_source"] = import_source
         date_column = "e.due_on" if date_basis == "due_on" else "COALESCE(d.expected_on,e.due_on)"
         if estimated_value is not None:
             sql += " AND e.estimated_value=:estimated"
@@ -536,7 +542,7 @@ def listing(
             c for c in unicodedata.normalize("NFD", query.lower()) if not unicodedata.combining(c)
         ).split()
         for i, word in enumerate(words):
-            sql += f" AND translate(lower(concat_ws(' ',e.description,p.display_name,c.name,cc.name)),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') LIKE :word{i}"
+            sql += f" AND translate(lower(concat_ws(' ',e.description,e.notes,h.source,p.display_name,c.name,cc.name)),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') LIKE :word{i}"
             params[f"word{i}"] = "%" + word + "%"
         rows = [
             present(row)
@@ -912,7 +918,7 @@ def suggestions(
 @router.get("/{entry_id}/settlements")
 def settlements(organization_id: UUID, entry_id: UUID, request: Request):
     with request.app.state.database.connect() as connection:
-        entry(connection, organization_id, entry_id)
+        title = entry(connection, organization_id, entry_id)
         rows = connection.execute(
             text("""SELECT l.id,l.transaction_id,l.amount,l.finish,l.created_at,
             l.discount,l.surcharge,l.review_json,
@@ -923,13 +929,39 @@ def settlements(organization_id: UUID, entry_id: UUID, request: Request):
             JOIN bank_accounts a ON a.id=t.account_id WHERE l.entry_id=:id ORDER BY l.created_at DESC"""),
             {"id": entry_id},
         ).mappings()
-        return [
+        result = [
             {
                 **dict(row),
                 **{key: f"{row[key]:.2f}" for key in ("amount", "discount", "surcharge")},
             }
             for row in rows
         ]
+        if title.get("import_source") and title.get("imported_received_on"):
+            imported = (
+                connection.execute(
+                    text("SELECT * FROM receivable_import_rows WHERE entry_id=:id"),
+                    {"id": entry_id},
+                )
+                .mappings()
+                .one()
+            )
+            if imported["received_amount"] > 0:
+                result.append(
+                    {
+                        "id": "import-" + str(entry_id),
+                        "transaction_id": None,
+                        "amount": f"{imported['received_amount']:.2f}",
+                        "posted_on": imported["received_on"],
+                        "raw_description": "Recebimento histórico informado pelo Conta Azul. Não representa uma nova movimentação financeira.",
+                        "reversed": False,
+                        "active_links": 0,
+                        "account_label": "Histórico importado · Conta Azul",
+                        "discount": f"{imported['applied_discount']:.2f}",
+                        "surcharge": f"{imported['applied_surcharge']:.2f}",
+                        "historical": True,
+                    }
+                )
+        return result
 
 
 @router.post("/{entry_id}/settle")

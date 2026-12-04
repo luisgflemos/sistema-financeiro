@@ -47,6 +47,7 @@ jobs:
           node tests/receipt-distribution-smoke.mjs
           node tests/planning-selection-smoke.mjs
           node tests/planning-header-smoke.mjs
+          node tests/receivable-import-smoke.mjs
           node tests/global-period-smoke.mjs
           node tests/bank-balances-smoke.mjs
           node tests/currency-signs.mjs

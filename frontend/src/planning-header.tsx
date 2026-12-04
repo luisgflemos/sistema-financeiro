@@ -14,6 +14,7 @@ export type PlanningFilters = {
   party_id: string;
   date_basis: string;
   estimated_value: string;
+  import_source: string;
 };
 export const emptyPlanningFilters: PlanningFilters = {
   account_id: "",
@@ -23,6 +24,7 @@ export const emptyPlanningFilters: PlanningFilters = {
   party_id: "",
   date_basis: "due_on",
   estimated_value: "",
+  import_source: "",
 };
 export type PlanningOverview = Record<
   string,
@@ -209,6 +211,15 @@ export function PlanningHeader({
               { value: "expected_on", label: "Data Prevista (com revisão)" },
             ],
             (v) => onFilters({ ...filters, date_basis: v }),
+          )}
+          {select(
+            "Origem dos Títulos",
+            filters.import_source,
+            [
+              { value: "", label: "Todas" },
+              { value: "Conta Azul", label: "Conta Azul" },
+            ],
+            (v) => onFilters({ ...filters, import_source: v }),
           )}
           {select(
             "Precisão do Valor",
