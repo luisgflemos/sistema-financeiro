@@ -1118,3 +1118,8 @@ body.cash-agenda-expanded .assistant-launcher {
   color: #7c3aed;
   font-size: 0.72rem;
 }
+
+.cash-prep-direction {
+  flex: 0 1 14rem;
+  min-width: 12rem;
+}

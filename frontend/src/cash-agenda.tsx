@@ -60,6 +60,7 @@ export function CashPreparation({
 }) {
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState("");
+  const [direction, setDirection] = useState("ALL");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dates, setDates] = useState<Record<string, string>>({});
   const [day, setDay] = useState(""),
@@ -76,6 +77,7 @@ export function CashPreparation({
       const id = (event as CustomEvent<string>).detail;
       if (!all.some((i) => i.id === id)) return;
       setOpen(true);
+      setDirection("ALL");
       setSelected(new Set([id]));
       setDates({});
       setQuery(all.find((i) => i.id === id)!.description);
@@ -92,6 +94,7 @@ export function CashPreparation({
   const visible = all
     .filter(
       (i) =>
+        (direction === "ALL" || i.direction === direction) &&
         (!onlyPending || i.date <= data.as_of) &&
         normalized(
           [i.description, i.party_name, i.cost_center_name].join(" "),
@@ -157,6 +160,7 @@ export function CashPreparation({
           onClick={() => {
             setOpen(true);
             setSelected(new Set());
+            setDirection("ALL");
             setDates({});
             setError("");
             setReason("");
@@ -187,6 +191,23 @@ export function CashPreparation({
                   setPage(1);
                 }}
                 placeholder="Cliente, descrição ou centro de custos"
+              />
+            </label>
+            <label className="cash-prep-direction">
+              Natureza
+              <SearchSelect
+                ariaLabel="Natureza dos títulos"
+                value={direction}
+                options={[
+                  { value: "ALL", label: "Créditos e débitos" },
+                  { value: "CREDIT", label: "Créditos" },
+                  { value: "DEBIT", label: "Débitos" },
+                ]}
+                onChange={(value) => {
+                  setDirection(value);
+                  setSelected(new Set());
+                  setPage(1);
+                }}
               />
             </label>
             <label>

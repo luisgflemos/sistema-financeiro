@@ -315,6 +315,36 @@ try {
     .getByRole("button", { name: "Preparar Datas", exact: true })
     .click();
   dialog = page.getByRole("dialog");
+  const nature = dialog.getByRole("combobox", {
+    name: "Natureza dos títulos",
+    exact: true,
+  });
+  await nature.fill("Créditos");
+  await page.getByRole("option", { name: "Créditos", exact: true }).click();
+  assert.equal(await dialog.locator("tbody tr").count(), 0);
+  await nature.fill("Débitos");
+  await page.getByRole("option", { name: "Débitos", exact: true }).click();
+  assert.equal(await dialog.locator("tbody tr").count(), 1);
+  await dialog
+    .getByRole("checkbox", {
+      name: "Selecionar todos os títulos filtrados",
+      exact: true,
+    })
+    .check();
+  await nature.fill("Créditos e débitos");
+  await page
+    .getByRole("option", { name: "Créditos e débitos", exact: true })
+    .click();
+  assert.equal(await dialog.locator("tbody tr").count(), 1);
+  assert.equal(
+    await dialog
+      .getByRole("checkbox", {
+        name: "Selecionar todos os títulos filtrados",
+        exact: true,
+      })
+      .isChecked(),
+    false,
+  );
   await dialog
     .getByRole("checkbox", {
       name: "Selecionar todos os títulos filtrados",
