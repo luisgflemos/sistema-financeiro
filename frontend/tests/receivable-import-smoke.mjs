@@ -102,6 +102,21 @@ try {
     .last()
     .click();
   await page.getByText("4 registros", { exact: true }).waitFor();
+  assert.equal(
+    (await page.locator(".planning-overview-total strong").innerText()).replace(
+      /\s/g,
+      "",
+    ),
+    "R$390,00",
+  );
+  await page
+    .getByRole("combobox", { name: "Situação dos lançamentos", exact: true })
+    .fill("Sem cancelados e perdas");
+  await page
+    .getByRole("option", { name: "Sem cancelados e perdas", exact: true })
+    .click();
+  await page.getByText("3 registros", { exact: true }).waitFor();
+  assert.equal(await page.locator(".planning-state-loss").count(), 0);
   const row = page
     .locator("tbody tr")
     .filter({ hasText: "Título de carteira 0" });

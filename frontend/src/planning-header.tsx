@@ -125,6 +125,7 @@ export function PlanningHeader({
           state,
           [
             { value: "active", label: "Sem cancelados" },
+            { value: "operational", label: "Sem cancelados e perdas" },
             { value: "all", label: "Todas as situações" },
             { value: "overdue", label: "Vencido" },
             { value: "due_today", label: "Vencem hoje" },
@@ -254,7 +255,7 @@ export function PlanningHeader({
               disabled={loading}
               title={
                 (t.key === "total"
-                  ? "Valor original dos títulos do período, sem cancelados. "
+                  ? "Recebido/pago mais saldo em aberto. Exclui cancelados e o saldo declarado como perda; preserva recebimentos anteriores à perda. "
                   : realized
                     ? "Valores efetivamente baixados, incluindo baixas parciais. "
                     : "Saldo em aberto conforme o vencimento original. ") +

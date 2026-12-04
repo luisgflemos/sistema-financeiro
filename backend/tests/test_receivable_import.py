@@ -107,6 +107,13 @@ def test_import_preserves_history_and_balances_without_financial_movements(catal
     assert rows["Título sintético 3"]["outstanding"] == "100.00"
     assert result["totals"]["paid"] == "200.00"
     assert result["totals"]["receivable"] == "205.00"
+    assert result["overview"]["total"]["receivable"] == "405.00"
+    operational = client.get(
+        base + "/planned-entries", params={"import_source": "Conta Azul", "state": "operational"}
+    ).json()
+    assert operational["total"] == 3
+    assert all(r["state"] not in ("loss", "cancelled") for r in operational["rows"])
+    assert operational["overview"]["total"]["receivable"] == "405.00"
     assert all(
         r["account_id"] is None and r["party_id"] and r["occurrences"] == 1 for r in result["rows"]
     )

@@ -423,7 +423,7 @@ def planning_overview(rows):
         if row["state"] == "cancelled":
             continue
         side = "receivable" if row["direction"] == "CREDIT" else "payable"
-        groups["total"][side] += Decimal(row["expected_amount"])
+        groups["total"][side] += Decimal(row["paid"]) + Decimal(row["outstanding"])
         groups["total"]["count"] += 1
         if Decimal(row["paid"]) > 0:
             groups["realized"][side] += Decimal(row["paid"])
@@ -456,6 +456,7 @@ def listing(
     state: Literal[
         "all",
         "active",
+        "operational",
         "open",
         "partial",
         "realized",
@@ -558,6 +559,8 @@ def listing(
             rows = [r for r in rows if r["state"] in ("open", "partial") and r["due_on"] > today]
         elif state == "active":
             rows = [row for row in rows if row["state"] != "cancelled"]
+        elif state == "operational":
+            rows = [row for row in rows if row["state"] not in ("cancelled", "loss")]
         elif state == "open":
             rows = [row for row in rows if row["state"] in ("open", "partial")]
         elif state in ("upcoming", "overdue", "paid"):

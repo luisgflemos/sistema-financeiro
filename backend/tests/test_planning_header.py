@@ -126,3 +126,71 @@ def test_period_and_dimensions_apply_before_pagination_and_bulk_selection(statem
         ).status_code
         == 422
     )
+
+
+def test_total_uses_received_plus_open_and_keeps_only_realized_part_of_loss():
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    rows = [
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="100.00",
+            paid="103.00",
+            outstanding="0.00",
+            state="realized",
+        ),
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="100.00",
+            paid="20.00",
+            outstanding="70.00",
+            state="partial",
+        ),
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="100.00",
+            paid="25.00",
+            outstanding="0.00",
+            state="loss",
+        ),
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="200.00",
+            paid="0.00",
+            outstanding="0.00",
+            state="loss",
+        ),
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="500.00",
+            paid="0.00",
+            outstanding="500.00",
+            state="open",
+        ),
+        dict(
+            due_on=today,
+            direction="DEBIT",
+            expected_amount="300.00",
+            paid="315.00",
+            outstanding="0.00",
+            state="realized",
+        ),
+        dict(
+            due_on=today,
+            direction="CREDIT",
+            expected_amount="999.00",
+            paid="0.00",
+            outstanding="0.00",
+            state="cancelled",
+        ),
+    ]
+    result = planning_overview(rows)
+    assert result["total"]["receivable"] == "718.00"
+    assert result["total"]["payable"] == "315.00"
+    assert result["total"]["net"] == "403.00"
+    assert result["realized"]["receivable"] == "148.00"
+    assert result["due_today"]["receivable"] == "570.00"

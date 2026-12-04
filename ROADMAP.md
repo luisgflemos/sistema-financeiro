@@ -132,3 +132,6 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Preparar Datas do Fluxo: filtro pesquisável de créditos/débitos, combinado com pesquisa e pendências, limpando a seleção ao trocar a natureza.
 
 - Carteira Conta Azul: prévia, vínculo a clientes existentes, títulos quitados/perdidos/em aberto, histórico recebido sem criar movimentos bancários, filtro por origem e conferência imutável da carga (decisão 0058).
+
+- Grupos de Clientes: nomes à esquerda; cabeçalho e quantidade centralizados.
+- Total do Período na carteira passa a somar recebido/pago e saldo aberto, preservando recebimentos anteriores às perdas. Filtro explícito Sem cancelados e perdas (decisão 0059).
