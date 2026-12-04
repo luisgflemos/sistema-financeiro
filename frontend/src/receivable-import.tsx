@@ -46,6 +46,7 @@ type Reconciliation = {
   current_received: string;
   current_outstanding: string;
   current_loss: string;
+  current_total: string;
 };
 const normalize = (s: string) =>
   s
@@ -343,7 +344,7 @@ export function ReceivableImport({
                 />
                 Somente registros para revisar
               </label>
-              <div className="table-scroll">
+              <div className="table-scroll receivable-import-rows">
                 <table className="receivable-import-table">
                   <thead>
                     <tr>
@@ -471,6 +472,11 @@ export function ReceivableImport({
               {brl(reconciliation.current_received)} · Em aberto:{" "}
               {brl(reconciliation.current_outstanding)} · Perda:{" "}
               {brl(reconciliation.current_loss)}
+            </p>
+            <p>
+              <strong>
+                Recebido + em aberto: {brl(reconciliation.current_total)}
+              </strong>
             </p>
           </div>
           <div className="receivable-open-breakdown">

@@ -418,6 +418,7 @@ def reconciliation(organization_id: UUID, request: Request):
             "count": len(source),
             "totals": imported,
             "current_count": len(current),
+            "current_total": f"{sum((Decimal(r['paid']) + Decimal(r['outstanding']) for r in current), Decimal(0)):.2f}",
             "current_received": f"{sum((Decimal(r['paid']) for r in current), Decimal(0)):.2f}",
             "current_outstanding": f"{sum((Decimal(r['outstanding']) for r in current), Decimal(0)):.2f}",
             "current_loss": f"{sum((Decimal(r['loss_amount']) for r in current), Decimal(0)):.2f}",
