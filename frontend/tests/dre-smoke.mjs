@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import "./dre-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -292,18 +293,18 @@ try {
   await pct
     .getByRole("combobox", { name: "Coluna de valores", exact: true })
     .click();
-  await pct
-    .getByRole("option", { name: "Lojas Operação", exact: true })
-    .click();
+  await selectSingleOption(
+    pct.getByRole("option", { name: "Lojas Operação", exact: true }),
+  );
   await pct
     .getByRole("combobox", {
       name: "Totalizador que representa 100%",
       exact: true,
     })
     .click();
-  await pct
-    .getByRole("option", { name: "Receita Líquida", exact: true })
-    .click();
+  await selectSingleOption(
+    pct.getByRole("option", { name: "Receita Líquida", exact: true }),
+  );
   await pct.getByRole("button", { name: "Aplicar", exact: true }).click();
   const table = page.locator(".dre-matrix");
   await table.getByText("100,00%", { exact: true }).waitFor();
@@ -480,7 +481,9 @@ try {
     .click();
   await nav.getByRole("button", { name: "DRE", exact: true }).click();
   await page.getByRole("combobox", { name: "Modelo", exact: true }).click();
-  await page.getByRole("option", { name: saved.name, exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: saved.name, exact: true }),
+  );
   await page
     .getByRole("button", { name: "Fechar lista de campos", exact: true })
     .click();

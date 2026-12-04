@@ -1,6 +1,6 @@
+import { FilterSelect } from "./filter-select";
 import type { ReactNode } from "react";
 import { CatalogSearch } from "./catalog-search";
-import { SearchSelect } from "./search-select";
 
 export function CatalogToolbar({
   title,
@@ -33,7 +33,7 @@ export function CatalogToolbar({
       </div>
       <CatalogSearch value={query} onChange={onQueryChange} />
       <div className="catalog-toolbar-actions">{children}</div>
-      <SearchSelect
+      <FilterSelect
         ariaLabel="Filtrar por situação"
         value={filter}
         onChange={onFilterChange}

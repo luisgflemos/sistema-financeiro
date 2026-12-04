@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -90,7 +91,9 @@ try {
     await modal
       .getByLabel("Centro de Custos de Origem", { exact: true })
       .click();
-    await modal.getByRole("option", { name: value, exact: true }).click();
+    await selectSingleOption(
+      modal.getByRole("option", { name: value, exact: true }),
+    );
   }
   await origin("Origem Alfa");
   const classes = modal.getByRole("region", {

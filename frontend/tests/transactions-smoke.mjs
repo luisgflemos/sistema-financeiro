@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -244,7 +245,9 @@ try {
         fullPage: true,
       });
     }
-    await page.getByRole("option", { name: value, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: value, exact: true }),
+    );
   }
   await page
     .getByLabel("Descrição Complementar", { exact: true })
@@ -353,12 +356,12 @@ try {
   await page
     .getByLabel("Tratamento do movimento", { exact: true })
     .fill("Transferência");
-  await page
-    .getByRole("option", {
+  await selectSingleOption(
+    page.getByRole("option", {
       name: "Transferência entre contas próprias",
       exact: true,
-    })
-    .click();
+    }),
+  );
   await page.getByLabel("Classificação", { exact: true }).click();
   assert.equal(
     await page
@@ -372,19 +375,24 @@ try {
       .count(),
     0,
   );
-  await page
-    .getByRole("option", { name: "Transferências sintéticas", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", {
+      name: "Transferências sintéticas",
+      exact: true,
+    }),
+  );
   await page
     .getByLabel("Subclassificação", { exact: true })
     .fill("Entre contas");
-  await page
-    .getByRole("option", { name: "Entre contas sintéticas", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Entre contas sintéticas", exact: true }),
+  );
   await page
     .getByLabel("Tratamento do movimento", { exact: true })
     .fill("Despesa");
-  await page.getByRole("option", { name: "Despesa", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Despesa", exact: true }),
+  );
   assert.equal(
     await page.getByLabel("Classificação", { exact: true }).inputValue(),
     "Selecione",
@@ -418,7 +426,9 @@ try {
     ["Recorrência", "Mensal"],
   ]) {
     await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByRole("option", { name: value, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: value, exact: true }),
+    );
   }
   await page.getByLabel("Quantidade de ocorrências", { exact: true }).fill("2");
   await page
@@ -493,9 +503,11 @@ try {
   await page
     .getByLabel("Lançamento existente", { exact: true })
     .fill("Aluguel previsto sintético");
-  await page
-    .getByRole("option", { name: /Aluguel previsto sintético.*31\/01\/2027/ })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", {
+      name: /Aluguel previsto sintético.*31\/01\/2027/,
+    }),
+  );
   await page
     .getByLabel("Descrição Complementar (opcional)", { exact: true })
     .fill("Baixa parcial sintética");
@@ -565,9 +577,9 @@ try {
   await page
     .getByLabel("Tratamento do movimento", { exact: true })
     .fill("Processos Automáticos");
-  await page
-    .getByRole("option", { name: "Processos Automáticos", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Processos Automáticos", exact: true }),
+  );
   for (const label of [
     "Classificação",
     "Subclassificação",

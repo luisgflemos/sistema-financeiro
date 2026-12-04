@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -176,9 +177,9 @@ try {
   await dialog
     .getByLabel("Centro de Custos", { exact: true })
     .fill("Centro manual");
-  await page
-    .getByRole("option", { name: "Centro manual", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Centro manual", exact: true }),
+  );
   assert.equal(await dialog.locator(".ai-field-high").count(), 2);
   await dialog
     .getByRole("button", { name: "Reavaliar sugestão", exact: true })

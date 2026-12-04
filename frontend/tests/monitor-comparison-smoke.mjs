@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -116,7 +117,9 @@ try {
   });
   async function choose(label) {
     await shortcut.fill(label);
-    await page.getByRole("option", { name: label, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: label, exact: true }),
+    );
   }
   async function apply() {
     await page.getByRole("button", { name: "Comparar", exact: true }).click();

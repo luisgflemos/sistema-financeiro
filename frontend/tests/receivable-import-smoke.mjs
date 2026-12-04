@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
@@ -112,9 +113,9 @@ try {
   await page
     .getByRole("combobox", { name: "Situação dos lançamentos", exact: true })
     .fill("Sem cancelados e perdas");
-  await page
-    .getByRole("option", { name: "Sem cancelados e perdas", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Sem cancelados e perdas", exact: true }),
+  );
   await page.getByText("3 registros", { exact: true }).waitFor();
   assert.equal(await page.locator(".planning-state-loss").count(), 0);
   const row = page

@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from app.cash_flow import catalogs
 from app.cash_forecast import add_month
+from app.filter_selection import ids, values
 from app.transactions import MANAGERIAL
 
 router = APIRouter(prefix="/organizations/{organization_id}/financial-monitor", tags=["Gerencial"])
@@ -53,29 +54,32 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
         (subcategory_id, "subcategories"),
         (cost_center_id, "cost_centers"),
     ):
-        if value and not any(str(r["id"]) == str(value) for r in names[table]):
+        if value and not set(values(value)).issubset({str(r["id"]) for r in names[table]}):
             raise HTTPException(422, "Selecione filtros desta organização.")
     if (
         category_id
         and subcategory_id
-        and not any(
-            str(r["id"]) == str(subcategory_id) and str(r["category_id"]) == str(category_id)
-            for r in names["subcategories"]
+        and not set(values(subcategory_id)).issubset(
+            {
+                str(r["id"])
+                for r in names["subcategories"]
+                if str(r["category_id"]) in values(category_id)
+            }
         )
     ):
-        raise HTTPException(422, "A subclassificação deve pertencer à classificação escolhida.")
+        raise HTTPException(422, "A subclassificação deve pertencer às classificações escolhidas.")
     today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     params = {
         "org": org,
         "today": today,
-        "account": account_id,
-        "category": category_id,
-        "sub": subcategory_id,
-        "center": cost_center_id,
+        "account": ids(account_id),
+        "category": ids(category_id),
+        "sub": ids(subcategory_id),
+        "center": ids(cost_center_id),
     }
     account_where = " a.organization_id=:org AND t.currency='BRL' AND t.posted_on<=:today"
     if account_id:
-        account_where += " AND t.account_id=:account"
+        account_where += " AND t.account_id=ANY(CAST(:account AS uuid[]))"
     bounds = (
         connection.execute(
             text(
@@ -99,9 +103,9 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
     base_where = account_where + " AND t.posted_on BETWEEN :start AND :end"
     where = base_where
     for value, clause in (
-        (category_id, "i.category_id=:category"),
-        (subcategory_id, "i.subcategory_id=:sub"),
-        (cost_center_id, "i.cost_center_id=:center"),
+        (category_id, "i.category_id=ANY(CAST(:category AS uuid[]))"),
+        (subcategory_id, "i.subcategory_id=ANY(CAST(:sub AS uuid[]))"),
+        (cost_center_id, "i.cost_center_id=ANY(CAST(:center AS uuid[]))"),
     ):
         if value:
             where += " AND " + clause
@@ -114,10 +118,10 @@ def get_report(
     request: Request,
     start: date | None = None,
     end: date | None = None,
-    account_id: UUID | None = None,
-    category_id: UUID | None = None,
-    subcategory_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
+    account_id: str | None = None,
+    category_id: str | None = None,
+    subcategory_id: str | None = None,
+    cost_center_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
 ):
     with request.app.state.database.connect() as connection:
@@ -283,7 +287,7 @@ def period_history(connection, organization_id, account_id=None):
 
 
 @router.get("/periods")
-def get_periods(organization_id: UUID, request: Request, account_id: UUID | None = None):
+def get_periods(organization_id: UUID, request: Request, account_id: str | None = None):
     with request.app.state.database.connect() as connection:
         return period_history(connection, organization_id, account_id)
 
@@ -318,10 +322,10 @@ def compare_periods(
     end: date,
     previous_start: date,
     previous_end: date,
-    account_id: UUID | None = None,
-    category_id: UUID | None = None,
-    subcategory_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
+    account_id: str | None = None,
+    category_id: str | None = None,
+    subcategory_id: str | None = None,
+    cost_center_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
 ):
     if not equivalent_periods(start, end, previous_start, previous_end):
@@ -376,10 +380,10 @@ def get_details(
     request: Request,
     start: date,
     end: date,
-    account_id: UUID | None = None,
-    category_id: UUID | None = None,
-    subcategory_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
+    account_id: str | None = None,
+    category_id: str | None = None,
+    subcategory_id: str | None = None,
+    cost_center_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     search: str = Query(default="", max_length=200),
     unassigned_center: bool = False,

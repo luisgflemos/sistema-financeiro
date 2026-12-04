@@ -1,3 +1,4 @@
+import { FilterSelect, filterValues } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -116,7 +117,11 @@ export function BankBalancesPage({
     rows: LedgerRow[];
     total: number;
   } | null>(null);
-  const isAll = account.startsWith("all:");
+  const isAll = account.startsWith("all:") || account.includes(",");
+  const selectedCurrency = account.startsWith("all:")
+    ? account.slice(4)
+    : (accounts.find((a) => a.account_id === filterValues(account)[0])
+        ?.currency ?? "BRL");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [query, setQuery] = useState("");
@@ -149,7 +154,9 @@ export function BankBalancesPage({
         setAccount((old) =>
           (old.startsWith("all:") &&
             result.totals.some((t) => "all:" + t.currency === old)) ||
-          result.accounts.some((a) => a.account_id === old)
+          filterValues(old).every((id) =>
+            result.accounts.some((a) => a.account_id === id),
+          )
             ? old
             : (result.accounts.find((a) => a.movements > 0)?.account_id ??
               result.accounts[0]?.account_id ??
@@ -177,15 +184,16 @@ export function BankBalancesPage({
       page: String(page),
       query: search,
       sort_by:
-        !account.startsWith("all:") && sorting.order.field === "account"
+        !isAll && sorting.order.field === "account"
           ? "date"
           : sorting.order.field,
       sort_order: sorting.order.direction,
     });
     if (start) params.set("start", start);
     if (end) params.set("end", end);
-    const all = account.startsWith("all:");
-    if (all) params.set("currency", account.slice(4));
+    const all = isAll;
+    if (all) params.set("currency", selectedCurrency);
+    if (account.includes(",")) params.set("account_ids", account);
     api<Ledger & { currency: string }>(
       base + "/" + (all ? "all" : account) + "?" + params,
       { signal: c.signal },
@@ -201,13 +209,24 @@ export function BankBalancesPage({
         if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
-  }, [base, account, start, end, page, search, sorting.order, refresh]);
+  }, [
+    base,
+    account,
+    isAll,
+    selectedCurrency,
+    start,
+    end,
+    page,
+    search,
+    sorting.order,
+    refresh,
+  ]);
   const selected =
     data?.summary.account_id === account
       ? data.summary
       : accounts.find((a) => a.account_id === account);
   const current = isAll
-    ? allData?.currency === account.slice(4)
+    ? allData?.currency === selectedCurrency
       ? allData
       : null
     : data?.summary.account_id === account
@@ -397,7 +416,7 @@ export function BankBalancesPage({
         <>
           {isAll && (
             <p className="bank-balance-note">
-              Todas as contas · {account.slice(4)}. Os saldos exibidos em cada
+              Todas as contas · {selectedCurrency}. Os saldos exibidos em cada
               linha pertencem à conta de origem. Por padrão, são exibidas
               somente as contas que compõem o total, desde sua referência de
               abertura.
@@ -538,19 +557,34 @@ export function BankBalancesPage({
                 </span>
               </div>
               <CatalogSearch value={query} onChange={setQuery} />
-              <SearchSelect
+              {totals.length > 1 && (
+                <SearchSelect
+                  ariaLabel="Moeda do extrato"
+                  value={selectedCurrency}
+                  onChange={(v) => selectAccount("all:" + v)}
+                  options={totals.map((t) => ({
+                    value: t.currency,
+                    label: t.currency,
+                  }))}
+                />
+              )}
+              <FilterSelect
                 ariaLabel="Conta do extrato bancário"
                 value={account}
                 onChange={selectAccount}
                 options={[
-                  ...totals.map((t) => ({
-                    value: "all:" + t.currency,
-                    label: "Todas as contas · " + t.currency,
-                  })),
-                  ...accounts.map((a) => ({
-                    value: a.account_id,
-                    label: a.label,
-                  })),
+                  ...totals
+                    .filter((t) => t.currency === selectedCurrency)
+                    .map((t) => ({
+                      value: "all:" + t.currency,
+                      label: "Todas as contas · " + t.currency,
+                    })),
+                  ...accounts
+                    .filter((a) => a.currency === selectedCurrency)
+                    .map((a) => ({
+                      value: a.account_id,
+                      label: a.label,
+                    })),
                 ]}
               />
             </div>
@@ -558,7 +592,9 @@ export function BankBalancesPage({
               <PeriodSelector
                 historyOrganizationId={organizationId}
                 historyRevision={refresh}
-                historyAccountId={!isAll ? account || undefined : undefined}
+                historyAccountId={
+                  account.startsWith("all:") ? undefined : account || undefined
+                }
                 start={start}
                 end={end}
                 onChange={(range) => {

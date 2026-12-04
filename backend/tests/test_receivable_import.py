@@ -124,6 +124,10 @@ def test_import_preserves_history_and_balances_without_financial_movements(catal
     assert (
         client.get(base + "/planned-entries", params={"query": "Conta Azul"}).json()["total"] == 4
     )
+    without_source = client.get(
+        base + "/planned-entries", params={"import_source": "Sem Conta Azul"}
+    )
+    assert without_source.status_code == 200 and without_source.json()["total"] == 0
     historic = client.get(
         base + "/planned-entries/" + rows["Título sintético 0"]["id"] + "/settlements"
     ).json()

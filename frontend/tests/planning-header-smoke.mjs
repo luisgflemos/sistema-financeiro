@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { allPlanningPeriods } from "./planning-test-period.mjs";
 import "./planning-period.mjs";
 import assert from "node:assert/strict";
@@ -24,6 +25,7 @@ const accounts = [];
 for (const [label, number] of [
   ["Conta Alfa", "12345"],
   ["Conta Beta", "67890"],
+  ["Conta Gama", "98765"],
 ])
   accounts.push(
     await api(base + "/bank-accounts", {
@@ -191,9 +193,9 @@ try {
   await page.getByRole("row").filter({ hasText: "Receita Novembro" }).waitFor();
   await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
   await page.getByLabel("Precisão do Valor", { exact: true }).click();
-  await page
-    .getByRole("option", { name: "Valores Estimados", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Valores Estimados", exact: true }),
+  );
   await page
     .getByRole("row")
     .filter({ hasText: "Receita Novembro" })
@@ -208,24 +210,30 @@ try {
     fullPage: true,
   });
   await page.getByLabel("Precisão do Valor", { exact: true }).click();
-  await page
-    .getByRole("option", { name: "Valores Corretos", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Valores Corretos", exact: true }),
+  );
   await page
     .getByRole("row")
     .filter({ hasText: "Despesa Novembro" })
     .waitFor({ state: "hidden" });
   await page.getByRole("row").filter({ hasText: "Receita Novembro" }).waitFor();
   await page.getByLabel("Precisão do Valor", { exact: true }).click();
-  await page.getByRole("option", { name: "Todos", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Todos", exact: true }),
+  );
   await page.getByLabel("Natureza dos lançamentos", { exact: true }).click();
-  await page.getByRole("option", { name: "Receitas", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Receitas", exact: true }),
+  );
   await page
     .getByRole("row")
     .filter({ hasText: "Despesa Novembro" })
     .waitFor({ state: "hidden" });
   await page.getByLabel("Conta Bancária", { exact: true }).click();
-  await page.getByRole("option", { name: "Conta Beta", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Conta Beta", exact: true }),
+  );
   await page
     .getByText("Nenhum lançamento encontrado", { exact: true })
     .waitFor();
@@ -234,6 +242,60 @@ try {
     .click();
   await allPlanningPeriods(page);
   await page.getByRole("row").filter({ hasText: "Receita Janeiro" }).waitFor();
+  await page.getByLabel("Conta Bancária", { exact: true }).click();
+  let filterPopup = page.locator(".multi-filter-popup");
+  await filterPopup
+    .getByRole("button", { name: "Limpar seleção", exact: true })
+    .click();
+  assert.equal(
+    await filterPopup
+      .getByRole("button", { name: "Aplicar", exact: true })
+      .isDisabled(),
+    true,
+  );
+  await filterPopup
+    .getByRole("option", { name: "Conta Alfa", exact: true })
+    .click();
+  await filterPopup
+    .getByRole("option", { name: "Conta Beta", exact: true })
+    .click();
+  await page.screenshot({
+    path: "import-layout-multiple-filters-desktop.png",
+    fullPage: true,
+  });
+  const appliedSelection = page.waitForResponse(
+    (r) =>
+      r.url().includes("planned-entries?") &&
+      r
+        .url()
+        .includes(encodeURIComponent(accounts[0].id + "," + accounts[1].id)),
+  );
+  await filterPopup
+    .getByRole("button", { name: "Aplicar", exact: true })
+    .click();
+  assert.equal((await appliedSelection).status(), 200);
+  assert.equal(
+    await page.getByLabel("Conta Bancária", { exact: true }).inputValue(),
+    "2 selecionados",
+  );
+  await page.getByLabel("Conta Bancária", { exact: true }).click();
+  await filterPopup
+    .getByRole("button", { name: "Selecionar todos", exact: true })
+    .click();
+  await filterPopup
+    .getByRole("button", { name: "Cancelar", exact: true })
+    .click();
+  assert.equal(
+    await page.getByLabel("Conta Bancária", { exact: true }).inputValue(),
+    "2 selecionados",
+  );
+  await page.getByLabel("Conta Bancária", { exact: true }).click();
+  await filterPopup
+    .getByRole("button", { name: "Selecionar todos", exact: true })
+    .click();
+  await filterPopup
+    .getByRole("button", { name: "Aplicar", exact: true })
+    .click();
   await page.getByRole("button", { name: "Vencem Hoje", exact: false }).click();
   await page.getByRole("row").filter({ hasText: "Vence Hoje" }).waitFor();
   await page
@@ -314,7 +376,9 @@ try {
   assert.equal(await lossRows.locator(".planning-state-loss").count(), 3);
   await page.getByRole("button", { name: "Mais Filtros", exact: true }).click();
   await page.getByLabel("Situação dos lançamentos", { exact: true }).click();
-  await page.getByRole("option", { name: "Perda", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Perda", exact: true }),
+  );
   await page.getByText("3 registros", { exact: true }).waitFor();
   await page.screenshot({
     path: "import-layout-loss-grid.png",

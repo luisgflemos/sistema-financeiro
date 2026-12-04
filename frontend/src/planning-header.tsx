@@ -1,6 +1,7 @@
+import { SearchSelect } from "./search-select";
+import { FilterSelect, filterIncludes } from "./filter-select";
 import { useState } from "react";
 import { SlidersHorizontal, RotateCcw } from "lucide-react";
-import { SearchSelect } from "./search-select";
 import { CatalogSearch } from "./catalog-search";
 import { brl } from "./currency";
 import { PlanningPeriodPicker, type PlanningPeriod } from "./planning-period";
@@ -71,7 +72,7 @@ export function PlanningHeader({
         (r) =>
           key !== "subcategories" ||
           !filters.category_id ||
-          r.category_id === filters.category_id,
+          filterIncludes(filters.category_id, r.category_id),
       )
       .map((r) => ({
         value: r.id,
@@ -85,17 +86,21 @@ export function PlanningHeader({
     value: string,
     options: { value: string; label: string }[],
     onChange: (v: string) => void,
-  ) => (
-    <div className="planning-header-field">
-      <label>{label}</label>
-      <SearchSelect
-        ariaLabel={label}
-        value={value}
-        options={options}
-        onChange={onChange}
-      />
-    </div>
-  );
+  ) => {
+    const FilterControl =
+      label === "Data do Período" ? SearchSelect : FilterSelect;
+    return (
+      <div className="planning-header-field">
+        <label>{label}</label>
+        <FilterControl
+          ariaLabel={label}
+          value={value}
+          options={options}
+          onChange={onChange}
+        />
+      </div>
+    );
+  };
   const titles = [
     { key: "overdue", label: "Vencidos", state: "overdue" },
     { key: "due_today", label: "Vencem Hoje", state: "due_today" },
@@ -219,6 +224,7 @@ export function PlanningHeader({
             [
               { value: "", label: "Todas" },
               { value: "Conta Azul", label: "Conta Azul" },
+              { value: "Sem Conta Azul", label: "Sem Conta Azul" },
             ],
             (v) => onFilters({ ...filters, import_source: v }),
           )}

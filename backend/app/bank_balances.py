@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.catalog import lock_organization
+from app.filter_selection import ids
 from app.planning import audit
 from app.statements import actor
 
@@ -365,6 +366,7 @@ def overview(organization_id: UUID, request: Request):
 def consolidated_ledger(
     organization_id: UUID,
     request: Request,
+    account_ids: str | None = None,
     currency: str = Query(default="BRL", min_length=3, max_length=3),
     start: date | None = None,
     end: date | None = None,
@@ -386,6 +388,11 @@ def consolidated_ledger(
         ):
             raise HTTPException(404, "Organização não encontrada.")
         accounts = account_data(connection, organization_id)
+        selected = ids(account_ids)
+        if selected:
+            accounts = [a for a in accounts if a["id"] in selected and a["currency"] == currency]
+            if len(accounts) != len(selected):
+                raise HTTPException(422, "Selecione contas da organização e da mesma moeda.")
         movements, events = data(connection, organization_id)
         rows = []
         for account in accounts:

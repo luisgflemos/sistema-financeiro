@@ -1,3 +1,4 @@
+import { FilterSelect, filterIncludes } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { AllocationMovementDetails } from "./allocation-movement-details";
 import { useEffect, useState } from "react";
@@ -709,7 +710,7 @@ export function TransactionsPage({
                 Movimento
               </label>
             )}
-            <SearchSelect
+            <FilterSelect
               id="transaction-state"
               ariaLabel={mode === "history" ? "Movimento" : undefined}
               value={state}
@@ -724,7 +725,7 @@ export function TransactionsPage({
         <div className="transaction-filters">
           <div>
             <label htmlFor="transaction-account">Conta bancária</label>
-            <SearchSelect
+            <FilterSelect
               id="transaction-account"
               value={account}
               options={[
@@ -742,7 +743,7 @@ export function TransactionsPage({
               <label htmlFor="history-filter-cost-centers">
                 Centro de Custos
               </label>
-              <SearchSelect
+              <FilterSelect
                 id="history-filter-cost-centers"
                 value={costCenterFilter}
                 options={[
@@ -758,7 +759,7 @@ export function TransactionsPage({
           ) : (
             <div className="statement-filter">
               <label htmlFor="transaction-statement">Extrato</label>
-              <SearchSelect
+              <FilterSelect
                 id="transaction-statement"
                 value={statementId}
                 options={[
@@ -791,7 +792,7 @@ export function TransactionsPage({
             <label htmlFor="transaction-direction">
               {mode === "history" ? "Natureza" : "Movimento"}
             </label>
-            <SearchSelect
+            <FilterSelect
               id="transaction-direction"
               value={direction}
               options={[
@@ -835,7 +836,7 @@ export function TransactionsPage({
                 <label htmlFor={"history-filter-" + filter.key}>
                   {filter.label}
                 </label>
-                <SearchSelect
+                <FilterSelect
                   id={"history-filter-" + filter.key}
                   value={filter.value}
                   options={[
@@ -845,7 +846,7 @@ export function TransactionsPage({
                         (row) =>
                           filter.key !== "subcategories" ||
                           !categoryFilter ||
-                          row.category_id === categoryFilter,
+                          filterIncludes(categoryFilter, row.category_id),
                       )
                       .map((row) => ({
                         value: row.id,

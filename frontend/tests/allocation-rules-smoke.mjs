@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -85,7 +86,9 @@ try {
   });
   async function choose(label, option) {
     await modal.getByLabel(label, { exact: true }).click();
-    await modal.getByRole("option", { name: option, exact: true }).click();
+    await selectSingleOption(
+      modal.getByRole("option", { name: option, exact: true }),
+    );
   }
   await choose("Centro de Custos de Origem", "Compartilhado Matriz");
   const sourceBox = await modal

@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -90,9 +91,9 @@ try {
   }
   async function neutral() {
     await page.getByLabel("Tratamento do movimento", { exact: true }).click();
-    await page
-      .getByRole("option", { name: "Processos Automáticos", exact: true })
-      .click();
+    await selectSingleOption(
+      page.getByRole("option", { name: "Processos Automáticos", exact: true }),
+    );
   }
   async function next(description) {
     await page
@@ -135,9 +136,9 @@ try {
     1,
   );
   await page.locator("#transaction-state").click();
-  await page
-    .getByRole("option", { name: "Todos os movimentos", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Todos os movimentos", exact: true }),
+  );
   await page
     .getByRole("button", {
       name: "Ordenar por Histórico do Banco: decrescente",

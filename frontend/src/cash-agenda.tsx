@@ -1,3 +1,4 @@
+import { FilterSelect } from "./filter-select";
 import { useReportFullView } from "./report-full-view";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
@@ -195,7 +196,7 @@ export function CashPreparation({
             </label>
             <label className="cash-prep-direction">
               Natureza
-              <SearchSelect
+              <FilterSelect
                 ariaLabel="Natureza dos títulos"
                 value={direction}
                 options={[
@@ -829,7 +830,7 @@ export function CashAgenda({
               { value: "center", label: "Centro de Custos primeiro" },
             ]}
           />
-          <SearchSelect
+          <FilterSelect
             ariaLabel="Origem da previsão"
             value={origin}
             onChange={setOrigin}

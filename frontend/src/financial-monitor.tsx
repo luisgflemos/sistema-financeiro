@@ -1,3 +1,4 @@
+import { FilterSelect, filterIncludes } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
@@ -751,7 +752,7 @@ export function FinancialMonitor({
         ).map(([key, label, table]) => (
           <div className="field" key={key}>
             <label htmlFor={"monitor-" + key}>{label}</label>
-            <SearchSelect
+            <FilterSelect
               id={"monitor-" + key}
               value={filters[key] ?? ""}
               ariaLabel={label}
@@ -763,7 +764,7 @@ export function FinancialMonitor({
                     (c) =>
                       key !== "subcategory_id" ||
                       !filters.category_id ||
-                      c.category_id === filters.category_id,
+                      filterIncludes(filters.category_id, c.category_id),
                   )
                   .map((c) => ({ value: c.id, label: c.name })),
               ]}
@@ -985,7 +986,7 @@ export function FinancialMonitor({
                   }}
                 />
               </label>
-              <SearchSelect
+              <FilterSelect
                 ariaLabel="Tipo de movimento realizado"
                 value={filters.direction ?? ""}
                 onChange={(v) => change("direction", v)}

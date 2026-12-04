@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
@@ -165,7 +166,9 @@ try {
       exact: true,
     })
     .fill("Teste");
-  await page.getByRole("option", { name: "Grupo Teste", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Grupo Teste", exact: true }),
+  );
   await page.screenshot({
     path: "import-layout-customer-group-identification.png",
     fullPage: true,
@@ -187,9 +190,9 @@ try {
       exact: true,
     })
     .fill("Premium");
-  await page
-    .getByRole("option", { name: "Cliente Premium", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Cliente Premium", exact: true }),
+  );
   assert.equal(
     await tx
       .getByRole("combobox", {

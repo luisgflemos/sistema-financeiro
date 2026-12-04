@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
@@ -149,12 +150,12 @@ try {
     .getByRole("button", { name: "Importar Base Histórica", exact: true })
     .click();
   await modal.getByLabel("Tipo de carga", { exact: true }).fill("Acrescentar");
-  await page
-    .getByRole("option", {
+  await selectSingleOption(
+    page.getByRole("option", {
       name: "Acrescentar período ao histórico",
       exact: true,
-    })
-    .click();
+    }),
+  );
   await modal
     .getByLabel("Planilha histórica XLSX", { exact: true })
     .setInputFiles({

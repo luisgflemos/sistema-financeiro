@@ -1,3 +1,4 @@
+import { FilterSelect, filterValues } from "./filter-select";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { SearchSelect } from "./search-select";
@@ -330,12 +331,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
     (p) =>
       (!patternKind || p.direction === patternKind) &&
       (flowStatus === "all" ||
-        (flowStatus === "outside" && Number(p.date_pending) > 0) ||
-        (flowStatus === "included" && Number(p.projected) > 0) ||
-        (flowStatus === "excluded" && p.excluded)),
+        (filterValues(flowStatus).includes("outside") &&
+          Number(p.date_pending) > 0) ||
+        (filterValues(flowStatus).includes("included") &&
+          Number(p.projected) > 0) ||
+        (filterValues(flowStatus).includes("excluded") && p.excluded)),
   );
   const outside = (
-    flowStatus === "included" || flowStatus === "excluded"
+    !filterValues(flowStatus).some((v) => v === "all" || v === "outside")
       ? []
       : (data?.patterns ?? [])
   ).filter(
@@ -434,7 +437,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
         ).map(([key, label, table]) => (
           <div className="field" key={key}>
             <label htmlFor={"cash-" + key}>{label}</label>
-            <SearchSelect
+            <FilterSelect
               id={"cash-" + key}
               value={filters[key] ?? ""}
               onChange={(v) => change(key, v)}
@@ -644,7 +647,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                   ))}
                 </div>
                 <div className="cash-suggestion-kind">
-                  <SearchSelect
+                  <FilterSelect
                     ariaLabel="Situação das sugestões"
                     value={flowStatus}
                     onChange={(v) => {
@@ -669,7 +672,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                   {outside.length > 0 && <span>({outside.length})</span>}
                 </button>
                 <div className="cash-suggestion-kind">
-                  <SearchSelect
+                  <FilterSelect
                     ariaLabel="Tipo de sugestão"
                     value={patternKind}
                     onChange={(v) => {

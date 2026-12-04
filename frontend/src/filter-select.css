@@ -1,0 +1,112 @@
+.multi-filter {
+  position: relative;
+  min-width: 0;
+}
+.multi-filter:has([aria-expanded="true"]) {
+  z-index: 60;
+}
+.multi-filter-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 400;
+  background: white;
+  min-height: 40px;
+  text-align: left;
+}
+.multi-filter-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multi-filter-popup {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: min(320px, 88vw);
+  width: max(100%, 280px);
+  max-width: 88vw;
+  padding: 10px;
+  border: 1px solid #b8c9dd;
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 8px 26px #0d234333;
+  color: var(--ink);
+  z-index: 70;
+}
+.multi-filter-up {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+.multi-filter-popup > input {
+  width: 100%;
+  min-width: 0;
+}
+.multi-filter-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.multi-filter-tools button {
+  font-size: 12px;
+  padding: 5px;
+  border: 0;
+  color: #007b45;
+}
+.multi-filter-list {
+  max-height: min(240px, 35vh);
+  overflow: auto;
+}
+.multi-filter-list button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+  min-height: 40px;
+  font-weight: 400;
+  padding: 8px;
+  background: white;
+}
+.multi-filter-list button[aria-selected="true"] {
+  background: #e5f5ed;
+}
+.multi-filter-list input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  pointer-events: none;
+  accent-color: #13834e;
+}
+.multi-filter-list span {
+  overflow-wrap: anywhere;
+}
+.multi-filter-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid #dde5ed;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.multi-filter-footer small {
+  margin-right: auto;
+  font-size: 11px;
+}
+.multi-filter-footer button {
+  font-size: 12px;
+  padding: 7px 9px;
+}
+@media (max-width: 600px) {
+  .multi-filter-popup {
+    min-width: 260px;
+    left: auto;
+    right: 0;
+  }
+}

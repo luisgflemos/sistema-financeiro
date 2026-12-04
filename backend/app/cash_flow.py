@@ -19,6 +19,7 @@ from app.cash_policy import revised_projection
 from app.cash_summary import summarize
 from app.catalog import lock_organization
 from app.collection_diary import append_follow_up
+from app.filter_selection import includes, values
 from app.history_context import load_history
 from app.planning import SUMMARY, NewEntry, audit, occurrence_date, present, validate_fields
 from app.statements import actor
@@ -31,9 +32,9 @@ class CashFilters(BaseModel):
     start: date | None = None
     end: date | None = None
     as_of: date | None = None
-    account_id: UUID | None = None
-    cost_center_id: UUID | None = None
-    category_id: UUID | None = None
+    account_id: str | UUID | None = None
+    cost_center_id: str | UUID | None = None
+    category_id: str | UUID | None = None
     scenario: Literal["base", "conservative", "optimistic"] = "base"
     focus_key: str | None = Field(default=None, max_length=64)
     focus_category: str | None = Field(default=None, max_length=200)
@@ -44,7 +45,7 @@ class CashFilters(BaseModel):
 
 def matches(row, filters):
     return all(
-        not getattr(filters, k) or str(row.get(k)) == str(getattr(filters, k))
+        includes(getattr(filters, k), row.get(k))
         for k in ("account_id", "cost_center_id", "category_id")
     )
 
@@ -88,7 +89,9 @@ def report(connection, org, filters, proposed_rule=None):
         ("category_id", "categories"),
     ):
         identifier = getattr(filters, field)
-        if identifier and not any(str(r["id"]) == str(identifier) for r in names[table]):
+        if identifier and not set(values(identifier)).issubset(
+            {str(r["id"]) for r in names[table]}
+        ):
             raise HTTPException(422, "Selecione filtros desta organização.")
     accounts = [a for a in account_data(connection, org) if a["currency"] == "BRL"]
     history = load_history(connection, org)
@@ -221,9 +224,7 @@ def report(connection, org, filters, proposed_rule=None):
             "party_name": lookups["parties"].get(str(row.get("party_id"))),
         }
 
-    selected_accounts = [
-        a for a in accounts if not filters.account_id or a["id"] == filters.account_id
-    ]
+    selected_accounts = [a for a in accounts if includes(filters.account_id, a["id"])]
     movements, events = bank_data(connection, org)
     positions = []
     start_balance = ZERO
@@ -506,9 +507,9 @@ def get_report(
     start: date | None = None,
     end: date | None = None,
     as_of: date | None = None,
-    account_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
-    category_id: UUID | None = None,
+    account_id: str | None = None,
+    cost_center_id: str | None = None,
+    category_id: str | None = None,
     scenario: Literal["base", "conservative", "optimistic"] = "base",
 ):
     filters = CashFilters(

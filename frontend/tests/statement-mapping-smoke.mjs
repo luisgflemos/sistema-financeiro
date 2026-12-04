@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -62,7 +63,9 @@ try {
   });
   await mapper.waitFor();
   await mapper.getByLabel("Conta bancária", { exact: true }).click();
-  await page.getByRole("option", { name: /Conta sintética mapeada/ }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: /Conta sintética mapeada/ }),
+  );
   await page.getByRole("listbox").waitFor({ state: "hidden" });
   await page
     .getByRole("button", { name: "Conferir dados mapeados", exact: true })

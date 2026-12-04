@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -179,21 +180,21 @@ try {
   await page
     .getByRole("combobox", { name: "Classificação", exact: true })
     .fill("Despesas Estruturais");
-  await page
-    .getByRole("option", {
+  await selectSingleOption(
+    page.getByRole("option", {
       name: "Despesas Estruturais Sintéticas",
       exact: true,
-    })
-    .click();
+    }),
+  );
   await page
     .getByRole("heading", { name: "Realizado por Mês", exact: true })
     .waitFor();
   await page
     .getByRole("combobox", { name: "Subclassificação", exact: true })
     .fill("Água");
-  await page
-    .getByRole("option", { name: "Água Sintética", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Água Sintética", exact: true }),
+  );
   await selectPeriod(page, "2026-02-01", "2026-02-28");
   await page.getByText("1 movimentos na seleção", { exact: true }).waitFor();
   assert.match(await table.locator("tfoot").innerText(), /-R\$\s+500,00/);
@@ -227,7 +228,9 @@ try {
   await page
     .getByRole("combobox", { name: "Tipo de movimento realizado", exact: true })
     .fill("Receitas");
-  await page.getByRole("option", { name: "Receitas", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Receitas", exact: true }),
+  );
   await page
     .getByText("Nenhum movimento identificado nesta seleção.", { exact: true })
     .waitFor();

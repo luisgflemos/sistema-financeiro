@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.catalog import lock_organization
+from app.filter_selection import choices, ids
 from app.statements import actor
 from app.transactions import (
     Identification,
@@ -453,25 +454,11 @@ def planning_overview(rows):
 def listing(
     organization_id: UUID,
     request: Request,
-    state: Literal[
-        "all",
-        "active",
-        "operational",
-        "open",
-        "partial",
-        "realized",
-        "cancelled",
-        "upcoming",
-        "overdue",
-        "paid",
-        "due_today",
-        "with_payments",
-        "loss",
-    ] = "all",
+    state: str = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     estimated_value: bool | None = None,
     query: str = Query(default="", max_length=200),
-    import_source: Literal["Conta Azul"] | None = None,
+    import_source: Literal["Conta Azul", "Sem Conta Azul"] | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=100, ge=1, le=500),
     sort_by: Literal[
@@ -482,11 +469,11 @@ def listing(
     start: date | None = None,
     end: date | None = None,
     date_basis: Literal["due_on", "expected_on"] = "due_on",
-    account_id: UUID | None = None,
-    category_id: UUID | None = None,
-    subcategory_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
-    party_id: UUID | None = None,
+    account_id: str | None = None,
+    category_id: str | None = None,
+    subcategory_id: str | None = None,
+    cost_center_id: str | None = None,
+    party_id: str | None = None,
 ):
     with request.app.state.database.connect() as connection:
         if not connection.scalar(
@@ -495,23 +482,37 @@ def listing(
             raise HTTPException(404, "Organização não encontrada.")
         if start and end and start > end:
             raise HTTPException(422, "A data inicial deve vir antes da data final.")
-        for value, table in (
-            (account_id, "bank_accounts"),
-            (category_id, "categories"),
-            (cost_center_id, "cost_centers"),
-            (party_id, "parties"),
+        selected = {
+            key: ids(value)
+            for key, value in (
+                ("account", account_id),
+                ("category", category_id),
+                ("sub", subcategory_id),
+                ("center", cost_center_id),
+                ("party", party_id),
+            )
+        }
+        for key, table in (
+            ("account", "bank_accounts"),
+            ("category", "categories"),
+            ("center", "cost_centers"),
+            ("party", "parties"),
         ):
-            if value and not connection.scalar(
-                text(f"SELECT 1 FROM {table} WHERE id=:id AND organization_id=:org"),
-                {"id": value, "org": organization_id},
-            ):
+            if selected[key] and connection.scalar(
+                text(
+                    f"SELECT count(*) FROM {table} WHERE id=ANY(CAST(:ids AS uuid[])) AND organization_id=:org"
+                ),
+                {"ids": selected[key], "org": organization_id},
+            ) != len(selected[key]):
                 raise HTTPException(422, "Selecione filtros desta organização.")
-        if subcategory_id and not connection.scalar(
+        if selected["sub"] and connection.scalar(
             text(
-                "SELECT 1 FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=:id AND c.organization_id=:org AND (CAST(:category AS uuid) IS NULL OR c.id=:category)"
+                "SELECT count(*) FROM subcategories s JOIN categories c ON c.id=s.category_id "
+                "WHERE s.id=ANY(CAST(:ids AS uuid[])) AND c.organization_id=:org "
+                "AND (CAST(:categories AS uuid[]) IS NULL OR c.id=ANY(CAST(:categories AS uuid[])))"
             ),
-            {"id": subcategory_id, "org": organization_id, "category": category_id},
-        ):
+            {"ids": selected["sub"], "categories": selected["category"], "org": organization_id},
+        ) != len(selected["sub"]):
             raise HTTPException(
                 422, "A subclassificação deve pertencer à classificação e à organização."
             )
@@ -520,7 +521,9 @@ def listing(
             SUMMARY
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
-        if import_source:
+        if import_source == "Sem Conta Azul":
+            sql += " AND h.entry_id IS NULL"
+        elif import_source:
             sql += " AND h.source=:import_source"
             params["import_source"] = import_source
         date_column = "e.due_on" if date_basis == "due_on" else "COALESCE(d.expected_on,e.due_on)"
@@ -530,11 +533,11 @@ def listing(
         for value, clause, key in (
             (start, date_column + ">=:start", "start"),
             (end, date_column + "<=:end", "end"),
-            (account_id, "e.account_id=:account", "account"),
-            (category_id, "e.category_id=:category", "category"),
-            (subcategory_id, "e.subcategory_id=:sub", "sub"),
-            (cost_center_id, "e.cost_center_id=:center", "center"),
-            (party_id, "e.party_id=:party", "party"),
+            (selected["account"], "e.account_id=ANY(CAST(:account AS uuid[]))", "account"),
+            (selected["category"], "e.category_id=ANY(CAST(:category AS uuid[]))", "category"),
+            (selected["sub"], "e.subcategory_id=ANY(CAST(:sub AS uuid[]))", "sub"),
+            (selected["center"], "e.cost_center_id=ANY(CAST(:center AS uuid[]))", "center"),
+            (selected["party"], "e.party_id=ANY(CAST(:party AS uuid[]))", "party"),
         ):
             if value is not None:
                 sql += " AND " + clause
@@ -551,22 +554,45 @@ def listing(
         ]
         overview = planning_overview(rows)
         today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-        if state == "due_today":
-            rows = [r for r in rows if r["state"] in ("open", "partial") and r["due_on"] == today]
-        elif state == "with_payments":
-            rows = [r for r in rows if r["state"] != "cancelled" and Decimal(r["paid"]) > 0]
-        elif state == "upcoming":
-            rows = [r for r in rows if r["state"] in ("open", "partial") and r["due_on"] > today]
-        elif state == "active":
-            rows = [row for row in rows if row["state"] != "cancelled"]
-        elif state == "operational":
-            rows = [row for row in rows if row["state"] not in ("cancelled", "loss")]
-        elif state == "open":
-            rows = [row for row in rows if row["state"] in ("open", "partial")]
-        elif state in ("upcoming", "overdue", "paid"):
-            rows = [row for row in rows if row["situation"] == state]
-        elif state != "all":
-            rows = [row for row in rows if row["state"] == state]
+        states = choices(
+            state,
+            {
+                "all",
+                "active",
+                "operational",
+                "open",
+                "partial",
+                "realized",
+                "cancelled",
+                "upcoming",
+                "overdue",
+                "paid",
+                "due_today",
+                "with_payments",
+                "loss",
+            },
+        )
+
+        def state_matches(row, selected_state):
+            if selected_state == "all":
+                return True
+            if selected_state == "active":
+                return row["state"] != "cancelled"
+            if selected_state == "operational":
+                return row["state"] not in ("cancelled", "loss")
+            if selected_state == "open":
+                return row["state"] in ("open", "partial")
+            if selected_state == "due_today":
+                return row["state"] in ("open", "partial") and row["due_on"] == today
+            if selected_state == "with_payments":
+                return row["state"] != "cancelled" and Decimal(row["paid"]) > 0
+            if selected_state == "upcoming":
+                return row["state"] in ("open", "partial") and row["due_on"] > today
+            if selected_state in ("overdue", "paid"):
+                return row["situation"] == selected_state
+            return row["state"] == selected_state
+
+        rows = [row for row in rows if any(state_matches(row, item) for item in states)]
         situation_labels = {
             "upcoming": "A vencer",
             "overdue": "Vencido",

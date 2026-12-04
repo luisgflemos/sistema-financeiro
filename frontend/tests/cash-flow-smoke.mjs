@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -81,12 +82,16 @@ try {
   await page
     .getByRole("combobox", { name: "Cenário", exact: true })
     .fill("Pessimista");
-  await page.getByRole("option", { name: "Pessimista", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Pessimista", exact: true }),
+  );
   await page.locator("details.cash-suggestions > summary").waitFor();
   await page
     .getByRole("combobox", { name: "Cenário", exact: true })
     .fill("Realista");
-  await page.getByRole("option", { name: "Realista", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Realista", exact: true }),
+  );
   await page.locator("details.cash-suggestions > summary").waitFor();
   await page.screenshot({
     path: "import-layout-cash-flow-desktop.png",
@@ -257,7 +262,9 @@ try {
   await dialog
     .getByRole("combobox", { name: "Recorrência da projeção", exact: true })
     .fill("Mensal");
-  await page.getByRole("option", { name: "Mensal", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Mensal", exact: true }),
+  );
   await dialog.getByLabel("Quantidade de meses", { exact: true }).fill("3");
   await page.screenshot({
     path: "import-layout-cash-flow-convert.png",
@@ -320,10 +327,14 @@ try {
     exact: true,
   });
   await nature.fill("Créditos");
-  await page.getByRole("option", { name: "Créditos", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Créditos", exact: true }),
+  );
   assert.equal(await dialog.locator("tbody tr").count(), 0);
   await nature.fill("Débitos");
-  await page.getByRole("option", { name: "Débitos", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Débitos", exact: true }),
+  );
   assert.equal(await dialog.locator("tbody tr").count(), 1);
   await dialog
     .getByRole("checkbox", {
@@ -332,9 +343,9 @@ try {
     })
     .check();
   await nature.fill("Créditos e débitos");
-  await page
-    .getByRole("option", { name: "Créditos e débitos", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Créditos e débitos", exact: true }),
+  );
   assert.equal(await dialog.locator("tbody tr").count(), 1);
   assert.equal(
     await dialog
@@ -432,7 +443,9 @@ try {
   await page
     .getByRole("combobox", { name: "Agrupar fluxo", exact: true })
     .fill("Diário");
-  await page.getByRole("option", { name: "Diário", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Diário", exact: true }),
+  );
   assert.equal(
     await page.locator("details.cash-monthly").getAttribute("open"),
     null,

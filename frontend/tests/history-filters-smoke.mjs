@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 const endpoint = "http://127.0.0.1:8000";
@@ -160,7 +161,9 @@ try {
   });
   async function select(label, search, option, total) {
     await page.getByRole("combobox", { name: label, exact: true }).fill(search);
-    await page.getByRole("option", { name: option, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: option, exact: true }),
+    );
     await page.getByText(`${total} resultados`, { exact: true }).waitFor();
   }
   await select("Classificação", "serv", category.name, 2);

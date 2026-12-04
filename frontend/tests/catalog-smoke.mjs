@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -52,13 +53,13 @@ try {
     "CPF/CNPJ do titular": "12.345.678/0001-00",
   });
   await page.getByLabel("Banco", { exact: true }).fill("brasil");
-  await page
-    .getByRole("option", { name: "001 — BCO DO BRASIL S.A.", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "001 — BCO DO BRASIL S.A.", exact: true }),
+  );
   await page.getByLabel("Moeda", { exact: true }).fill("brasileiro");
-  await page
-    .getByRole("option", { name: "BRL — Real brasileiro", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "BRL — Real brasileiro", exact: true }),
+  );
   await save();
   await page.getByRole("row", { name: /Conta sintética CTA-\d+/ }).waitFor();
   const bankSearchX = (
@@ -79,7 +80,9 @@ try {
   await page.getByRole("switch", { name: "Cadastro ativo" }).click();
   await save();
   await page.getByLabel("Filtrar por situação").fill("Ativos");
-  await page.getByRole("option", { name: "Ativos", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Ativos", exact: true }),
+  );
   await page.getByText("Nenhum resultado").waitFor();
 
   const menu = page.getByRole("navigation", { name: "Menu principal" });
@@ -143,7 +146,9 @@ try {
     .click();
   await fill({ Nome: "Receitas de teste" });
   await page.getByLabel("Natureza", { exact: true }).fill("Receita");
-  await page.getByRole("option", { name: "Receita", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Receita", exact: true }),
+  );
   await save();
   await page.getByRole("button", { name: /^Receitas de teste/ }).click();
   const sub = page.getByRole("region", {
@@ -194,7 +199,9 @@ try {
   await fill({ Nome: "Unidade de teste" });
   const parents = page.getByLabel("Centro superior", { exact: true });
   await parents.fill("Sede de teste");
-  await page.getByRole("option", { name: /CC-\d+ · Sede de teste/ }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: /CC-\d+ · Sede de teste/ }),
+  );
   await save();
 
   await page
@@ -218,7 +225,9 @@ try {
     "E-mail": "teste@example.test",
   });
   await page.getByLabel("Tipo", { exact: true }).fill("Fornecedor");
-  await page.getByRole("option", { name: "Fornecedor", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Fornecedor", exact: true }),
+  );
   await save();
 
   await page.getByRole("button", { name: "Importar", exact: true }).click();
@@ -282,18 +291,18 @@ try {
     "absolute",
   );
   await page.getByLabel("Tipo *", { exact: true }).fill("valor fixo");
-  await page
-    .getByRole("option", { name: "Importar com valor fixo", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Importar com valor fixo", exact: true }),
+  );
   await page.getByLabel("Ativo", { exact: true }).fill("valor fixo");
-  await page
-    .getByRole("option", { name: "Importar com valor fixo", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Importar com valor fixo", exact: true }),
+  );
   await page.getByText("Precisa da sua escolha", { exact: true }).waitFor();
   await page.getByLabel("Telefone", { exact: true }).fill("TEL. COMERCIAL");
-  await page
-    .getByRole("option", { name: "3 · TEL. COMERCIAL", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "3 · TEL. COMERCIAL", exact: true }),
+  );
   await page.screenshot({ path: "import-layout-mapping.png", fullPage: true });
   await page
     .getByRole("button", { name: "Validar importação", exact: true })
@@ -319,12 +328,14 @@ try {
     0,
   );
   await page.getByLabel("Filtrar por situação").fill("Inativos");
-  await page.getByRole("option", { name: "Inativos", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Inativos", exact: true }),
+  );
   await page.getByText("Nenhum resultado", { exact: true }).waitFor();
   await page.getByLabel("Filtrar por situação").fill("Todas");
-  await page
-    .getByRole("option", { name: "Todas as situações", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Todas as situações", exact: true }),
+  );
   await page.getByRole("button", { name: "Limpar pesquisa" }).click();
 
   await page.getByRole("button", { name: "Importar", exact: true }).click();

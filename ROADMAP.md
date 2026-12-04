@@ -71,7 +71,6 @@
 
 > Leia AGENTS.md, PRD.md, REGRAS_NEGOCIO.md, BANCO_DADOS.md e ROADMAP.md. Inicialize a base do projeto (frontend React/TypeScript, API FastAPI, PostgreSQL e migrações), crie cadastros fundamentais e fluxo de importação de extratos com prévia, preservação do bruto e idempotência. Não implemente automações de alto risco nem invente layouts bancários. Crie testes e demonstre um fluxo local funcional com dados sintéticos. Registre escolhas e itens pendentes.
 
-
 ### Correção multibanco — dezembro/2026
 
 - Adaptador Bradesco Net Empresa XLSX/CSV, com saldos, totais e seções repetidas conferidos.
@@ -79,11 +78,9 @@
 - Ordem original crescente/decrescente preservada no cálculo do saldo; datas escolhidas antes da deduplicação.
 - Testes usam apenas arquivos sintéticos.
 
-
 ### Critérios de Rateio — implementação de dezembro/2026
 
 Cadastro no Gerencial com origem e destinos livres, classificação inteira ou subclasse, divisão igual, percentuais explicados ou bases históricas de receitas/despesas/classificações. Simulação, confirmação idempotente, snapshots, reversão e linha Rateio roxa na DRE. Arquivo bancário e saldos originais preservados.
-
 
 ### Cabeçalho de Lançamentos
 
@@ -127,11 +124,4 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 
 - Salvar e próximo respeita a ordem completa da seleção atual, sem retornar aos pendentes anteriores, inclusive entre páginas; ao terminar, encerra a sequência.
 
-- Histórico: Centro de Custos ocupa o lugar do filtro Extrato; Data, Conta, Histórico, Classificação e Subclassificação em colunas próprias, com Valor centralizado e situação chamada Movimento. Natureza distingue créditos/débitos; Pendentes de identificação mantém a nomenclatura aprovada.
-
-- Preparar Datas do Fluxo: filtro pesquisável de créditos/débitos, combinado com pesquisa e pendências, limpando a seleção ao trocar a natureza.
-
-- Carteira Conta Azul: prévia, vínculo a clientes existentes, títulos quitados/perdidos/em aberto, histórico recebido sem criar movimentos bancários, filtro por origem e conferência imutável da carga (decisão 0058).
-
-- Grupos de Clientes: nomes à esquerda; cabeçalho e quantidade centralizados.
-- Total do Período na carteira passa a somar recebido/pago e saldo aberto, preservando recebimentos anteriores às perdas. Filtro explícito Sem cancelados e perdas (decisão 0059).
+- Seleção múltipla nos filtros de consulta com união por campo, Aplicar explícito e origem Sem Conta Azul; consultas completas antes da paginação (0060).

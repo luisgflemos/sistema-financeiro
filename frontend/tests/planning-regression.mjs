@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -77,7 +78,9 @@ try {
     ["Centro de Custos", "Centro sintético"],
   ]) {
     await dialog.getByLabel(label, { exact: true }).fill(option);
-    await page.getByRole("option", { name: option, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: option, exact: true }),
+    );
   }
   // Enter on an ordinary field must not create an accidental single entry
   // before the operator reaches the recurrence controls.
@@ -277,9 +280,9 @@ try {
   await page
     .getByLabel("Situação dos lançamentos", { exact: true })
     .fill("Todas");
-  await page
-    .getByRole("option", { name: "Todas as situações", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Todas as situações", exact: true }),
+  );
   await firstRow.getByText("Cancelado", { exact: true }).waitFor();
   assert.equal(await firstRow.locator(".planning-state-cancelled").count(), 1);
   assert.equal(await page.locator(".planning-state-upcoming").count(), 3);
@@ -313,12 +316,12 @@ try {
   await exclusion
     .getByLabel("Quais ocorrências excluir?", { exact: true })
     .fill("próximas");
-  await page
-    .getByRole("option", {
+  await selectSingleOption(
+    page.getByRole("option", {
       name: "Esta e as próximas ocorrências",
       exact: true,
-    })
-    .click();
+    }),
+  );
   await exclusion
     .getByRole("status")
     .filter({ hasText: "2 lançamento(s) selecionado(s)" })

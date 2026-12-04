@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.catalog import lock_organization
+from app.filter_selection import choices
+from app.filter_selection import ids as selected_ids
 from app.statements import actor
 from app.suggestion_memory import MEMORY_IS_CURRENT
 
@@ -259,7 +261,7 @@ def identify(
 
 
 @router.get("/periods")
-def transaction_periods(organization_id: UUID, request: Request, account_id: UUID | None = None):
+def transaction_periods(organization_id: UUID, request: Request, account_id: str | None = None):
     """Unfiltered source history bounds, independent of pagination and identification."""
     with request.app.state.database.connect() as connection:
         if not connection.scalar(
@@ -271,10 +273,10 @@ def transaction_periods(organization_id: UUID, request: Request, account_id: UUI
                 text("""SELECT min(t.posted_on) AS first, max(t.posted_on) AS last
                 FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
                 WHERE a.organization_id=:org AND t.posted_on<=:today
-                AND (CAST(:account AS uuid) IS NULL OR a.id=:account)"""),
+                AND (CAST(:account AS uuid[]) IS NULL OR a.id=ANY(CAST(:account AS uuid[])))"""),
                 {
                     "org": organization_id,
-                    "account": account_id,
+                    "account": selected_ids(account_id),
                     "today": datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
                 },
             )
@@ -287,13 +289,13 @@ def transaction_periods(organization_id: UUID, request: Request, account_id: UUI
 def list_transactions(
     organization_id: UUID,
     request: Request,
-    account_id: UUID | None = None,
-    statement_id: UUID | None = None,
-    category_id: UUID | None = None,
-    subcategory_id: UUID | None = None,
-    party_id: UUID | None = None,
-    cost_center_id: UUID | None = None,
-    state: Literal["all", "pending", "identified", "suggested", "linked"] = "pending",
+    account_id: str | None = None,
+    statement_id: str | None = None,
+    category_id: str | None = None,
+    subcategory_id: str | None = None,
+    party_id: str | None = None,
+    cost_center_id: str | None = None,
+    state: str = "pending",
     query: str = Query(default="", max_length=200),
     start: str | None = None,
     end: str | None = None,
@@ -317,12 +319,12 @@ def list_transactions(
         raise HTTPException(422, "O fim do período deve ser igual ou posterior ao início.")
     params = {
         "org": organization_id,
-        "account": account_id,
-        "statement": statement_id,
-        "category": category_id,
-        "subcategory": subcategory_id,
-        "party": party_id,
-        "cost_center": cost_center_id,
+        "account": selected_ids(account_id),
+        "statement": selected_ids(statement_id),
+        "category": selected_ids(category_id),
+        "subcategory": selected_ids(subcategory_id),
+        "party": selected_ids(party_id),
+        "cost_center": selected_ids(cost_center_id),
         "query": "%" + query.strip() + "%",
         "start": start_date,
         "end": end_date,
@@ -331,27 +333,28 @@ def list_transactions(
     }
     conditions = """
         WHERE a.organization_id = :org
-        AND (CAST(:account AS uuid) IS NULL OR a.id = :account)
-        AND (CAST(:statement AS uuid) IS NULL OR t.import_file_id = :statement)
-        AND (CAST(:category AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.category_id=:category))
-        AND (CAST(:subcategory AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.subcategory_id=:subcategory))
-        AND (CAST(:party AS uuid) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.party_id=:party))
-        AND (CAST(:cost_center AS uuid) IS NULL
-            OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.cost_center_id=:cost_center)
-            OR EXISTS(SELECT 1 FROM base_managerial_identifications bi WHERE bi.transaction_id=t.id AND bi.cost_center_id=:cost_center))
+        AND (CAST(:account AS uuid[]) IS NULL OR a.id=ANY(CAST(:account AS uuid[])))
+        AND (CAST(:statement AS uuid[]) IS NULL OR t.import_file_id=ANY(CAST(:statement AS uuid[])))
+        AND (CAST(:category AS uuid[]) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.category_id=ANY(CAST(:category AS uuid[]))))
+        AND (CAST(:subcategory AS uuid[]) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.subcategory_id=ANY(CAST(:subcategory AS uuid[]))))
+        AND (CAST(:party AS uuid[]) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.party_id=ANY(CAST(:party AS uuid[]))))
+        AND (CAST(:cost_center AS uuid[]) IS NULL
+            OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.cost_center_id=ANY(CAST(:cost_center AS uuid[])))
+            OR EXISTS(SELECT 1 FROM base_managerial_identifications bi WHERE bi.transaction_id=t.id AND bi.cost_center_id=ANY(CAST(:cost_center AS uuid[]))))
         AND (CAST(:start AS date) IS NULL OR t.posted_on >= :start)
         AND (CAST(:end AS date) IS NULL OR t.posted_on <= :end)
         AND (CAST(:direction AS text) IS NULL OR t.direction = :direction)
         AND (t.raw_description ILIKE :query OR COALESCE(t.raw_counterparty, '') ILIKE :query)
     """
-    if state == "pending":
-        conditions += " AND i.id IS NULL AND t.editable"
-    elif state == "identified":
-        conditions += " AND i.id IS NOT NULL"
-    elif state == "linked":
-        conditions += " AND i.id IS NOT NULL AND " + ACTIVE_PLANNED_LINK
-    elif state == "suggested":
-        conditions += " AND i.id IS NULL AND s.id IS NOT NULL"
+    states = choices(state, {"all", "pending", "identified", "suggested", "linked"})
+    if "all" not in states:
+        state_sql = {
+            "pending": "i.id IS NULL AND t.editable",
+            "identified": "i.id IS NOT NULL",
+            "linked": "i.id IS NOT NULL AND " + ACTIVE_PLANNED_LINK,
+            "suggested": "i.id IS NULL AND s.id IS NOT NULL",
+        }
+        conditions += " AND (" + " OR ".join("(" + state_sql[item] + ")" for item in states) + ")"
     source_table = "(SELECT b.*, TRUE AS editable FROM active_bank_transactions b)"
     if statement_id:
         # Visão do arquivo: uma representação por linha, ligada ao movimento canônico quando conhecido.
@@ -372,7 +375,7 @@ def list_transactions(
                 r.transaction_id IS NOT NULL AS editable
             FROM statement_rows r JOIN import_files f ON f.id=r.import_file_id
             LEFT JOIN active_bank_transactions b ON b.id=r.transaction_id
-            WHERE r.import_file_id=:statement AND NOT EXISTS (
+            WHERE r.import_file_id=ANY(CAST(:statement AS uuid[])) AND NOT EXISTS (
                 SELECT 1 FROM transaction_exclusions x WHERE x.transaction_id=r.transaction_id
             ))
         """

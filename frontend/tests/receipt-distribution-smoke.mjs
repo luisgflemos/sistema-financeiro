@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
@@ -96,13 +97,15 @@ try {
     .click();
   async function select(label, name) {
     await page.getByRole("combobox", { name: label, exact: true }).fill(name);
-    await page.getByRole("option", { name, exact: true }).click();
+    await selectSingleOption(page.getByRole("option", { name, exact: true }));
   }
   const title = await api(base + "/planned-entries");
   await page
     .getByRole("combobox", { name: "Título da parcela 1", exact: true })
     .fill("Fatura Alfa");
-  await page.getByRole("option", { name: /Fatura Alfa.*80,00/ }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: /Fatura Alfa.*80,00/ }),
+  );
   const line1 = page.locator(".receipt-line").nth(0);
   await line1.getByRole("textbox").last().fill("70");
   // Filling the money control triggers its shared Brazilian currency mask.

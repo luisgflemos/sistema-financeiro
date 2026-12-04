@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body, method = "POST") {
@@ -105,9 +106,9 @@ try {
   await page
     .getByRole("combobox", { name: "Situação das sugestões", exact: true })
     .fill("Fora do fluxo");
-  await page
-    .getByRole("option", { name: "Fora do fluxo · Sem data", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Fora do fluxo · Sem data", exact: true }),
+  );
   assert.equal(
     await page.locator(".cash-suggestion-table tbody tr").count(),
     2,
@@ -163,9 +164,9 @@ try {
   await page
     .getByRole("combobox", { name: "Situação das sugestões", exact: true })
     .fill("Incluídas");
-  await page
-    .getByRole("option", { name: "Incluídas no fluxo", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Incluídas no fluxo", exact: true }),
+  );
   const july = page
     .locator(".cash-suggestion-table tbody tr")
     .filter({ hasText: "jul." })

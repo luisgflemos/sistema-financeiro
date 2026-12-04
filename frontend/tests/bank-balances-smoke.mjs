@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 async function api(path, body) {
@@ -97,9 +98,9 @@ try {
     .getByLabel("Justificativa", { exact: true })
     .fill("Ajuste sintético de conferência");
   await dialog.getByLabel("Efeito do ajuste", { exact: true }).fill("Diminuir");
-  await page
-    .getByRole("option", { name: "Diminuir saldo", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Diminuir saldo", exact: true }),
+  );
   await dialog
     .getByRole("button", { name: "Salvar referência", exact: true })
     .click();
@@ -156,9 +157,9 @@ try {
   await opening
     .getByLabel("Situação do saldo", { exact: true })
     .fill("negativo");
-  await page
-    .getByRole("option", { name: "Saldo negativo", exact: true })
-    .click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Saldo negativo", exact: true }),
+  );
   await opening
     .getByLabel("Justificativa", { exact: true })
     .fill("Saldo de abertura sintético");

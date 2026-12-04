@@ -1,3 +1,4 @@
+import { selectSingleOption } from "./filter-selection.mjs";
 import { allPlanningPeriods } from "./planning-test-period.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -85,7 +86,9 @@ try {
       .getByRole("dialog")
       .getByRole("combobox", { name: label, exact: true })
       .fill(value);
-    await page.getByRole("option", { name: value, exact: true }).click();
+    await selectSingleOption(
+      page.getByRole("option", { name: value, exact: true }),
+    );
   }
   async function open(description) {
     await page
@@ -151,7 +154,9 @@ try {
     "rgb(219, 234, 254)",
   );
   await page.locator("#transaction-state").fill("Vinculados");
-  await page.getByRole("option", { name: "Vinculados", exact: true }).click();
+  await selectSingleOption(
+    page.getByRole("option", { name: "Vinculados", exact: true }),
+  );
   await page.getByText("1 resultados", { exact: true }).waitFor();
   await page.screenshot({
     path: "import-layout-linked-status.png",
