@@ -1,11 +1,12 @@
 # ruff: noqa: F811
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
 from test_cash_flow import flow_data, statements  # noqa: F401
 from test_planning import new_plan
+from test_statements import statements as statement_fixture  # noqa: F401
 
 from app.cash_flow import CashFilters, matches
 from app.filter_selection import choices, ids
@@ -13,7 +14,7 @@ from app.filter_selection import choices, ids
 
 def test_filter_parser_and_cash_membership():
     a, b = str(uuid4()), str(uuid4())
-    assert ids(a + "," + b + "," + a) == [__import__("uuid").UUID(a), __import__("uuid").UUID(b)]
+    assert ids(a + "," + b + "," + a) == [UUID(a), UUID(b)]
     assert matches({"account_id": b}, CashFilters(account_id=a + "," + b))
     assert not matches({"account_id": str(uuid4())}, CashFilters(account_id=a + "," + b))
     assert choices("open,loss", {"open", "loss"}) == ["open", "loss"]
@@ -25,7 +26,21 @@ def test_filter_parser_and_cash_membership():
 def test_multifilters_union_intersection_totals_and_selected_ids(statements):
     client, _, base, accounts = statements
     _, a = new_plan(client, base, description="Um", account_id=accounts[0], amount="100.00")
-    _, b = new_plan(client, base, description="Dois", account_id=accounts[1], amount="200.00")
+    category_b = client.post(
+        base + "/categories", json={"name": "Outra classificação sintética", "kind": "REVENUE"}
+    ).json()["id"]
+    sub_b = client.post(
+        base + "/subcategories", json={"name": "Outro detalhe", "category_id": category_b}
+    ).json()["id"]
+    _, b = new_plan(
+        client,
+        base,
+        description="Dois",
+        account_id=accounts[1],
+        amount="200.00",
+        category_id=category_b,
+        subcategory_id=sub_b,
+    )
     new_plan(client, base, description="Fora", amount="300.00")
     params = {
         "account_id": ",".join(accounts[:2]),
@@ -61,7 +76,13 @@ def test_multifilter_monitor_history_and_cash_agree(flow_data):
     both = ",".join(accounts[:2])
     for endpoint in ("/financial-monitor", "/financial-monitor/details"):
         response = client.get(
-            base + endpoint, params={"account_id": both, "cost_center_id": dims["cost_center_id"]}
+            base + endpoint,
+            params={
+                "account_id": both,
+                "cost_center_id": dims["cost_center_id"],
+                "start": "2026-01-15",
+                "end": "2026-06-15",
+            },
         )
         assert response.status_code == 200, response.text
         data = response.json()

@@ -36,6 +36,7 @@ export function FilterSelect({
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<string[]>([]);
   const [up, setUp] = useState(false);
+  const [popup, setPopup] = useState({ left: 0, height: 240 });
   const all = options.find(
     (o) => ["", "all", "ALL"].includes(o.value) || o.value.startsWith("all:"),
   );
@@ -74,12 +75,35 @@ export function FilterSelect({
   }, [open]);
   useLayoutEffect(() => {
     if (!open) return;
-    const rect = root.current?.getBoundingClientRect();
-    if (rect)
-      setUp(
-        window.innerHeight - rect.bottom < 330 &&
-          rect.top > window.innerHeight - rect.bottom,
+    function position() {
+      const rect = root.current?.getBoundingClientRect();
+      if (!rect) return;
+      const modal = root.current?.closest("dialog")?.getBoundingClientRect();
+      const top = Math.max(8, modal?.top ?? 8);
+      const bottom = Math.min(
+        window.innerHeight - 8,
+        modal?.bottom ?? window.innerHeight - 8,
       );
+      const above = rect.top - top - 6,
+        below = bottom - rect.bottom - 6;
+      const upwards = below < 390 && above > below;
+      setUp(upwards);
+      const width = Math.max(
+        rect.width,
+        Math.min(320, window.innerWidth * 0.88),
+      );
+      setPopup({
+        left: Math.min(0, window.innerWidth - 12 - rect.left - width),
+        height: Math.max(40, Math.min(240, (upwards ? above : below) - 145)),
+      });
+    }
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
   }, [open]);
   return (
     <div
@@ -128,6 +152,7 @@ export function FilterSelect({
           role="dialog"
           aria-label={ariaLabel ? "Filtrar " + ariaLabel : "Selecionar filtros"}
           className={"multi-filter-popup " + (up ? "multi-filter-up" : "")}
+          style={{ left: popup.left }}
         >
           <input
             autoFocus
@@ -152,6 +177,7 @@ export function FilterSelect({
             aria-label="Opções do filtro"
             aria-multiselectable="true"
             className="multi-filter-list"
+            style={{ maxHeight: popup.height }}
           >
             {all && !query && (
               <button

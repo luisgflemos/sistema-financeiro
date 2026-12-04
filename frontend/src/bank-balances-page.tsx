@@ -154,9 +154,10 @@ export function BankBalancesPage({
         setAccount((old) =>
           (old.startsWith("all:") &&
             result.totals.some((t) => "all:" + t.currency === old)) ||
-          filterValues(old).every((id) =>
-            result.accounts.some((a) => a.account_id === id),
-          )
+          (!!old &&
+            filterValues(old).every((id) =>
+              result.accounts.some((a) => a.account_id === id),
+            ))
             ? old
             : (result.accounts.find((a) => a.movements > 0)?.account_id ??
               result.accounts[0]?.account_id ??
