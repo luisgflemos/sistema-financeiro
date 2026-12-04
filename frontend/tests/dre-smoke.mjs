@@ -336,6 +336,58 @@ try {
   );
   assert.equal(await rowBackground(".dre-row-total th"), "rgb(11, 31, 59)");
 
+  const periodTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.setData(
+      "application/finare-dre",
+      JSON.stringify({
+        item: {
+          id: "test-month-filter",
+          kind: "field",
+          dimension: "month",
+          label: "Ano/Mês",
+        },
+      }),
+    );
+    return transfer;
+  });
+  await page
+    .getByLabel("Filtros da DRE", { exact: true })
+    .dispatchEvent("drop", { dataTransfer: periodTransfer });
+  const periodDialog = page.getByRole("dialog", {
+    name: "Filtrar Ano/Mês",
+    exact: true,
+  });
+  const yearBox = periodDialog.getByRole("checkbox", {
+    name: "2026",
+    exact: true,
+  });
+  await yearBox.check();
+  assert.equal(
+    await periodDialog
+      .getByRole("checkbox", { name: "jan/2026", exact: true })
+      .count(),
+    0,
+  );
+  await periodDialog
+    .getByRole("button", { name: "Expandir meses de 2026", exact: true })
+    .click();
+  assert.equal(
+    await periodDialog
+      .getByRole("checkbox", { name: "jan/2026", exact: true })
+      .isChecked(),
+    true,
+  );
+  await page.screenshot({
+    path: "import-layout-dre-year-month-tree.png",
+    fullPage: true,
+  });
+  await periodDialog
+    .getByRole("button", { name: "Aplicar", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Remover filtro Ano/Mês", exact: true })
+    .click();
   await drag(
     table
       .locator("thead")

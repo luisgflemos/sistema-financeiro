@@ -1,3 +1,4 @@
+import { DrePeriodTree } from "./dre-period-tree";
 import { PeriodSelector } from "./period-selector";
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "./action-button";
@@ -1308,6 +1309,13 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                     onChange={setRefs}
                     search={editSearch}
                     rows={editor.axis === "rows"}
+                  />
+                ) : editor.dimension === "month" ? (
+                  <DrePeriodTree
+                    options={options("month")}
+                    selected={refs}
+                    onChange={setRefs}
+                    search={editSearch}
                   />
                 ) : (
                   <div className="dre-checks">

@@ -67,3 +67,39 @@ assert.deepEqual(toggleComponent(nodes, ["receita"], "pix", true), ["receita"]);
 console.log(
   "Hierarchical DRE selection: whole groups, partial selection, nested exceptions and deduplication passed",
 );
+
+const periodSource = await readFile(
+  new URL("../src/dre-period-selection.ts", import.meta.url),
+  "utf8",
+);
+const periodCompiled = ts.transpileModule(periodSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.ESNext,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText;
+const { periodYears, toggleYear } = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(periodCompiled).toString("base64")
+);
+const periods = [
+  { value: "2026-02", label: "fev/2026" },
+  { value: "2025-12", label: "dez/2025" },
+  { value: "2026-01", label: "jan/2026" },
+];
+const years = periodYears(periods);
+assert.deepEqual(
+  years.map((g) => g.year),
+  ["2025", "2026"],
+);
+assert.deepEqual(
+  years[1].months.map((m) => m.value),
+  ["2026-01", "2026-02"],
+);
+const selected = toggleYear(["2025-12"], years[1].months, true);
+assert.deepEqual(selected, ["2025-12", "2026-01", "2026-02"]);
+assert.deepEqual(toggleYear(selected, years[1].months, false), ["2025-12"]);
+assert.deepEqual(toggleYear(["2026-01"], years[1].months, true), [
+  "2026-01",
+  "2026-02",
+]);
