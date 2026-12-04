@@ -204,9 +204,11 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
                     <tr key={g.id}>
                       <th scope="row">{g.name}</th>
                       <td>{g.code}</td>
-                      <td data-numeric>
-                        <strong>{g.member_ids.length}</strong>
-                        <div className="field-help">
+                      <td className="group-client-cell">
+                        <strong className="group-client-count">
+                          {g.member_ids.length}
+                        </strong>
+                        <div className="field-help group-client-names">
                           {clients
                             .filter((p) => g.member_ids.includes(p.id))
                             .map((p) => p.display_name)

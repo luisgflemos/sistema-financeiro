@@ -114,6 +114,10 @@ try {
   await modal.waitFor({ state: "hidden" });
   const groups = await api(base + "/customer-groups");
   assert.equal(groups[0].member_ids.length, 3);
+  await page.screenshot({
+    path: "import-layout-customer-group-alignment.png",
+    fullPage: true,
+  });
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Clientes e Fornecedores", exact: true })

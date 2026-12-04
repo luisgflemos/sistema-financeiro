@@ -1,3 +1,12 @@
+.group-client-cell,
+.group-client-names {
+  text-align: left;
+}
+.group-client-count {
+  display: block;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .group-selection-actions {
   display: flex;
   align-items: center;
