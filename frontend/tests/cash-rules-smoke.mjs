@@ -114,6 +114,43 @@ try {
     path: "import-layout-cash-rule-excluded.png",
     fullPage: true,
   });
+  const secondCenter = await api(base + "/cost-centers", {
+    name: "Outra unidade sintética",
+  });
+  await api(base + "/planned-entries", {
+    description: "Compromisso cadastrado preservado",
+    due_on: "2026-07-10",
+    direction: "DEBIT",
+    expected_amount: "100.00",
+    category_id: category.id,
+    subcategory_id: sub.id,
+    cost_center_id: secondCenter.id,
+    request_key: crypto.randomUUID(),
+  });
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  const mixedRow = page
+    .locator(".cash-pivot tbody tr")
+    .filter({
+      has: page.getByRole("button", {
+        name: "Ver composição de " + target,
+        exact: true,
+      }),
+    });
+  await mixedRow.getByText("-R$ 100,00", { exact: true }).waitFor();
+  assert.ok((await mixedRow.locator(".cash-original-excluded").count()) > 0);
+  assert.ok(
+    await mixedRow
+      .locator(".cash-original-excluded")
+      .first()
+      .evaluate((el) =>
+        getComputedStyle(el).textDecorationLine.includes("line-through"),
+      ),
+  );
+  assert.equal((await api(base + "/cash-flow")).totals.forecast_debit, "0.00");
+  await page.screenshot({
+    path: "import-layout-cash-rule-mixed-excluded.png",
+    fullPage: true,
+  });
   await page
     .getByRole("button", {
       name: "Restaurar previsão de " + target,

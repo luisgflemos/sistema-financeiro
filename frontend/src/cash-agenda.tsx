@@ -687,7 +687,20 @@ export function CashAgenda({
                       node.items.filter((i) => i.layer === "forecast"),
                       p,
                     ) && (
-                    <small className="cash-original">
+                    <small
+                      className={
+                        node.items
+                          .filter(
+                            (i) =>
+                              i.layer === "forecast" &&
+                              bucket(i.date, mode) === p,
+                          )
+                          .every((i) => i.excluded_by_user)
+                          ? "cash-original cash-original-excluded"
+                          : "cash-original"
+                      }
+                      title="Previsão original do Fin antes da revisão do usuário"
+                    >
                       Fin:{" "}
                       {money(
                         originalSum(node.items, p),

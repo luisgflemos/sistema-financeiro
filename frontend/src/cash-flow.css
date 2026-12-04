@@ -569,7 +569,8 @@ body.cash-agenda-expanded .assistant-launcher {
   color: #64748b;
   line-height: 1.4;
 }
-.cash-user-excluded .cash-original {
+.cash-user-excluded .cash-original,
+.cash-original-excluded {
   text-decoration: line-through;
 }
 .cash-range-note {
