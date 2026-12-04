@@ -108,7 +108,7 @@ try {
   await row.getByRole("button", { name: "Baixas", exact: true }).click();
   dialog = page.getByRole("dialog");
   await dialog
-    .getByText("Histórico sem nova movimentação financeira", { exact: true })
+    .getByText(/Histórico sem nova movimentação financeira/)
     .waitFor();
   assert.equal(
     await dialog

@@ -39,6 +39,7 @@ type Preview = {
   dimensions: { category: string; subcategory: string; center: string };
 };
 type Reconciliation = {
+  open_overview: Record<string, { count: number; receivable: string }>;
   count: number;
   current_count: number;
   totals: Totals[];
@@ -471,6 +472,19 @@ export function ReceivableImport({
               {brl(reconciliation.current_outstanding)} · Perda:{" "}
               {brl(reconciliation.current_loss)}
             </p>
+          </div>
+          <div className="receivable-open-breakdown">
+            {[
+              ["overdue", "Vencidos"],
+              ["due_today", "Vencem hoje"],
+              ["upcoming", "A vencer"],
+            ].map(([key, label]) => (
+              <p key={key}>
+                <strong>{label}:</strong>{" "}
+                {reconciliation.open_overview[key]?.count ?? 0} títulos ·{" "}
+                {brl(reconciliation.open_overview[key]?.receivable ?? "0.00")}
+              </p>
+            ))}
           </div>
           <p className="page-subtitle">
             A carteira atual reflete baixas e revisões posteriores à importação.

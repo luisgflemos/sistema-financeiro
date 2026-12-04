@@ -370,7 +370,7 @@ def commit(organization_id: UUID, payload: Upload, request: Request):
 @router.get("/reconciliation")
 def reconciliation(organization_id: UUID, request: Request):
     """Independent source totals alongside current title balances; never bank ledger totals."""
-    from app.planning import SUMMARY, present
+    from app.planning import SUMMARY, planning_overview, present
 
     with request.app.state.database.connect() as connection:
         source = [
@@ -414,6 +414,7 @@ def reconciliation(organization_id: UUID, request: Request):
         )
         return {
             "source": SOURCE,
+            "open_overview": planning_overview(current),
             "count": len(source),
             "totals": imported,
             "current_count": len(current),

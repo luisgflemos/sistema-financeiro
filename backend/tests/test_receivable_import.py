@@ -127,6 +127,8 @@ def test_import_preserves_history_and_balances_without_financial_movements(catal
     assert check["count"] == check["current_count"] == 4
     assert check["current_received"] == "200.00" and check["current_loss"] == "60.00"
     assert check["current_outstanding"] == "205.00"
+    assert check["open_overview"]["overdue"]["count"] == 2
+    assert check["open_overview"]["overdue"]["receivable"] == "205.00"
     repeated = client.post(
         base + "/receivable-import/commit", json={**payload, "token": data["token"]}
     )
