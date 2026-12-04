@@ -326,6 +326,12 @@ try {
     name: "Natureza dos títulos",
     exact: true,
   });
+  await nature.click();
+  await page
+    .locator(".multi-filter-popup")
+    .getByLabel("Pesquisar opções", { exact: true })
+    .press("Escape");
+  assert.equal(await dialog.isVisible(), true);
   await nature.fill("Créditos");
   await selectSingleOption(
     page.getByRole("option", { name: "Créditos", exact: true }),

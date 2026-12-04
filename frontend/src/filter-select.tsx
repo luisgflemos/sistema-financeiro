@@ -128,7 +128,8 @@ export function FilterSelect({
       ref={root}
       className={"search-select multi-filter " + (className ?? "")}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && open) {
+          e.preventDefault();
           setOpen(false);
           root.current
             ?.querySelector<HTMLInputElement>(".multi-filter-trigger")
