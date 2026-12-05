@@ -1,3 +1,4 @@
+import { checkHeaderTooltip } from "./header-tooltip.mjs";
 import { selectSingleOption } from "./filter-selection.mjs";
 import "./dre-selection.mjs";
 import assert from "node:assert/strict";
@@ -507,6 +508,9 @@ try {
     exact: true,
   });
   await full.waitFor();
+  await checkHeaderTooltip(page, full, "Sair da Tela Inteira (Esc)");
+  await page.screenshot({ path: "import-layout-header-dre.png" });
+
   const box = await full.boundingBox();
   assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 1440, 960]);
   assert.equal(await full.locator(".dre-add-column").isVisible(), false);

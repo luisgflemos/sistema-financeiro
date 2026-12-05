@@ -1,3 +1,4 @@
+import { checkHeaderTooltip } from "./header-tooltip.mjs";
 import { selectSingleOption } from "./filter-selection.mjs";
 import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
@@ -132,6 +133,12 @@ try {
     name: "Acompanhamento Financeiro em Tela Inteira",
     exact: true,
   });
+  await checkHeaderTooltip(
+    page,
+    fullReport,
+    "Sair da Tela Inteira do Acompanhamento",
+  );
+  await page.screenshot({ path: "import-layout-header-financial-monitor.png" });
   const bounds = await fullReport.boundingBox();
   assert.equal(bounds.x, 0);
   assert.equal(bounds.y, 0);

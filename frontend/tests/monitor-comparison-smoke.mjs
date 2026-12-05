@@ -1,3 +1,4 @@
+import { checkHeaderTooltip } from "./header-tooltip.mjs";
 import { selectSingleOption } from "./filter-selection.mjs";
 import { selectPeriod } from "./period-selector.mjs";
 import assert from "node:assert/strict";
@@ -240,6 +241,14 @@ try {
   await fullReport
     .getByRole("heading", { name: "Comparativo de Períodos", exact: true })
     .waitFor();
+  await checkHeaderTooltip(
+    page,
+    fullReport,
+    "Sair da Tela Inteira do Acompanhamento",
+  );
+  await page.screenshot({
+    path: "import-layout-header-monitor-comparison.png",
+  });
   await page.screenshot({
     path: "import-layout-comparison-fullscreen.png",
     fullPage: true,

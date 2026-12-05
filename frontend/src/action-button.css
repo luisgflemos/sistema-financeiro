@@ -96,3 +96,25 @@
   right: auto;
   left: 0;
 }
+
+/* As ajudas dos cabeçalhos expandidos devem abrir para dentro da área visível. */
+.is-full-view > header .row-action-tooltip,
+.is-full-view > .monitor-table-toolbar .row-action-tooltip,
+.is-full-view > .cash-section-heading .row-action-tooltip {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+/* Ajuda dos comandos no topo: abre para dentro da tela, sem sobra acima do cabeçalho. */
+:is(.dre-view-toggle, .monitor-view-toggle, .cash-agenda-view-toggle)
+  .row-action-tooltip {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  max-width: min(220px, calc(100vw - 24px));
+}
+:is(.dre-view-toggle, .monitor-view-toggle, .cash-agenda-view-toggle)
+  .row-action:not(:hover):not(:has(.row-action-button:focus-visible))
+  .row-action-tooltip {
+  display: none;
+}

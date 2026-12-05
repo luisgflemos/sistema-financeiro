@@ -1,3 +1,4 @@
+import { checkHeaderTooltip } from "./header-tooltip.mjs";
 import { selectSingleOption } from "./filter-selection.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -108,6 +109,9 @@ try {
     exact: true,
   });
   await agenda.waitFor();
+  await checkHeaderTooltip(page, agenda, "Sair da Tela Inteira da Agenda");
+  await page.screenshot({ path: "import-layout-header-cash-flow.png" });
+
   const bounds = await agenda.boundingBox();
   assert.equal(bounds.x, 0);
   assert.equal(bounds.y, 0);
