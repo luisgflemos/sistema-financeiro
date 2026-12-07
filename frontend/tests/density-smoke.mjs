@@ -99,13 +99,20 @@ try {
   const row = page.getByRole("row").filter({ hasText: "DESPESA SINTETICA C" });
   const metrics = await row.evaluate((el) => ({
     rowTop: el.getBoundingClientRect().top,
+    tabs: document
+      .querySelector(".workspace-tabs:not(.is-compact)")
+      .getBoundingClientRect().height,
     rowHeight: el.getBoundingClientRect().height,
     font: parseFloat(getComputedStyle(el.querySelector("td")).fontSize),
     header: document.querySelector(".toolbar").getBoundingClientRect().height,
   }));
   console.log("Densidade desktop", JSON.stringify(metrics));
   assert.ok(metrics.header <= 68, "Barra superior compacta");
-  assert.ok(metrics.rowTop <= 370, "Maioria da tela disponível aos registros");
+  assert.ok(metrics.tabs <= 48, "Abas de trabalho compactas");
+  assert.ok(
+    metrics.rowTop - metrics.tabs <= 370,
+    "Preservar a área dos registros além da barra de abas",
+  );
   assert.ok(metrics.rowHeight <= 60, "Linhas compactas e legíveis");
   assert.ok(metrics.font >= 14, "Preservar legibilidade da tabela");
   await page.screenshot({
