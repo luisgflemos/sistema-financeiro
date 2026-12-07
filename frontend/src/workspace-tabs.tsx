@@ -477,7 +477,7 @@ export function WorkspacePane({
       });
       element
         .querySelectorAll<HTMLElement>(
-          "[for],[aria-labelledby],[aria-describedby],[aria-controls],[list]",
+          "[for],[aria-labelledby],[aria-describedby],[aria-controls],[aria-activedescendant],[list]",
         )
         .forEach((el) => {
           for (const attr of [
@@ -485,6 +485,8 @@ export function WorkspacePane({
             "aria-labelledby",
             "aria-describedby",
             "aria-controls",
+            "aria-activedescendant",
+            "aria-activedescendant",
             "list",
           ]) {
             const old = el.getAttribute(attr);
@@ -509,6 +511,7 @@ export function WorkspacePane({
         "aria-labelledby",
         "aria-describedby",
         "aria-controls",
+        "aria-activedescendant",
         "list",
       ],
     });
