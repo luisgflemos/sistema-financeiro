@@ -444,10 +444,12 @@ def report(connection, org, filters, proposed_rule=None):
         "as_of": as_of,
         "start": start,
         "end": end,
-        "history_scanned": len(history),
+        "history_scanned": sum(r.get("record_count", 1) for r in history),
         "training_records": sum(
-            r.get("method") in ("OPERATOR", "AI_CONFIRMED") and r.get("movement_kind") == "NORMAL"
+            r.get("record_count", 1)
             for r in learned
+            if r.get("method") in ("OPERATOR", "AI_CONFIRMED")
+            and r.get("movement_kind") == "NORMAL"
         ),
         "anchor": anchor,
         "known_accounts": balance_known,

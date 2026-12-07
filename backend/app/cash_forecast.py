@@ -102,14 +102,20 @@ def learn(history, as_of, account_starts, labels=None):
         deviation = sum((abs(v - base) for v in values), ZERO) / len(values) / base if base else ONE
         confidence = "high" if observed >= 6 and deviation <= Decimal(".20") else "medium"
         recent_rows = [r for r in rows if first <= r["posted_on"] < month(as_of)]
-        count_per_month = Decimal(len(recent_rows)) / len(complete)
-        days = sorted(r["posted_on"].day for r in recent_rows)
-        typical_day = days[len(days) // 2]
+        recent_count = sum(r.get("record_count", 1) for r in recent_rows)
+        count_per_month = Decimal(recent_count) / len(complete)
         weekdays = [ZERO] * 7
         month_days = defaultdict(lambda: ZERO)
+        day_counts = defaultdict(int)
         for row in recent_rows:
             weekdays[row["posted_on"].weekday()] += row["amount"]
             month_days[row["posted_on"].day] += row["amount"]
+            day_counts[row["posted_on"].day] += row.get("record_count", 1)
+        cumulative = 0
+        for typical_day in sorted(day_counts):
+            cumulative += day_counts[typical_day]
+            if cumulative > recent_count // 2:
+                break
         annual = defaultdict(list)
         for m in months(min(r["posted_on"] for r in rows), add_month(month(as_of), -1)):
             annual[m.month].append(monthly[m])

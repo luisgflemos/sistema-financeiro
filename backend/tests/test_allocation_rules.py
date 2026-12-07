@@ -176,8 +176,16 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
 
     complete_history = load_history(connection, base.split("/")[2])
     projection_history = load_projection_history(connection, base.split("/")[2])
-    fields = set(projection_history[0])
-    assert projection_history == [{key: row[key] for key in fields} for row in complete_history]
+    fields = sorted(set(projection_history[0]) - {"amount", "record_count"})
+    expected_projection = {}
+    for row in complete_history:
+        key = tuple(row[field] for field in fields)
+        amount, count = expected_projection.get(key, (Decimal(0), 0))
+        expected_projection[key] = (amount + row["amount"], count + 1)
+    assert {
+        tuple(row[field] for field in fields): (row["amount"], row["record_count"])
+        for row in projection_history
+    } == expected_projection
 
     assert len(allocated) == 2
     assert sum(Decimal(v) for r in allocated for v in r["months"].values()) == Decimal(-30)

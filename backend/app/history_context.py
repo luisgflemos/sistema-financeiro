@@ -94,13 +94,15 @@ def load_projection_history(connection, org):
         dict(row)
         for row in connection.execute(
             text("""
-        SELECT t.account_id,t.direction,t.posted_on,COALESCE(i.allocated_amount,t.amount) AS amount,
+        SELECT t.account_id,t.direction,t.posted_on,sum(COALESCE(i.allocated_amount,t.amount)) AS amount,count(*) AS record_count,
             i.method,i.movement_kind,i.category_id,i.subcategory_id,i.cost_center_id
         FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
         LEFT JOIN LATERAL (
             SELECT mi.* FROM managerial_identifications mi WHERE mi.transaction_id=t.id OFFSET 0
         ) i ON true
-        WHERE a.organization_id=:org ORDER BY t.posted_on DESC,t.id
+        WHERE a.organization_id=:org
+        GROUP BY t.account_id,t.direction,t.posted_on,i.method,i.movement_kind,i.category_id,i.subcategory_id,i.cost_center_id
+        ORDER BY t.posted_on DESC,t.account_id,t.direction,i.method,i.category_id,i.subcategory_id,i.cost_center_id
     """),
             {"org": org},
         )

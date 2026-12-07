@@ -1127,7 +1127,59 @@ def test_projection_history_preserves_values_and_organization_scope(flow_data):
     org = base.split("/")[2]
     complete = load_history(connection, org)
     projected = load_projection_history(connection, org)
-    fields = set(projected[0])
-    assert projected == [{key: row[key] for key in fields} for row in complete]
+    fields = sorted(set(projected[0]) - {"amount", "record_count"})
+    expected = {}
+    for row in complete:
+        key = tuple(row[field] for field in fields)
+        amount, count = expected.get(key, (Decimal(0), 0))
+        expected[key] = (amount + row["amount"], count + 1)
+    assert {
+        tuple(row[field] for field in fields): (row["amount"], row["record_count"])
+        for row in projected
+    } == expected
     other = client.post("/organizations", json={"name": "Projeção isolada sintética"}).json()["id"]
     assert load_projection_history(connection, other) == []
+
+
+def test_compacted_daily_history_keeps_frequency_median_and_projection():
+    raw, compacted = [], []
+    dims = dict(
+        account_id="a",
+        direction="DEBIT",
+        category_id="c",
+        subcategory_id="s",
+        cost_center_id="cc",
+        method="OPERATOR",
+        movement_kind="NORMAL",
+    )
+    for m in range(1, 7):
+        raw.extend(
+            [{**dims, "posted_on": date(2026, m, 5), "amount": Decimal("1.00")} for _ in range(10)]
+        )
+        raw.append({**dims, "posted_on": date(2026, m, 25), "amount": Decimal("1000.00")})
+        compacted.extend(
+            [
+                {
+                    **dims,
+                    "posted_on": date(2026, m, 5),
+                    "amount": Decimal("10.00"),
+                    "record_count": 10,
+                },
+                {
+                    **dims,
+                    "posted_on": date(2026, m, 25),
+                    "amount": Decimal("1000.00"),
+                    "record_count": 1,
+                },
+            ]
+        )
+    as_of = date(2026, 7, 1)
+    original = learn(raw, as_of, {"a": date(2026, 1, 1)})
+    optimized = learn(compacted, as_of, {"a": date(2026, 1, 1)})
+    assert optimized == original
+    assert optimized[0]["frequent"] is True
+    assert optimized[0]["typical_day"] == 5
+    assert optimized[0]["base"] == Decimal("1010.00")
+    assert project(optimized, compacted, [], as_of, date(2026, 9, 30), {}) == project(
+        original, raw, [], as_of, date(2026, 9, 30), {}
+    )
