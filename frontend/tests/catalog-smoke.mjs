@@ -13,6 +13,9 @@ try {
     .click();
   await page.getByLabel("Nome da organização").fill("Organização sintética");
   await page.getByRole("button", { name: "Criar organização" }).click();
+  await page
+    .getByRole("dialog", { name: "Nova organização", exact: true })
+    .waitFor({ state: "hidden" });
 
   async function open(name) {
     const group = page
