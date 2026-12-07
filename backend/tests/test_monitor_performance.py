@@ -114,3 +114,89 @@ def test_monitor_volume_diagnostic(statements):
         if not path:
             assert response.json()["count"] == 40000
             assert response.json()["totals"]["credit"] == "4000000.00"
+
+    # Exercise comparisons and forecast generation on the same volume.
+    started = perf_counter()
+    compared = client.get(
+        base + "/financial-monitor/comparison",
+        params={
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "previous_start": "2025-11-01",
+            "previous_end": "2025-11-30",
+        },
+    )
+    assert compared.status_code == 200, compared.text
+    print("COMPARISON_ENDPOINT_MS", round((perf_counter() - started) * 1000, 2), flush=True)
+    for part in ("current", "previous"):
+        report = compared.json()[part]
+        standalone = client.get(
+            base + "/financial-monitor", params={"start": report["start"], "end": report["end"]}
+        ).json()
+        assert report == standalone
+
+    connection.execute(
+        text("""INSERT INTO subcategories(category_id,code,name,active)
+        SELECT :category_id,'PERF-'||g,'Subclasse Sintetica '||g,true FROM generate_series(0,39) g"""),
+        params,
+    )
+    connection.execute(
+        text("""INSERT INTO transaction_identifications(transaction_id,organization_id,
+        version,category_id,subcategory_id,cost_center_id,movement_kind,method,actor_id)
+        SELECT t.id,:org,2,:category_id,s.id,:cost_center_id,'NORMAL','OPERATOR',:actor
+        FROM bank_transactions t JOIN subcategories s ON s.category_id=:category_id AND s.code='PERF-'||(t.source_row%40)
+        WHERE t.import_file_id=:file AND t.source_row>100"""),
+        params,
+    )
+    params["series"] = connection.scalar(
+        text("""INSERT INTO planned_series(organization_id,request_key,payload_hash,actor_id)
+        VALUES(:org,gen_random_uuid(),'performance-sintetica',:actor) RETURNING id"""),
+        params,
+    )
+    connection.execute(
+        text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,
+        frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id)
+        SELECT :org,:series,g,6000,'MONTHLY','Titulo Sintetico '||g,DATE '2025-01-01'+(g%900),'CREDIT',100,
+        :account,:category_id,s.id,:cost_center_id FROM generate_series(1,6000) g
+        JOIN subcategories s ON s.category_id=:category_id AND s.code='PERF-'||(g%40)"""),
+        params,
+    )
+    connection.execute(text("ANALYZE planned_entries,transaction_identifications,subcategories"))
+    import cProfile
+    import io
+    import pstats
+
+    from sqlalchemy import event
+
+    sql_times = []
+
+    def before(conn, cursor, statement, parameters, context, many):
+        context.perf_started = perf_counter()
+
+    def after(conn, cursor, statement, parameters, context, many):
+        sql_times.append(
+            (
+                round((perf_counter() - context.perf_started) * 1000, 2),
+                statement[:140].replace("\n", " "),
+            )
+        )
+
+    event.listen(connection, "before_cursor_execute", before)
+    event.listen(connection, "after_cursor_execute", after)
+    profile = cProfile.Profile()
+    try:
+        started = perf_counter()
+        cash = client.get(base + "/cash-flow")
+        print("CASH_ENDPOINT_MS", round((perf_counter() - started) * 1000, 2), flush=True)
+        assert cash.status_code == 200, cash.text
+        from app.cash_flow import CashFilters
+        from app.cash_flow import report as cash_report
+
+        profile.runcall(cash_report, connection, params["org"], CashFilters())
+    finally:
+        event.remove(connection, "before_cursor_execute", before)
+        event.remove(connection, "after_cursor_execute", after)
+    output = io.StringIO()
+    pstats.Stats(profile, stream=output).sort_stats("cumulative").print_stats(22)
+    print("CASH_PROFILE", output.getvalue(), flush=True)
+    print("CASH_SQL", json.dumps(sorted(sql_times, reverse=True)[:12]), flush=True)
