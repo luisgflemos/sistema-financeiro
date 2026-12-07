@@ -45,6 +45,10 @@ try {
     .getByRole("button", { name: "Transações", exact: true })
     .click();
   await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Importar Extratos", exact: true })
     .click();
   let checks = 0;

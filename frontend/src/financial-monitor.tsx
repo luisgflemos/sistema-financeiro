@@ -1,3 +1,4 @@
+import { WorkspaceTabStrip, useWorkspaceRefresh } from "./workspace-tabs";
 import { FilterSelect, filterIncludes } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -164,6 +165,7 @@ export function FinancialMonitor({
   }, [error]);
   const [refresh, setRefresh] = useState(0),
     [query, setQuery] = useState("");
+  useWorkspaceRefresh(() => setRefresh((v) => v + 1));
   const [availability, setAvailability] = useState<Availability>({
     months: [],
     first: null,
@@ -949,6 +951,7 @@ export function FinancialMonitor({
             }
           >
             <div className="monitor-table-toolbar">
+              {fullView && <WorkspaceTabStrip compact />}
               <div>
                 <div className="monitor-title">
                   <span className="monitor-view-toggle">

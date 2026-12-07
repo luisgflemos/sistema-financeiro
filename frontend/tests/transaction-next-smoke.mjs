@@ -71,6 +71,10 @@ try {
   );
   await page.reload();
   await page.getByRole("button", { name: "Transações", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
   await page.getByText("SEQUENCIA 000", { exact: true }).waitFor();
   await page
     .getByRole("button", {

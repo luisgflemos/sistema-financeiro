@@ -289,6 +289,7 @@ def transaction_periods(organization_id: UUID, request: Request, account_id: str
 def list_transactions(
     organization_id: UUID,
     request: Request,
+    transaction_id: UUID | None = None,
     account_id: str | None = None,
     statement_id: str | None = None,
     category_id: str | None = None,
@@ -319,6 +320,7 @@ def list_transactions(
         raise HTTPException(422, "O fim do período deve ser igual ou posterior ao início.")
     params = {
         "org": organization_id,
+        "transaction_id": transaction_id,
         "account": selected_ids(account_id),
         "statement": selected_ids(statement_id),
         "category": selected_ids(category_id),
@@ -333,6 +335,7 @@ def list_transactions(
     }
     conditions = """
         WHERE a.organization_id = :org
+        AND (CAST(:transaction_id AS uuid) IS NULL OR t.id=:transaction_id)
         AND (CAST(:account AS uuid[]) IS NULL OR a.id=ANY(CAST(:account AS uuid[])))
         AND (CAST(:statement AS uuid[]) IS NULL OR t.import_file_id=ANY(CAST(:statement AS uuid[])))
         AND (CAST(:category AS uuid[]) IS NULL OR EXISTS(SELECT 1 FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.category_id=ANY(CAST(:category AS uuid[]))))

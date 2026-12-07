@@ -454,6 +454,7 @@ def planning_overview(rows):
 def listing(
     organization_id: UUID,
     request: Request,
+    entry_id: UUID | None = None,
     state: str = "all",
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     estimated_value: bool | None = None,
@@ -521,6 +522,9 @@ def listing(
             SUMMARY
             + " WHERE e.organization_id=:org AND e.deleted_at IS NULL AND (CAST(:direction AS text) IS NULL OR e.direction=:direction)"
         )
+        if entry_id:
+            sql += " AND e.id=:entry_id"
+            params["entry_id"] = entry_id
         if import_source == "Sem Conta Azul":
             sql += " AND h.entry_id IS NULL"
         elif import_source:

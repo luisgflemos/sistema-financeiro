@@ -110,6 +110,7 @@ export function SearchSelect({
         aria-description={description}
         disabled={disabled}
         role="combobox"
+        data-selected-value={value}
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={open}

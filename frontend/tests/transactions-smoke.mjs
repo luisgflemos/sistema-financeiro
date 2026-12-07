@@ -77,6 +77,10 @@ try {
     .getByRole("button", { name: "Transações", exact: true })
     .click();
   await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
+  await page
     .getByRole("heading", { name: "Transações", exact: true, level: 1 })
     .waitFor();
   await page
@@ -628,6 +632,10 @@ try {
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Transações", exact: true })
+    .click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
     .click();
   await page
     .getByRole("heading", { name: "Transações", level: 1, exact: true })

@@ -1,3 +1,11 @@
+import {
+  useWorkspaceActive,
+  useWorkspaceSignal,
+  useWorkspaceRefresh,
+  WorkspaceTabStrip,
+} from "./workspace-tabs";
+import { stableWorkspaceValue } from "./workspace-state";
+import { lockBody } from "./body-lock";
 import { DrePeriodTree } from "./dre-period-tree";
 import { PeriodSelector } from "./period-selector";
 import { useEffect, useRef, useState } from "react";
@@ -105,6 +113,7 @@ const visible = (
   ]);
 
 export function DrePage({ organizationId }: { organizationId: string }) {
+  const active = useWorkspaceActive();
   const path = `/organizations/${organizationId}/dre`;
   const [fieldTab, setFieldTab] = useState<"category" | "center" | "month">(
     "category",
@@ -132,26 +141,40 @@ export function DrePage({ organizationId }: { organizationId: string }) {
     [base, setBase] = useState("");
   const [editSearch, setEditSearch] = useState("");
   const [requestKey, setRequestKey] = useState(uid);
+  useWorkspaceSignal(
+    stableWorkspaceValue(layout) !==
+      stableWorkspaceValue(model?.config ?? fresh()) ||
+      name !== (model?.name ?? "Minha DRE"),
+    saving,
+  );
+  useWorkspaceRefresh(() => setRefresh((v) => v + 1));
   useEffect(() => {
-    if (!fullView) return;
+    if (!fullView || !active) return;
     const section = resultRef.current;
     if (!section) return;
-    const previousOverflow = document.body.style.overflow;
+    const unlock = lockBody();
     const previousFocus = document.activeElement as HTMLElement | null;
     const hidden: { element: HTMLElement; inert: boolean }[] = [];
     let current: HTMLElement | null = section;
     while (current?.parentElement) {
       for (const sibling of current.parentElement.children) {
-        if (sibling !== current && sibling instanceof HTMLElement) {
+        if (
+          sibling !== current &&
+          sibling instanceof HTMLElement &&
+          !sibling.hasAttribute("data-workspace-pane") &&
+          !sibling.matches(".assistant-launcher,.assistant-panel")
+        ) {
           hidden.push({ element: sibling, inert: sibling.inert });
           sibling.inert = true;
         }
       }
       current = current.parentElement;
     }
-    document.body.style.overflow = "hidden";
+
     section.querySelector<HTMLElement>(".dre-view-toggle button")?.focus();
     function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || document.querySelector("dialog[open]"))
+        return;
       if (event.key === "Escape") {
         event.preventDefault();
         setFullView(false);
@@ -184,13 +207,13 @@ export function DrePage({ organizationId }: { organizationId: string }) {
     document.addEventListener("keydown", keydown);
     return () => {
       document.removeEventListener("keydown", keydown);
-      document.body.style.overflow = previousOverflow;
+      unlock();
       hidden.forEach(({ element, inert }) => {
         element.inert = inert;
       });
       previousFocus?.focus();
     };
-  }, [fullView]);
+  }, [fullView, active]);
   useEffect(() => {
     setFullView(false);
     setLayout(fresh());
@@ -800,6 +823,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
               <button type="button" onClick={() => setExpanded(new Set())}>
                 Recolher tudo
               </button>
+              {fullView && <WorkspaceTabStrip compact />}
             </header>
 
             {report && (

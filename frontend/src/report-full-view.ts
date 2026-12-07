@@ -1,3 +1,5 @@
+import { useWorkspaceActive } from "./workspace-tabs";
+import { lockBody } from "./body-lock";
 import { useEffect, type RefObject } from "react";
 
 export function useReportFullView(
@@ -7,13 +9,14 @@ export function useReportFullView(
   bodyClass: string,
   toggleSelector: string,
 ) {
+  const active = useWorkspaceActive();
   useEffect(() => {
-    if (!fullView) return;
+    if (!fullView || !active) return;
     const section = ref.current;
     if (!section) return;
-    const previousOverflow = document.body.style.overflow;
+    const unlock = lockBody();
     const previousFocus = document.activeElement as HTMLElement | null;
-    document.body.style.overflow = "hidden";
+
     document.body.classList.add(bodyClass);
     section.querySelector<HTMLElement>(toggleSelector)?.focus();
     function keydown(event: KeyboardEvent) {
@@ -58,9 +61,9 @@ export function useReportFullView(
     document.addEventListener("keydown", keydown);
     return () => {
       document.removeEventListener("keydown", keydown);
-      document.body.style.overflow = previousOverflow;
+      unlock();
       document.body.classList.remove(bodyClass);
       previousFocus?.focus();
     };
-  }, [fullView, ref, setFullView, bodyClass, toggleSelector]);
+  }, [fullView, active, ref, setFullView, bodyClass, toggleSelector]);
 }

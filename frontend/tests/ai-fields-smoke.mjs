@@ -135,6 +135,10 @@ try {
   await page.reload();
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
   await page.getByRole("button", { name: /Identificar movimento/ }).click();
   const dialog = page.getByRole("dialog", {
     name: "Identificar Movimento",

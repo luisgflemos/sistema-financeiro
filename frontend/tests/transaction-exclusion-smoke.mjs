@@ -51,6 +51,10 @@ try {
   await page.reload();
   const nav = page.getByRole("navigation");
   await nav.getByRole("button", { name: "Transações", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
   await page.getByText("105 resultados", { exact: true }).waitFor();
   const pending = page.locator(".transaction-state-pending").first();
   assert.equal(

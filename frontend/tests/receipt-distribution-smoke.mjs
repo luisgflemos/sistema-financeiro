@@ -82,6 +82,10 @@ try {
     .getByRole("button", { name: "Transações", exact: true })
     .click();
   await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
+  await page
     .getByRole("row")
     .filter({ hasText: "RECEBIMENTO LOTE TESTE" })
     .getByRole("button", { name: /Identificar movimento/ })

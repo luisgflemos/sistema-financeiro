@@ -1,3 +1,8 @@
+import {
+  useWorkspace,
+  useWorkspacePane,
+  useWorkspaceRefresh,
+} from "./workspace-tabs";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -15,6 +20,7 @@ import { SortHeader, useTableSort } from "./table-sort";
 import { MoneyInput, moneyDecimal } from "./money-input";
 import {
   Pencil,
+  ExternalLink,
   ListChecks,
   Ban,
   Trash2,
@@ -108,8 +114,47 @@ const blank = (direction: string): Draft => ({
   frequency: "ONCE",
   occurrences: "1",
 });
-export function PlanningPage({ organizationId }: { organizationId: string }) {
+export function PlanningPage({
+  organizationId,
+  initialEntry,
+  editorOnly = false,
+}: {
+  organizationId: string;
+  initialEntry?: PlannedEntry;
+  editorOnly?: boolean;
+}) {
   const base = "/organizations/" + organizationId;
+  const workspace = useWorkspace(),
+    pane = useWorkspacePane();
+  const [recordReload, setRecordReload] = useState(0);
+  useEffect(() => {
+    if (!initialEntry) return;
+    const controller = new AbortController();
+    api<{ rows: PlannedEntry[] }>(
+      base + "/planned-entries?state=all&entry_id=" + initialEntry.id,
+      { signal: controller.signal },
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const row = result.rows[0];
+        if (!row)
+          throw new Error("Lançamento não está disponível nesta organização.");
+        if (row.state === "open") start(row.direction, row);
+        else void showDetail(row);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError((e as Error).message);
+      });
+    return () => controller.abort();
+  }, [base, initialEntry?.id, recordReload]);
+  function openRecord(row: PlannedEntry) {
+    workspace?.openRecord({
+      kind: "planned",
+      id: row.id,
+      label: `${row.description} · ${brazilDate(row.due_on)} · ${brl(row.expected_amount, row.direction)}`,
+      data: row,
+    });
+  }
   const [rows, setRows] = useState<PlannedEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [overview, setOverview] = useState<PlanningOverview>({});
@@ -122,6 +167,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   const [page, setPage] = useState(1);
   const sorting = useTableSort("due_on");
   const [refresh, setRefresh] = useState(0);
+  useWorkspaceRefresh(() => setRefresh((v) => v + 1));
   useEffect(() => {
     const changed = () => setRefresh((v) => v + 1);
     window.addEventListener("finare:planning-changed", changed);
@@ -422,6 +468,7 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
           : `${created} lançamento(s) previsto(s) criado(s).`,
       );
       setForm(false);
+      window.dispatchEvent(new Event("finare:planning-changed"));
       setRefresh((v) => v + 1);
     } catch (e) {
       setFormError((e as Error).message);
@@ -650,290 +697,348 @@ export function PlanningPage({ organizationId }: { organizationId: string }) {
   });
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>Lançamentos</h1>
-          <p className="page-subtitle">
-            Receitas e despesas previstas. A baixa vem do extrato.
+      {editorOnly && (
+        <section className="panel workspace-record-summary">
+          <h1>{initialEntry?.description}</h1>
+          <p>
+            {brazilDate(initialEntry?.due_on ?? "")} ·{" "}
+            {brl(initialEntry?.expected_amount ?? "0", initialEntry?.direction)}
           </p>
-        </div>
-        <div className="actions">
-          <button className="primary" onClick={() => start("CREDIT")}>
-            Nova Receita
-          </button>
-          <button className="primary" onClick={() => start("DEBIT")}>
-            Nova Despesa
-          </button>
-        </div>
-      </div>
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setRecordReload((v) => v + 1)}
+            >
+              Reabrir lançamento
+            </button>
+            <button
+              type="button"
+              onClick={() => pane && workspace?.close(pane.id)}
+            >
+              Fechar aba
+            </button>
+          </div>
+        </section>
       )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <section className="panel catalog-list">
-        <PlanningHeader
-          period={period}
-          onPeriod={(value) => {
-            setPeriod(value);
-            setPage(1);
-          }}
-          query={query}
-          onQuery={setQuery}
-          filters={filters}
-          onFilters={(value) => {
-            setFilters(value);
-            setPage(1);
-          }}
-          state={state}
-          onState={(value) => {
-            setState(value);
-            setPage(1);
-          }}
-          direction={direction}
-          onDirection={(value) => {
-            setDirection(value);
-            setPage(1);
-          }}
-          catalogs={catalogs}
-          overview={overview}
-          total={total}
-          loading={loading}
-          onClear={() => {
-            setPeriod(planningPreset("month"));
-            setFilters(emptyPlanningFilters);
-            setState("active");
-            setDirection("");
-            setQuery("");
-            setSearch("");
-            setPage(1);
-          }}
-        />
-        {selection.toolbar}
-        {loading ? (
-          <p className="empty" role="status">
-            Carregando lançamentos…
-          </p>
-        ) : !rows.length ? (
-          <div className="empty">
-            <strong>Nenhum lançamento encontrado</strong>
-            <p>
-              Cadastre uma receita ou despesa para acompanhar o previsto e o
-              realizado.
+      <div hidden={editorOnly}>
+        <div className="page-heading">
+          <div>
+            <h1>Lançamentos</h1>
+            <p className="page-subtitle">
+              Receitas e despesas previstas. A baixa vem do extrato.
             </p>
           </div>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  {selection.header}
-                  {[
-                    ["due_on", "Vencimento Original"],
-                    ["description", "Descrição"],
-                    ["expected_amount", "Previsto"],
-                    ["paid", "Realizado"],
-                    ["outstanding", "Em aberto"],
-                    ["state", "Situação"],
-                  ].map(([field, label]) => (
-                    <SortHeader
-                      key={field}
-                      field={field}
-                      label={label}
-                      order={sorting.order}
-                      onChange={(key) => {
-                        sorting.change(key);
-                        setPage(1);
-                      }}
-                    />
-                  ))}
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className={"planning-row-" + row.state}>
-                    {selection.cell(row)}
-                    <td>
-                      {brazilDate(row.due_on)}
-                      {row.revised_on && (
-                        <small className="planning-meta">
-                          Revisada: {brazilDate(row.revised_on)}
-                        </small>
-                      )}
-                    </td>
-                    <td>
-                      <strong>{row.description}</strong>
-                      {row.import_source && (
-                        <span
-                          className="planning-import-source"
-                          title={"Situação na origem: " + row.import_status}
-                        >
-                          {row.import_source}
-                        </span>
-                      )}
-                      <small className="planning-meta">
-                        {row.direction === "CREDIT" ? "Receita" : "Despesa"}
-                        {row.occurrences > 1
-                          ? ` · ${row.occurrence}/${row.occurrences}`
-                          : ""}
-                        {row.party_name ? " · " + row.party_name : ""}
-                      </small>
-                    </td>
-                    <td
-                      data-numeric
-                      className={
-                        row.estimated_value
-                          ? "planning-estimated-cell"
-                          : undefined
-                      }
-                    >
-                      {brl(row.expected_amount, row.direction)}
-                      {row.estimated_value && (
-                        <span
-                          className="planning-estimated-badge"
-                          title="Provisão com valor aproximado, ainda sujeito a confirmação."
-                        >
-                          Valor Estimado
-                        </span>
-                      )}
-                    </td>
-                    <td data-numeric>{brl(row.paid, row.direction)}</td>
-                    <td data-numeric>{brl(row.outstanding, row.direction)}</td>
-                    <td>
-                      <span
-                        className={
-                          "transaction-state planning-state-" + row.situation
-                        }
-                      >
-                        {labels[row.situation]}
-                      </span>
-                      {row.state === "partial" && (
-                        <span className="planning-partial">Baixa parcial</span>
-                      )}
-                      {row.state === "loss" && (
-                        <small className="planning-meta">
-                          Perda: {brl(row.loss_amount)}
-                        </small>
-                      )}
-                      {row.discount !== "0.00" && (
-                        <small className="planning-meta">
-                          Desconto: {brl(row.discount)}
-                        </small>
-                      )}
-                      {row.surcharge !== "0.00" && (
-                        <small className="planning-meta">
-                          Acréscimo: {brl(row.surcharge)}
-                        </small>
-                      )}
-                      {row.difference !== "0.00" &&
-                        row.discount === "0.00" &&
-                        row.surcharge === "0.00" && (
+          <div className="actions">
+            <button className="primary" onClick={() => start("CREDIT")}>
+              Nova Receita
+            </button>
+            <button className="primary" onClick={() => start("DEBIT")}>
+              Nova Despesa
+            </button>
+          </div>
+        </div>
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <section className="panel catalog-list">
+          <PlanningHeader
+            period={period}
+            onPeriod={(value) => {
+              setPeriod(value);
+              setPage(1);
+            }}
+            query={query}
+            onQuery={setQuery}
+            filters={filters}
+            onFilters={(value) => {
+              setFilters(value);
+              setPage(1);
+            }}
+            state={state}
+            onState={(value) => {
+              setState(value);
+              setPage(1);
+            }}
+            direction={direction}
+            onDirection={(value) => {
+              setDirection(value);
+              setPage(1);
+            }}
+            catalogs={catalogs}
+            overview={overview}
+            total={total}
+            loading={loading}
+            onClear={() => {
+              setPeriod(planningPreset("month"));
+              setFilters(emptyPlanningFilters);
+              setState("active");
+              setDirection("");
+              setQuery("");
+              setSearch("");
+              setPage(1);
+            }}
+          />
+          {selection.toolbar}
+          {loading ? (
+            <p className="empty" role="status">
+              Carregando lançamentos…
+            </p>
+          ) : !rows.length ? (
+            <div className="empty">
+              <strong>Nenhum lançamento encontrado</strong>
+              <p>
+                Cadastre uma receita ou despesa para acompanhar o previsto e o
+                realizado.
+              </p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {selection.header}
+                    {[
+                      ["due_on", "Vencimento Original"],
+                      ["description", "Descrição"],
+                      ["expected_amount", "Previsto"],
+                      ["paid", "Realizado"],
+                      ["outstanding", "Em aberto"],
+                      ["state", "Situação"],
+                    ].map(([field, label]) => (
+                      <SortHeader
+                        key={field}
+                        field={field}
+                        label={label}
+                        order={sorting.order}
+                        onChange={(key) => {
+                          sorting.change(key);
+                          setPage(1);
+                        }}
+                      />
+                    ))}
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id} className={"planning-row-" + row.state}>
+                      {selection.cell(row)}
+                      <td>
+                        {brazilDate(row.due_on)}
+                        {row.revised_on && (
                           <small className="planning-meta">
-                            Diferença: {brl(row.difference)}
+                            Revisada: {brazilDate(row.revised_on)}
                           </small>
                         )}
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <ActionButton
-                          label={`Diário de Cobrança · ${row.follow_up_count}`}
-                          icon={NotebookPen}
-                          tone={row.follow_up_count > 0 ? "info" : "default"}
-                          onClick={() => setDiary(row)}
-                        />
-                        {row.state === "open" && (
-                          <ActionButton
-                            label="Editar"
-                            icon={Pencil}
-                            onClick={() => start(row.direction, row)}
-                          />
+                      </td>
+                      <td>
+                        <strong>{row.description}</strong>
+                        {row.import_source && (
+                          <span
+                            className="planning-import-source"
+                            title={"Situação na origem: " + row.import_status}
+                          >
+                            {row.import_source}
+                          </span>
                         )}
-                        <ActionButton
-                          label="Baixas"
-                          icon={ListChecks}
-                          onClick={() => void showDetail(row)}
-                        />
-                        {["open", "partial"].includes(row.state) && (
-                          <ActionButton
-                            label="Cancelar"
-                            icon={Ban}
-                            tone="neutral"
-                            onClick={() => {
-                              setFormError("");
-                              setCancelling(row);
-                            }}
-                          />
+                        <small className="planning-meta">
+                          {row.direction === "CREDIT" ? "Receita" : "Despesa"}
+                          {row.occurrences > 1
+                            ? ` · ${row.occurrence}/${row.occurrences}`
+                            : ""}
+                          {row.party_name ? " · " + row.party_name : ""}
+                        </small>
+                      </td>
+                      <td
+                        data-numeric
+                        className={
+                          row.estimated_value
+                            ? "planning-estimated-cell"
+                            : undefined
+                        }
+                      >
+                        {brl(row.expected_amount, row.direction)}
+                        {row.estimated_value && (
+                          <span
+                            className="planning-estimated-badge"
+                            title="Provisão com valor aproximado, ainda sujeito a confirmação."
+                          >
+                            Valor Estimado
+                          </span>
                         )}
-                        {row.direction === "CREDIT" &&
-                          ["open", "partial"].includes(row.state) && (
+                      </td>
+                      <td data-numeric>{brl(row.paid, row.direction)}</td>
+                      <td data-numeric>
+                        {brl(row.outstanding, row.direction)}
+                      </td>
+                      <td>
+                        <span
+                          className={
+                            "transaction-state planning-state-" + row.situation
+                          }
+                        >
+                          {labels[row.situation]}
+                        </span>
+                        {row.state === "partial" && (
+                          <span className="planning-partial">
+                            Baixa parcial
+                          </span>
+                        )}
+                        {row.state === "loss" && (
+                          <small className="planning-meta">
+                            Perda: {brl(row.loss_amount)}
+                          </small>
+                        )}
+                        {row.discount !== "0.00" && (
+                          <small className="planning-meta">
+                            Desconto: {brl(row.discount)}
+                          </small>
+                        )}
+                        {row.surcharge !== "0.00" && (
+                          <small className="planning-meta">
+                            Acréscimo: {brl(row.surcharge)}
+                          </small>
+                        )}
+                        {row.difference !== "0.00" &&
+                          row.discount === "0.00" &&
+                          row.surcharge === "0.00" && (
+                            <small className="planning-meta">
+                              Diferença: {brl(row.difference)}
+                            </small>
+                          )}
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          {workspace && (
                             <ActionButton
-                              label="Declarar perda"
-                              icon={FileX2}
-                              tone="danger"
-                              onClick={() => startLoss(row, "declare")}
+                              label={`Abrir lançamento em nova aba · ${row.description}`}
+                              icon={ExternalLink}
+                              onClick={() => openRecord(row)}
                             />
                           )}
-                        {row.state === "loss" && (
-                          <>
+                          <ActionButton
+                            label={`Diário de Cobrança · ${row.follow_up_count}`}
+                            icon={NotebookPen}
+                            tone={row.follow_up_count > 0 ? "info" : "default"}
+                            onClick={() => setDiary(row)}
+                          />
+                          {row.state === "open" && (
                             <ActionButton
-                              label="Ver perda"
-                              icon={Eye}
-                              onClick={() => startLoss(row, "view")}
+                              label="Editar"
+                              icon={Pencil}
+                              onClick={() =>
+                                workspace?.tabs.some(
+                                  (t) =>
+                                    t.record?.kind === "planned" &&
+                                    t.record.id === row.id,
+                                )
+                                  ? openRecord(row)
+                                  : start(row.direction, row)
+                              }
                             />
+                          )}
+                          <ActionButton
+                            label="Baixas"
+                            icon={ListChecks}
+                            onClick={() => void showDetail(row)}
+                          />
+                          {["open", "partial"].includes(row.state) && (
                             <ActionButton
-                              label="Reabrir título"
-                              icon={RotateCcw}
-                              onClick={() => startLoss(row, "reopen")}
+                              label="Cancelar"
+                              icon={Ban}
+                              tone="neutral"
+                              onClick={() => {
+                                setFormError("");
+                                setCancelling(row);
+                              }}
                             />
-                          </>
-                        )}
-                        <ActionButton
-                          label="Excluir"
-                          icon={Trash2}
-                          tone="danger"
-                          disabled={!row.can_delete}
-                          disabledReason={
-                            row.state === "loss"
-                              ? "Reabra o título antes de excluir. A justificativa da perda será preservada no histórico."
-                              : "Lançamentos com histórico de baixas não podem ser excluídos"
-                          }
-                          onClick={() => {
-                            setExclusionScope("current");
-                            setExclusionPreview(null);
-                            setFormError("");
-                            setExcluding(row);
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {total > 100 && (
-          <div className="transaction-pagination">
-            <button disabled={page === 1} onClick={() => setPage((v) => v - 1)}>
-              Anterior
-            </button>
-            <span>Página {page}</span>
-            <button
-              disabled={page * 100 >= total}
-              onClick={() => setPage((v) => v + 1)}
-            >
-              Próxima
-            </button>
-          </div>
-        )}
-      </section>
-      {selection.modal}
+                          )}
+                          {row.direction === "CREDIT" &&
+                            ["open", "partial"].includes(row.state) && (
+                              <ActionButton
+                                label="Declarar perda"
+                                icon={FileX2}
+                                tone="danger"
+                                onClick={() => startLoss(row, "declare")}
+                              />
+                            )}
+                          {row.state === "loss" && (
+                            <>
+                              <ActionButton
+                                label="Ver perda"
+                                icon={Eye}
+                                onClick={() => startLoss(row, "view")}
+                              />
+                              <ActionButton
+                                label="Reabrir título"
+                                icon={RotateCcw}
+                                onClick={() => startLoss(row, "reopen")}
+                              />
+                            </>
+                          )}
+                          <ActionButton
+                            label="Excluir"
+                            icon={Trash2}
+                            tone="danger"
+                            disabled={!row.can_delete}
+                            disabledReason={
+                              row.state === "loss"
+                                ? "Reabra o título antes de excluir. A justificativa da perda será preservada no histórico."
+                                : "Lançamentos com histórico de baixas não podem ser excluídos"
+                            }
+                            onClick={() => {
+                              setExclusionScope("current");
+                              setExclusionPreview(null);
+                              setFormError("");
+                              setExcluding(row);
+                            }}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {total > 100 && (
+            <div className="transaction-pagination">
+              <button
+                disabled={page === 1}
+                onClick={() => setPage((v) => v - 1)}
+              >
+                Anterior
+              </button>
+              <span>Página {page}</span>
+              <button
+                disabled={page * 100 >= total}
+                onClick={() => setPage((v) => v + 1)}
+              >
+                Próxima
+              </button>
+            </div>
+          )}
+        </section>
+        {selection.modal}
+      </div>
       {form && (
         <Modal
           title={

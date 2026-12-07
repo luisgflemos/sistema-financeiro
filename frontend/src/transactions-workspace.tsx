@@ -1,3 +1,4 @@
+import type { WorkspaceSeed } from "./workspace-tabs";
 import { TransactionsPage } from "./transactions-page";
 import { PlanningPage } from "./planning-page";
 import { BankBalancesPage } from "./bank-balances-page";
@@ -5,9 +6,11 @@ import { BankBalancesPage } from "./bank-balances-page";
 export function TransactionsWorkspace({
   organizationId,
   view,
+  initialFilters,
 }: {
   organizationId: string;
   view: "import" | "history" | "planning" | "balances";
+  initialFilters?: WorkspaceSeed;
 }) {
   return (
     <div id="transaction-section">
@@ -20,6 +23,7 @@ export function TransactionsWorkspace({
           key={view}
           organizationId={organizationId}
           mode={view}
+          initialFilters={initialFilters}
         />
       )}
     </div>

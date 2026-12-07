@@ -1,3 +1,8 @@
+import {
+  useWorkspacePane,
+  useWorkspaceActive,
+  useWorkspaceRefresh,
+} from "./workspace-tabs";
 import { FilterSelect, filterValues } from "./filter-select";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -147,12 +152,15 @@ const monthName = (day: string) =>
   });
 
 export function CashFlowPage({ organizationId }: { organizationId: string }) {
+  const workspacePane = useWorkspacePane(),
+    workspaceActive = useWorkspaceActive();
   const base = "/organizations/" + organizationId + "/cash-flow";
   const [filters, setFilters] = useState<Filters>({});
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  useWorkspaceRefresh(() => setRefresh((v) => v + 1));
   const [detail, setDetail] = useState<{ title: string; items: Item[] } | null>(
     null,
   );
@@ -196,15 +204,20 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
     return () => c.abort();
   }, [base, filters, refresh]);
   useEffect(() => {
+    if (!workspaceActive) return;
     window.dispatchEvent(
-      new CustomEvent("finare:cash-flow", { detail: filters }),
+      Object.assign(new CustomEvent("finare:cash-flow", { detail: filters }), {
+        workspaceId: workspacePane?.id,
+      }),
     );
     return () => {
       window.dispatchEvent(
-        new CustomEvent("finare:cash-flow", { detail: null }),
+        Object.assign(new CustomEvent("finare:cash-flow", { detail: null }), {
+          workspaceId: workspacePane?.id,
+        }),
       );
     };
-  }, [filters]);
+  }, [filters, workspaceActive, workspacePane?.id]);
   function change(key: keyof Filters, value: string) {
     setFilters((old) => ({ ...old, [key]: value || undefined }));
     setNotice("");

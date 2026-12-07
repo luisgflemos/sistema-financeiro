@@ -51,6 +51,10 @@ try {
     .getByRole("navigation")
     .getByRole("button", { name: "Transações", exact: true })
     .click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Importar Extrato", exact: true })
+    .click();
   let checks = 0;
   page.on("request", (request) => {
     if (request.url().endsWith("/statements/preview")) checks++;

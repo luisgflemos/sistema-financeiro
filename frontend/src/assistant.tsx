@@ -1,3 +1,5 @@
+import { useWorkspacePane, useWorkspaceSignal } from "./workspace-tabs";
+import { stableWorkspaceValue } from "./workspace-state";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Send, X, BookOpen } from "lucide-react";
@@ -77,12 +79,19 @@ export function askAssistant(context?: Context) {
 export function Assistant({
   organizationId,
   screen,
+  active = true,
 }: {
   organizationId: string;
   screen: string;
+  active?: boolean;
 }) {
+  const pane = useWorkspacePane();
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const [open, setOpen] = useState(false);
   const [cashFilters, setCashFilters] = useState<CashFilters | null>(null);
+  const cashRef = useRef(cashFilters);
+  cashRef.current = cashFilters;
   const [actionProposal, setActionProposal] = useState<FinProposal | null>(
     null,
   );
@@ -93,6 +102,14 @@ export function Assistant({
   const [cashProposal, setCashProposal] = useState<CashRule | null>(null);
   useEffect(() => {
     const listener = (event: Event) => {
+      const owner = (event as Event & { workspaceId?: string }).workspaceId;
+      if (
+        !activeRef.current ||
+        (owner && owner !== pane?.id) ||
+        stableWorkspaceValue(cashRef.current) ===
+          stableWorkspaceValue((event as CustomEvent).detail)
+      )
+        return;
       setCashFilters((event as CustomEvent<CashFilters | null>).detail);
       setCashProposal(null);
       setActionProposal(null);
@@ -105,6 +122,10 @@ export function Assistant({
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useWorkspaceSignal(
+    !!question.trim() || !!actionProposal || !!cashProposal,
+    busy,
+  );
   const [host, setHost] = useState<Element>(document.body);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -163,6 +184,7 @@ export function Assistant({
 
   useEffect(() => {
     function show(event: Event) {
+      if (!activeRef.current) return;
       const next = (event as CustomEvent<Context | undefined>).detail;
       if (next) {
         // Uma mudança de movimento inicia outro contexto; não mistura conversas.
@@ -179,6 +201,7 @@ export function Assistant({
     }
     window.addEventListener("finare:assistant", show);
     const observer = new MutationObserver(() => {
+      if (!activeRef.current) return;
       const dialogs = document.querySelectorAll("dialog[open]");
       const dialog = dialogs.item(dialogs.length - 1);
       setHost(
@@ -198,12 +221,18 @@ export function Assistant({
     };
   }, []);
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open, host]);
+    if (open && active) input.current?.focus();
+  }, [open, host, active]);
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy]);
 
+  useEffect(() => {
+    if (!active) return;
+    const dialogs = document.querySelectorAll("dialog[open]");
+    const dialog = dialogs.item(dialogs.length - 1);
+    setHost(dialog?.querySelector(".modal-header") ?? dialog ?? document.body);
+  }, [active]);
   async function send() {
     if (busy || !question.trim()) return;
     const text = question.trim();
@@ -274,7 +303,7 @@ export function Assistant({
   return (
     <>
       {createPortal(
-        !open && (
+        active && !open && (
           <button
             type="button"
             className={"assistant-launcher" + (dragging ? " is-dragging" : "")}
@@ -387,7 +416,7 @@ export function Assistant({
         host,
       )}
       {createPortal(
-        open && (
+        active && open && (
           <aside
             className="assistant-panel"
             role="region"

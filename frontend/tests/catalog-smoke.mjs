@@ -86,9 +86,17 @@ try {
   await page.getByText("Nenhum resultado").waitFor();
 
   const menu = page.getByRole("navigation", { name: "Menu principal" });
-  assert.equal(await menu.getByRole("button").count(), 8);
+  assert.equal(
+    await menu.getByRole("button", { name: /^Abrir .* em nova aba$/ }).count(),
+    5,
+  );
   await menu.getByRole("button", { name: "Gerencial", exact: true }).waitFor();
-  assert.equal(await page.getByRole("tablist").count(), 0);
+  assert.equal(
+    await page
+      .getByRole("tablist", { name: "Abas do Finare", exact: true })
+      .count(),
+    1,
+  );
   assert.equal(
     await page
       .getByLabel("Organização", { exact: true })

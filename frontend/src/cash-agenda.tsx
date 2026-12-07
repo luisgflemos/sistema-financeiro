@@ -1,3 +1,4 @@
+import { WorkspaceTabStrip } from "./workspace-tabs";
 import { FilterSelect } from "./filter-select";
 import { useReportFullView } from "./report-full-view";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -777,6 +778,7 @@ export function CashAgenda({
         }
       >
         <div className="cash-section-heading">
+          {fullView && <WorkspaceTabStrip compact />}
           <div>
             <div className="cash-agenda-title">
               <span className="cash-agenda-view-toggle">

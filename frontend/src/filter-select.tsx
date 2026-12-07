@@ -1,3 +1,4 @@
+import { useWorkspaceActive } from "./workspace-tabs";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState, useLayoutEffect } from "react";
 import type { Option } from "./catalogs";
@@ -30,6 +31,10 @@ export function FilterSelect({
   disabled?: boolean;
   className?: string;
 }) {
+  const active = useWorkspaceActive();
+  useLayoutEffect(() => {
+    if (!active) setOpen(false);
+  }, [active]);
   const generated = useId();
   const root = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -142,6 +147,7 @@ export function FilterSelect({
         id={id ?? generated}
         className="multi-filter-trigger"
         role="combobox"
+        data-selected-value={value}
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="dialog"

@@ -4,9 +4,10 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChartNoAxesCombined,
+  ExternalLink,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -17,6 +18,17 @@ import { DrePage } from "./dre-page";
 import { AllocationRulesPage } from "./allocation-rules";
 import { CatalogWorkspace } from "./catalog-workspace";
 import { catalogIds, catalogs } from "./catalogs";
+import { TransactionsPage, type Movement } from "./transactions-page";
+import { PlanningPage, type PlannedEntry } from "./planning-page";
+import {
+  WorkspaceProvider,
+  WorkspacePane,
+  WorkspaceTabStrip,
+  useWorkspaceManager,
+  routeLabel,
+  type WorkspaceRoute,
+  type WorkspaceTab,
+} from "./workspace-tabs";
 import { TransactionsWorkspace } from "./transactions-workspace";
 import { SessionGate } from "./session";
 import { Assistant } from "./assistant";
@@ -92,348 +104,321 @@ function OrganizationForm({
   );
 }
 
+function WorkspaceScreen({
+  tab,
+  organizationId,
+}: {
+  tab: WorkspaceTab;
+  organizationId: string;
+}) {
+  if (tab.record?.kind === "movement")
+    return (
+      <TransactionsPage
+        organizationId={organizationId}
+        mode={tab.record.mode ?? "history"}
+        initialMovement={tab.record.data as Movement}
+        editorOnly
+      />
+    );
+  if (tab.record?.kind === "planned")
+    return (
+      <PlanningPage
+        organizationId={organizationId}
+        initialEntry={tab.record.data as PlannedEntry}
+        editorOnly
+      />
+    );
+  if (tab.route === "allocation-rules")
+    return <AllocationRulesPage organizationId={organizationId} />;
+  if (tab.route === "dre") return <DrePage organizationId={organizationId} />;
+  if (tab.route === "financial-monitor")
+    return <FinancialMonitor organizationId={organizationId} />;
+  if (tab.route === "cash-flow")
+    return <CashFlowPage organizationId={organizationId} />;
+  if (["import", "history", "planning", "balances"].includes(tab.route))
+    return (
+      <TransactionsWorkspace
+        organizationId={organizationId}
+        view={tab.route as "import" | "history" | "planning" | "balances"}
+        initialFilters={tab.seed}
+      />
+    );
+  return (
+    <CatalogWorkspace
+      organizationId={organizationId}
+      selected={tab.route as CatalogId}
+    />
+  );
+}
 function App({ onLogout }: { onLogout?: () => void }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
-  const [catalog, setCatalog] = useState<
-    | CatalogId
-    | "transactions"
-    | "cash-flow"
-    | "financial-monitor"
-    | "dre"
-    | "allocation-rules"
-  >("bank-accounts");
-  const [lastCatalog, setLastCatalog] = useState<CatalogId>("bank-accounts");
+  const workspace = useWorkspaceManager();
   const [openMenu, setOpenMenu] = useState<
     "catalogs" | "transactions" | "managerial" | null
   >("catalogs");
-  const [transactionView, setTransactionView] = useState<
-    "import" | "history" | "planning" | "balances"
-  >("import");
-  const [creating, setCreating] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-
+  const [lastCatalog, setLastCatalog] = useState<CatalogId>("bank-accounts");
+  const [lastTransaction, setLastTransaction] =
+    useState<WorkspaceRoute>("import");
+  const [creating, setCreating] = useState(false),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [attempt, setAttempt] = useState(0);
+  const transactionRoutes: WorkspaceRoute[] = [
+    "import",
+    "history",
+    "planning",
+    "balances",
+  ];
+  const managerialRoutes: WorkspaceRoute[] = [
+    "financial-monitor",
+    "cash-flow",
+    "dre",
+    "allocation-rules",
+  ];
+  const group = transactionRoutes.includes(workspace.active.route)
+    ? "transactions"
+    : managerialRoutes.includes(workspace.active.route)
+      ? "managerial"
+      : "catalogs";
+  useEffect(() => {
+    setOpenMenu(group);
+  }, [group]);
   useEffect(() => {
     const controller = new AbortController();
-
-    async function loadOrganizations() {
-      try {
-        const data = await api<Organization[]>("/organizations", {
-          signal: controller.signal,
-        });
+    api<Organization[]>("/organizations", { signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
         setOrganizations(data);
         const saved = localStorage.getItem("autovisao.organization");
         setOrganizationId(
-          data.find((item) => item.id === saved)?.id ?? data[0]?.id ?? "",
+          data.find((o) => o.id === saved)?.id ?? data[0]?.id ?? "",
         );
-      } catch {
-        if (!controller.signal.aborted) {
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
           setError("Não foi possível carregar as organizações.");
-        }
-      } finally {
+      })
+      .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-
-    void loadOrganizations();
+      });
     return () => controller.abort();
   }, [attempt]);
-
   function selectOrganization(id: string) {
+    if (id === organizationId) return;
+    if (!workspace.guardAll()) return;
+    workspace.reset();
     localStorage.setItem("autovisao.organization", id);
     setOrganizationId(id);
     setCreating(false);
   }
-
+  function navigate(route: WorkspaceRoute, newTab = false) {
+    workspace.navigate(route, newTab);
+    setCreating(false);
+    if (transactionRoutes.includes(route)) setLastTransaction(route);
+    else if (!managerialRoutes.includes(route))
+      setLastCatalog(route as CatalogId);
+  }
+  function navEntry(route: WorkspaceRoute, label = routeLabel(route)) {
+    return (
+      <div className="workspace-nav-entry" key={route}>
+        <button
+          type="button"
+          disabled={!organizationId || loading}
+          aria-current={workspace.active.route === route ? "page" : undefined}
+          onClick={(event) => navigate(route, event.ctrlKey || event.metaKey)}
+          onAuxClick={(event) => {
+            if (event.button === 1) {
+              event.preventDefault();
+              navigate(route, true);
+            }
+          }}
+        >
+          {label}
+        </button>
+        <button
+          type="button"
+          className="workspace-nav-new"
+          disabled={!organizationId || loading}
+          aria-label={`Abrir ${label} em nova aba`}
+          title="Abrir em nova aba"
+          onClick={() => navigate(route, true)}
+        >
+          <ExternalLink size={14} />
+        </button>
+      </div>
+    );
+  }
+  function menuToggle(
+    menu: "catalogs" | "transactions" | "managerial",
+    label: string,
+    icon: ReactNode,
+    route: WorkspaceRoute,
+  ) {
+    return (
+      <button
+        type="button"
+        className="menu-group-toggle"
+        aria-expanded={openMenu === menu}
+        aria-controls={menu + "-sidebar-menu"}
+        disabled={!organizationId || loading}
+        onClick={() => {
+          setOpenMenu((old) => (old === menu ? null : menu));
+        }}
+      >
+        {icon}
+        {label}
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+    );
+  }
   return (
-    <div className="workspace">
-      <aside className="sidebar">
-        <Brand />
-        <nav aria-label="Menu principal">
-          <button
-            type="button"
-            className="menu-group-toggle"
-            aria-expanded={openMenu === "catalogs"}
-            aria-controls="catalog-sidebar-menu"
-            disabled={!organizationId || loading}
-            onClick={() => {
-              setCatalog(lastCatalog);
-              setOpenMenu((previous) =>
-                previous === "catalogs" ? null : "catalogs",
-              );
-              setCreating(false);
-            }}
-          >
-            <Layers3 size={18} aria-hidden="true" />
-            Cadastros
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-          {openMenu === "catalogs" && (
-            <div id="catalog-sidebar-menu" className="side-submenu">
-              {catalogIds.map((id) => (
+    <WorkspaceProvider value={workspace}>
+      <div className="workspace">
+        <aside className="sidebar">
+          <Brand />
+          <nav aria-label="Menu principal">
+            {menuToggle(
+              "catalogs",
+              "Cadastros",
+              <Layers3 size={18} aria-hidden="true" />,
+              lastCatalog,
+            )}
+            {openMenu === "catalogs" && (
+              <div id="catalogs-sidebar-menu" className="side-submenu">
+                {catalogIds.map((id) => navEntry(id, catalogs[id].label))}
+              </div>
+            )}
+            {menuToggle(
+              "transactions",
+              "Transações",
+              <ArrowLeftRight size={18} aria-hidden="true" />,
+              lastTransaction,
+            )}
+            {openMenu === "transactions" && (
+              <div id="transactions-sidebar-menu" className="side-submenu">
+                {transactionRoutes.map((route) => navEntry(route))}
+              </div>
+            )}
+            {menuToggle(
+              "managerial",
+              "Gerencial",
+              <ChartNoAxesCombined size={18} aria-hidden="true" />,
+              "cash-flow",
+            )}
+            {openMenu === "managerial" && (
+              <div id="managerial-sidebar-menu" className="side-submenu">
+                {managerialRoutes.map((route) => navEntry(route))}
+              </div>
+            )}
+          </nav>
+        </aside>
+        <main>
+          <header className="toolbar">
+            <span className="toolbar-title">
+              {group === "managerial"
+                ? "Gerencial"
+                : group === "transactions"
+                  ? "Transações"
+                  : "Cadastros"}
+            </span>
+            <div className="organization-tools">
+              {!!organizations.length && (
+                <SearchSelect
+                  ariaLabel="Organização"
+                  value={organizationId}
+                  onChange={selectOrganization}
+                  options={organizations.map((o) => ({
+                    value: o.id,
+                    label: o.name,
+                  }))}
+                />
+              )}
+              {organizationId && !creating && (
+                <button type="button" onClick={() => setCreating(true)}>
+                  Nova organização
+                </button>
+              )}
+              {onLogout && (
                 <button
                   type="button"
-                  key={id}
-                  disabled={!organizationId || loading}
-                  aria-current={catalog === id ? "page" : undefined}
                   onClick={() => {
-                    setCatalog(id);
-                    setLastCatalog(id);
-                    setCreating(false);
+                    if (workspace.guardAll()) onLogout();
                   }}
                 >
-                  {catalogs[id].label}
+                  Sair
                 </button>
-              ))}
+              )}
             </div>
-          )}
-          <button
-            type="button"
-            className="menu-group-toggle"
-            aria-expanded={openMenu === "transactions"}
-            aria-controls="transaction-sidebar-menu"
-            disabled={!organizationId || loading}
-            onClick={() => {
-              setCatalog("transactions");
-              setOpenMenu((previous) =>
-                previous === "transactions" ? null : "transactions",
-              );
-              setCreating(false);
-            }}
-          >
-            <ArrowLeftRight size={18} aria-hidden="true" />
-            Transações
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-          {openMenu === "transactions" && (
-            <div id="transaction-sidebar-menu" className="side-submenu">
-              {(
-                [
-                  ["import", "Importar Extrato"],
-                  ["history", "Histórico"],
-                  ["planning", "Lançamentos"],
-                  ["balances", "Extrato Bancário"],
-                ] as const
-              ).map(([view, label]) => (
-                <button
-                  type="button"
-                  key={view}
-                  disabled={!organizationId || loading}
-                  aria-current={
-                    catalog === "transactions" && transactionView === view
-                      ? "page"
-                      : undefined
-                  }
-                  onClick={() => {
-                    setCatalog("transactions");
-                    setTransactionView(view);
-                    setCreating(false);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          <button
-            type="button"
-            className="menu-group-toggle"
-            aria-expanded={openMenu === "managerial"}
-            aria-controls="managerial-sidebar-menu"
-            disabled={!organizationId || loading}
-            onClick={() => {
-              setCatalog("cash-flow");
-              setOpenMenu((previous) =>
-                previous === "managerial" ? null : "managerial",
-              );
-              setCreating(false);
-            }}
-          >
-            <ChartNoAxesCombined size={18} aria-hidden="true" />
-            Gerencial
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-          {openMenu === "managerial" && (
-            <div id="managerial-sidebar-menu" className="side-submenu">
-              <button
-                type="button"
-                aria-current={
-                  catalog === "financial-monitor" ? "page" : undefined
-                }
-                onClick={() => {
-                  setCatalog("financial-monitor");
-                  setCreating(false);
+          </header>
+          {organizationId && !loading && <WorkspaceTabStrip />}
+          {creating && (
+            <Modal title="Nova organização" onClose={() => setCreating(false)}>
+              <OrganizationForm
+                onCreate={(organization) => {
+                  setOrganizations((old) => [...old, organization]);
+                  selectOrganization(organization.id);
                 }}
-              >
-                Acompanhamento Financeiro
-              </button>
-              <button
-                type="button"
-                aria-current={catalog === "cash-flow" ? "page" : undefined}
-                onClick={() => {
-                  setCatalog("cash-flow");
-                  setCreating(false);
-                }}
-              >
-                Fluxo de Caixa
-              </button>
-              <button
-                type="button"
-                aria-current={catalog === "dre" ? "page" : undefined}
-                onClick={() => {
-                  setCatalog("dre");
-                  setCreating(false);
-                }}
-              >
-                DRE
-              </button>
-              <button
-                type="button"
-                aria-current={
-                  catalog === "allocation-rules" ? "page" : undefined
-                }
-                onClick={() => {
-                  setCatalog("allocation-rules");
-                  setCreating(false);
-                }}
-              >
-                Critérios de Rateio
-              </button>
-            </div>
-          )}
-        </nav>
-      </aside>
-      <main>
-        <header className="toolbar">
-          <span className="toolbar-title">
-            {catalog === "cash-flow" ||
-            catalog === "financial-monitor" ||
-            catalog === "dre" ||
-            catalog === "allocation-rules"
-              ? "Gerencial"
-              : catalog === "transactions"
-                ? "Transações"
-                : "Cadastros"}
-          </span>
-          <div className="organization-tools">
-            {organizations.length > 0 && (
-              <SearchSelect
-                ariaLabel="Organização"
-                value={organizationId}
-                onChange={selectOrganization}
-                options={organizations.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                }))}
+                onCancel={() => setCreating(false)}
               />
-            )}
-            {organizationId && !creating && (
-              <button type="button" onClick={() => setCreating(true)}>
-                Nova organização
-              </button>
-            )}
-            {onLogout && (
-              <button type="button" onClick={onLogout}>
-                Sair
-              </button>
+            </Modal>
+          )}
+          <div className="content">
+            {loading ? (
+              <p role="status">Carregando organizações…</p>
+            ) : error ? (
+              <>
+                <p role="alert" className="error">
+                  {error}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoading(true);
+                    setError("");
+                    setAttempt((v) => v + 1);
+                  }}
+                >
+                  Tentar novamente
+                </button>
+              </>
+            ) : !organizationId ? (
+              <>
+                <h1>Organizações</h1>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setCreating(true)}
+                >
+                  Nova organização
+                </button>
+              </>
+            ) : (
+              workspace.tabs.map((tab) => (
+                <WorkspacePane
+                  key={organizationId + tab.id}
+                  tab={tab}
+                  active={tab.id === workspace.activeId}
+                >
+                  <WorkspaceScreen
+                    key={
+                      tab.record ? tab.record.kind + tab.record.id : tab.route
+                    }
+                    tab={tab}
+                    organizationId={organizationId}
+                  />
+                  <Assistant
+                    organizationId={organizationId}
+                    screen={routeLabel(tab.route)}
+                    active={tab.id === workspace.activeId}
+                  />
+                </WorkspacePane>
+              ))
             )}
           </div>
-        </header>
-        {creating && (
-          <Modal title="Nova organização" onClose={() => setCreating(false)}>
-            <OrganizationForm
-              onCreate={(organization) => {
-                setOrganizations((current) => [...current, organization]);
-                selectOrganization(organization.id);
-              }}
-              onCancel={() => setCreating(false)}
-            />
-          </Modal>
-        )}
-        <div className="content">
-          {loading ? (
-            <p role="status">Carregando organizações…</p>
-          ) : error ? (
-            <>
-              <p role="alert" className="error">
-                {error}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoading(true);
-                  setError("");
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                Tentar novamente
-              </button>
-            </>
-          ) : !organizationId ? (
-            <>
-              <h1>Organizações</h1>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setCreating(true)}
-              >
-                Nova organização
-              </button>
-            </>
-          ) : catalog === "allocation-rules" ? (
-            <AllocationRulesPage
-              key={organizationId}
-              organizationId={organizationId}
-            />
-          ) : catalog === "dre" ? (
-            <DrePage key={organizationId} organizationId={organizationId} />
-          ) : catalog === "financial-monitor" ? (
-            <FinancialMonitor
-              key={organizationId}
-              organizationId={organizationId}
-            />
-          ) : catalog === "cash-flow" ? (
-            <CashFlowPage
-              key={organizationId}
-              organizationId={organizationId}
-            />
-          ) : catalog === "transactions" ? (
-            <TransactionsWorkspace
-              key={organizationId}
-              organizationId={organizationId}
-              view={transactionView}
-            />
-          ) : (
-            <CatalogWorkspace
-              key={organizationId}
-              organizationId={organizationId}
-              selected={catalog}
-            />
-          )}
-        </div>
-      </main>
-      {organizationId && (
-        <Assistant
-          key={organizationId}
-          organizationId={organizationId}
-          screen={
-            catalog === "allocation-rules"
-              ? "Critérios de Rateio"
-              : catalog === "dre"
-                ? "DRE"
-                : catalog === "financial-monitor"
-                  ? "Acompanhamento Financeiro"
-                  : catalog === "cash-flow"
-                    ? "Fluxo de Caixa"
-                    : catalog === "transactions"
-                      ? "Transações"
-                      : catalogs[catalog].label
-          }
-        />
-      )}
-    </div>
+        </main>
+      </div>
+    </WorkspaceProvider>
   );
 }
 

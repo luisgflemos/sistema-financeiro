@@ -1,3 +1,10 @@
+import type { WorkspaceSeed } from "./workspace-tabs";
+import {
+  useWorkspace,
+  useWorkspacePane,
+  useWorkspaceRefresh,
+  useWorkspaceSignal,
+} from "./workspace-tabs";
 import { FilterSelect, filterIncludes } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { AllocationMovementDetails } from "./allocation-movement-details";
@@ -12,6 +19,7 @@ import {
   Pencil,
   Eye,
   ListChecks,
+  ExternalLink,
 } from "lucide-react";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -26,7 +34,7 @@ import { HistoricalImport } from "./historical-import";
 import { ActionButton } from "./action-button";
 import { useTransactionSelection } from "./transaction-selection";
 
-type Movement = {
+export type Movement = {
   editable: boolean;
   import_file_id: string;
   source_row: number;
@@ -91,11 +99,49 @@ const states = [
 export function TransactionsPage({
   organizationId,
   mode = "import",
+  initialMovement,
+  initialFilters,
+  editorOnly = false,
 }: {
   organizationId: string;
   mode?: "import" | "history";
+  initialMovement?: Movement;
+  initialFilters?: WorkspaceSeed;
+  editorOnly?: boolean;
 }) {
   const base = "/organizations/" + organizationId;
+  const workspace = useWorkspace(),
+    pane = useWorkspacePane();
+  const [recordReload, setRecordReload] = useState(0),
+    [detailList, setDetailList] = useState(false);
+  function openRecord(row: Movement) {
+    workspace?.openRecord({
+      kind: "movement",
+      id: row.id,
+      label: `${row.raw_description} · ${brazilDate(row.posted_on)} · ${brl(row.amount, row.direction)}`,
+      data: row,
+      mode,
+    });
+  }
+  useEffect(() => {
+    if (!initialMovement) return;
+    const controller = new AbortController();
+    api<{ rows: Movement[] }>(
+      base + "/transactions?state=all&transaction_id=" + initialMovement.id,
+      { signal: controller.signal },
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const row = result.rows[0];
+        if (!row)
+          throw new Error("Movimento não está disponível nesta organização.");
+        edit(row);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError((e as Error).message);
+      });
+    return () => controller.abort();
+  }, [base, initialMovement?.id, recordReload]);
   const [catalogs, setCatalogs] = useState<Catalogs>({});
   const [rows, setRows] = useState<Movement[]>([]);
   const [total, setTotal] = useState(0);
@@ -103,10 +149,14 @@ export function TransactionsPage({
   const [sort, setSort] = useState<{ field: SortField; order: "asc" | "desc" }>(
     { field: "date", order: "desc" },
   );
-  const [state, setState] = useState(mode === "history" ? "all" : "pending");
+  const [state, setState] = useState(
+    initialFilters?.state ?? (mode === "history" ? "all" : "pending"),
+  );
   const [linkMode, setLinkMode] = useState(false);
-  const [account, setAccount] = useState("");
-  const [statementId, setStatementId] = useState("");
+  const [account, setAccount] = useState(initialFilters?.accountId ?? "");
+  const [statementId, setStatementId] = useState(
+    initialFilters?.statementId ?? "",
+  );
   const [statements, setStatements] = useState<
     { id: string; file_name: string; account_label: string }[]
   >([]);
@@ -155,6 +205,17 @@ export function TransactionsPage({
     notes: "",
   });
   const [saving, setSaving] = useState(false);
+  useWorkspaceSignal(false, saving || rechecking || aiBusy);
+  useWorkspaceRefresh(() => setRefresh((v) => v + 1));
+  useEffect(() => {
+    const changed = (event: Event) => {
+      if ((event as CustomEvent).detail?.organizationId === organizationId)
+        setRefresh((v) => v + 1);
+    };
+    window.addEventListener("finare:transaction-changed", changed);
+    return () =>
+      window.removeEventListener("finare:transaction-changed", changed);
+  }, [organizationId]);
   const [saveError, setSaveError] = useState("");
   const selectionParams = new URLSearchParams({ state, query: search });
   if (account) selectionParams.set("account_id", account);
@@ -491,6 +552,11 @@ export function TransactionsPage({
           }),
         },
       );
+      window.dispatchEvent(
+        new CustomEvent("finare:transaction-changed", {
+          detail: { organizationId, id: selected.id },
+        }),
+      );
       setNotice(
         "Identificação salva." +
           (result.allocation_pending?.length
@@ -617,530 +683,592 @@ export function TransactionsPage({
   }
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>{mode === "history" ? "Histórico" : "Transações"}</h1>
-          <p className="page-subtitle">
-            {mode === "history"
-              ? "Movimentos bancários importados, com identificação e rastreabilidade."
-              : "Período de validação: todas as sugestões aguardam sua confirmação."}
+      {editorOnly && (
+        <section className="panel workspace-record-summary">
+          <h1>{initialMovement?.raw_description}</h1>
+          <p>
+            {brazilDate(initialMovement?.posted_on ?? "")} ·{" "}
+            {initialMovement?.account_label} ·{" "}
+            {brl(initialMovement?.amount ?? "0", initialMovement?.direction)}
           </p>
-        </div>
-        {mode === "history" && (
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="actions">
             <button
               type="button"
               className="primary"
-              onClick={() => setHistoricalImport(true)}
-            >
-              <Upload size={17} />
-              Importar Base Histórica
-            </button>
-          </div>
-        )}
-        {mode === "import" && (
-          <div className="actions">
-            <button
-              type="button"
-              disabled={aiBusy || !aiEnabled}
-              title={
-                !aiEnabled
-                  ? "Configure OPENAI_API_KEY no Railway"
-                  : "Analisar pendências com IA generativa"
-              }
-              onClick={() => void recognize(total === 0)}
-            >
-              <Sparkles size={17} />
-              {aiBusy
-                ? "IA analisando…"
-                : total === 0
-                  ? "Testar IA"
-                  : "Identificar com IA"}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setImporting(true)}
-            >
-              <Upload size={17} />
-              Importar Extratos
-            </button>
-          </div>
-        )}
-      </div>
-      {historicalImport && (
-        <HistoricalImport
-          organizationId={organizationId}
-          onClose={() => setHistoricalImport(false)}
-          onDone={(count) => {
-            setStatementId("");
-            setState("all");
-            setPage(1);
-            setRefresh((value) => value + 1);
-            setNotice(
-              `${count.toLocaleString("pt-BR")} movimentos importados da base histórica.`,
-            );
-          }}
-        />
-      )}
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <section
-        className={
-          "panel listing" + (mode === "history" ? " history-listing" : "")
-        }
-      >
-        <div className="transaction-toolbar">
-          <div className="catalog-toolbar-title">
-            <h2>Movimentos</h2>
-            <span className="catalog-toolbar-count">{total} resultados</span>
-          </div>
-          <CatalogSearch value={query} onChange={setQuery} />
-          <div className="transaction-state-filter">
-            {mode === "history" && (
-              <label className="sr-only" htmlFor="transaction-state">
-                Movimento
-              </label>
-            )}
-            <FilterSelect
-              id="transaction-state"
-              ariaLabel={mode === "history" ? "Movimento" : undefined}
-              value={state}
-              options={states}
-              onChange={(value) => {
-                setState(value);
-                setPage(1);
+              onClick={() => {
+                setDetailList(false);
+                setRecordReload((v) => v + 1);
               }}
-            />
+            >
+              Reabrir transação
+            </button>
+            <button
+              type="button"
+              onClick={() => pane && workspace?.close(pane.id)}
+            >
+              Fechar aba
+            </button>
           </div>
-        </div>
-        <div className="transaction-filters">
+        </section>
+      )}
+      <div hidden={editorOnly && !detailList}>
+        <div className="page-heading">
           <div>
-            <label htmlFor="transaction-account">Conta bancária</label>
-            <FilterSelect
-              id="transaction-account"
-              value={account}
-              options={[
-                { value: "", label: "Todas as contas" },
-                ...options("bank-accounts"),
-              ]}
-              onChange={(value) => {
-                setAccount(value);
-                setPage(1);
-              }}
-            />
+            <h1>{mode === "history" ? "Histórico" : "Transações"}</h1>
+            <p className="page-subtitle">
+              {mode === "history"
+                ? "Movimentos bancários importados, com identificação e rastreabilidade."
+                : "Período de validação: todas as sugestões aguardam sua confirmação."}
+            </p>
           </div>
-          {mode === "history" ? (
-            <div>
-              <label htmlFor="history-filter-cost-centers">
-                Centro de Custos
-              </label>
-              <FilterSelect
-                id="history-filter-cost-centers"
-                value={costCenterFilter}
-                options={[
-                  { value: "", label: "Todos" },
-                  ...options("cost-centers"),
-                ]}
-                onChange={(value) => {
-                  setCostCenterFilter(value);
-                  setPage(1);
-                }}
-              />
-            </div>
-          ) : (
-            <div className="statement-filter">
-              <label htmlFor="transaction-statement">Extrato</label>
-              <FilterSelect
-                id="transaction-statement"
-                value={statementId}
-                options={[
-                  { value: "", label: "Todos os extratos" },
-                  ...statements.map((item) => ({
-                    value: item.id,
-                    label: item.account_label + " · " + item.file_name,
-                  })),
-                ]}
-                onChange={(value) => {
-                  setStatementId(value);
-                  setPage(1);
-                }}
-              />
+          {mode === "history" && (
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setHistoricalImport(true)}
+              >
+                <Upload size={17} />
+                Importar Base Histórica
+              </button>
             </div>
           )}
-          <PeriodSelector
-            historyOrganizationId={organizationId}
-            historyRevision={refresh}
-            historyAccountId={account || undefined}
-            start={start}
-            end={end}
-            onChange={(range) => {
-              setStart(range.start);
-              setEnd(range.end);
+          {mode === "import" && (
+            <div className="actions">
+              <button
+                type="button"
+                disabled={aiBusy || !aiEnabled}
+                title={
+                  !aiEnabled
+                    ? "Configure OPENAI_API_KEY no Railway"
+                    : "Analisar pendências com IA generativa"
+                }
+                onClick={() => void recognize(total === 0)}
+              >
+                <Sparkles size={17} />
+                {aiBusy
+                  ? "IA analisando…"
+                  : total === 0
+                    ? "Testar IA"
+                    : "Identificar com IA"}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setImporting(true)}
+              >
+                <Upload size={17} />
+                Importar Extratos
+              </button>
+            </div>
+          )}
+        </div>
+        {historicalImport && (
+          <HistoricalImport
+            organizationId={organizationId}
+            onClose={() => setHistoricalImport(false)}
+            onDone={(count) => {
+              setStatementId("");
+              setState("all");
               setPage(1);
+              setRefresh((value) => value + 1);
+              setNotice(
+                `${count.toLocaleString("pt-BR")} movimentos importados da base histórica.`,
+              );
             }}
           />
-          <div>
-            <label htmlFor="transaction-direction">
-              {mode === "history" ? "Natureza" : "Movimento"}
-            </label>
-            <FilterSelect
-              id="transaction-direction"
-              value={direction}
-              options={[
-                { value: "", label: "Créditos e débitos" },
-                { value: "CREDIT", label: "Créditos" },
-                { value: "DEBIT", label: "Débitos" },
-              ]}
-              onChange={(value) => {
-                setDirection(value);
-                setPage(1);
-              }}
-            />
+        )}
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <section
+          className={
+            "panel listing" + (mode === "history" ? " history-listing" : "")
+          }
+        >
+          <div className="transaction-toolbar">
+            <div className="catalog-toolbar-title">
+              <h2>Movimentos</h2>
+              <span className="catalog-toolbar-count">{total} resultados</span>
+            </div>
+            <CatalogSearch value={query} onChange={setQuery} />
+            <div className="transaction-state-filter">
+              {mode === "history" && (
+                <label className="sr-only" htmlFor="transaction-state">
+                  Movimento
+                </label>
+              )}
+              <FilterSelect
+                id="transaction-state"
+                ariaLabel={mode === "history" ? "Movimento" : undefined}
+                value={state}
+                options={states}
+                onChange={(value) => {
+                  setState(value);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
-        </div>
-        {mode === "history" && (
-          <div className="history-dimension-filters">
-            {[
-              {
-                key: "categories",
-                label: "Classificação",
-                value: categoryFilter,
-                change: (value: string) => {
-                  setCategoryFilter(value);
-                  setSubcategoryFilter("");
-                },
-              },
-              {
-                key: "subcategories",
-                label: "Subclassificação",
-                value: subcategoryFilter,
-                change: setSubcategoryFilter,
-              },
-              {
-                key: "parties",
-                label: "Cliente / Fornecedor",
-                value: partyFilter,
-                change: setPartyFilter,
-              },
-            ].map((filter) => (
-              <div key={filter.key}>
-                <label htmlFor={"history-filter-" + filter.key}>
-                  {filter.label}
+          <div className="transaction-filters">
+            <div>
+              <label htmlFor="transaction-account">Conta bancária</label>
+              <FilterSelect
+                id="transaction-account"
+                value={account}
+                options={[
+                  { value: "", label: "Todas as contas" },
+                  ...options("bank-accounts"),
+                ]}
+                onChange={(value) => {
+                  setAccount(value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            {mode === "history" ? (
+              <div>
+                <label htmlFor="history-filter-cost-centers">
+                  Centro de Custos
                 </label>
                 <FilterSelect
-                  id={"history-filter-" + filter.key}
-                  value={filter.value}
+                  id="history-filter-cost-centers"
+                  value={costCenterFilter}
                   options={[
                     { value: "", label: "Todos" },
-                    ...(catalogs[filter.key] ?? [])
-                      .filter(
-                        (row) =>
-                          filter.key !== "subcategories" ||
-                          !categoryFilter ||
-                          filterIncludes(categoryFilter, row.category_id),
-                      )
-                      .map((row) => ({
-                        value: row.id,
-                        label:
-                          String(
-                            row.name ||
-                              row.display_name ||
-                              row.label ||
-                              row.code,
-                          ) +
-                          (filter.key === "subcategories" && !categoryFilter
-                            ? " · " +
-                              String(
-                                (catalogs.categories ?? []).find(
-                                  (category) => category.id === row.category_id,
-                                )?.name ?? "",
-                              )
-                            : ""),
-                      })),
+                    ...options("cost-centers"),
                   ]}
                   onChange={(value) => {
-                    filter.change(value);
+                    setCostCenterFilter(value);
                     setPage(1);
                   }}
                 />
               </div>
-            ))}
+            ) : (
+              <div className="statement-filter">
+                <label htmlFor="transaction-statement">Extrato</label>
+                <FilterSelect
+                  id="transaction-statement"
+                  value={statementId}
+                  options={[
+                    { value: "", label: "Todos os extratos" },
+                    ...statements.map((item) => ({
+                      value: item.id,
+                      label: item.account_label + " · " + item.file_name,
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    setStatementId(value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            )}
+            <PeriodSelector
+              historyOrganizationId={organizationId}
+              historyRevision={refresh}
+              historyAccountId={account || undefined}
+              start={start}
+              end={end}
+              onChange={(range) => {
+                setStart(range.start);
+                setEnd(range.end);
+                setPage(1);
+              }}
+            />
+            <div>
+              <label htmlFor="transaction-direction">
+                {mode === "history" ? "Natureza" : "Movimento"}
+              </label>
+              <FilterSelect
+                id="transaction-direction"
+                value={direction}
+                options={[
+                  { value: "", label: "Créditos e débitos" },
+                  { value: "CREDIT", label: "Créditos" },
+                  { value: "DEBIT", label: "Débitos" },
+                ]}
+                onChange={(value) => {
+                  setDirection(value);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
-        )}
-        {mode === "import" && selection.toolbar}
-        {loading ? (
-          <p className="empty" role="status">
-            Carregando movimentos…
-          </p>
-        ) : !rows.length ? (
-          <div className="empty">
-            <strong>Nenhum movimento nesta seleção</strong>
-            <p>Importe um extrato ou ajuste os filtros para continuar.</p>
-          </div>
-        ) : (
-          <div className="table-scroll">
-            <table
-              className={
-                "transactions-table" +
-                (mode === "history" ? " history-table" : "")
-              }
-            >
-              {mode === "history" && (
-                <colgroup>
-                  <col className="history-col-date" />
-                  <col className="history-col-account" />
-                  <col className="history-col-description" />
-                  <col className="history-col-category" />
-                  <col className="history-col-subcategory" />
-                  <col className="history-col-amount" />
-                  <col className="history-col-state" />
-                  <col className="history-col-actions" />
-                </colgroup>
-              )}
-              <thead>
-                <tr>
-                  {mode === "import" && selection.header}
-                  {mode === "history" ? (
-                    <>
-                      <th scope="col" aria-sort={ariaSort("date")}>
-                        {sortButton("date", "Data")}
+          {mode === "history" && (
+            <div className="history-dimension-filters">
+              {[
+                {
+                  key: "categories",
+                  label: "Classificação",
+                  value: categoryFilter,
+                  change: (value: string) => {
+                    setCategoryFilter(value);
+                    setSubcategoryFilter("");
+                  },
+                },
+                {
+                  key: "subcategories",
+                  label: "Subclassificação",
+                  value: subcategoryFilter,
+                  change: setSubcategoryFilter,
+                },
+                {
+                  key: "parties",
+                  label: "Cliente / Fornecedor",
+                  value: partyFilter,
+                  change: setPartyFilter,
+                },
+              ].map((filter) => (
+                <div key={filter.key}>
+                  <label htmlFor={"history-filter-" + filter.key}>
+                    {filter.label}
+                  </label>
+                  <FilterSelect
+                    id={"history-filter-" + filter.key}
+                    value={filter.value}
+                    options={[
+                      { value: "", label: "Todos" },
+                      ...(catalogs[filter.key] ?? [])
+                        .filter(
+                          (row) =>
+                            filter.key !== "subcategories" ||
+                            !categoryFilter ||
+                            filterIncludes(categoryFilter, row.category_id),
+                        )
+                        .map((row) => ({
+                          value: row.id,
+                          label:
+                            String(
+                              row.name ||
+                                row.display_name ||
+                                row.label ||
+                                row.code,
+                            ) +
+                            (filter.key === "subcategories" && !categoryFilter
+                              ? " · " +
+                                String(
+                                  (catalogs.categories ?? []).find(
+                                    (category) =>
+                                      category.id === row.category_id,
+                                  )?.name ?? "",
+                                )
+                              : ""),
+                        })),
+                    ]}
+                    onChange={(value) => {
+                      filter.change(value);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+          {mode === "import" && selection.toolbar}
+          {loading ? (
+            <p className="empty" role="status">
+              Carregando movimentos…
+            </p>
+          ) : !rows.length ? (
+            <div className="empty">
+              <strong>Nenhum movimento nesta seleção</strong>
+              <p>Importe um extrato ou ajuste os filtros para continuar.</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table
+                className={
+                  "transactions-table" +
+                  (mode === "history" ? " history-table" : "")
+                }
+              >
+                {mode === "history" && (
+                  <colgroup>
+                    <col className="history-col-date" />
+                    <col className="history-col-account" />
+                    <col className="history-col-description" />
+                    <col className="history-col-category" />
+                    <col className="history-col-subcategory" />
+                    <col className="history-col-amount" />
+                    <col className="history-col-state" />
+                    <col className="history-col-actions" />
+                  </colgroup>
+                )}
+                <thead>
+                  <tr>
+                    {mode === "import" && selection.header}
+                    {mode === "history" ? (
+                      <>
+                        <th scope="col" aria-sort={ariaSort("date")}>
+                          {sortButton("date", "Data")}
+                        </th>
+                        <th scope="col" aria-sort={ariaSort("account")}>
+                          {sortButton("account", "Conta")}
+                        </th>
+                      </>
+                    ) : (
+                      <th scope="col" aria-sort={ariaSort("date", "account")}>
+                        <span className="transaction-sort-pair">
+                          {sortButton("date", "Data")}
+                          <span aria-hidden="true">/</span>
+                          {sortButton("account", "Conta")}
+                        </span>
                       </th>
-                      <th scope="col" aria-sort={ariaSort("account")}>
-                        {sortButton("account", "Conta")}
-                      </th>
-                    </>
-                  ) : (
-                    <th scope="col" aria-sort={ariaSort("date", "account")}>
-                      <span className="transaction-sort-pair">
-                        {sortButton("date", "Data")}
-                        <span aria-hidden="true">/</span>
-                        {sortButton("account", "Conta")}
-                      </span>
+                    )}
+                    <th scope="col" aria-sort={ariaSort("description")}>
+                      {sortButton(
+                        "description",
+                        mode === "history" ? "Histórico" : "Histórico do Banco",
+                      )}
                     </th>
-                  )}
-                  <th scope="col" aria-sort={ariaSort("description")}>
-                    {sortButton(
-                      "description",
-                      mode === "history" ? "Histórico" : "Histórico do Banco",
-                    )}
-                  </th>
-                  {mode === "history" && (
-                    <>
-                      <th scope="col" aria-sort={ariaSort("category")}>
-                        {sortButton("category", "Classificação")}
-                      </th>
-                      <th scope="col" aria-sort={ariaSort("subcategory")}>
-                        {sortButton("subcategory", "Subclassificação")}
-                      </th>
-                    </>
-                  )}
-                  <th data-numeric scope="col" aria-sort={ariaSort("amount")}>
-                    {sortButton("amount", "Valor")}
-                  </th>
-                  <th scope="col" aria-sort={ariaSort("identification")}>
-                    {sortButton(
-                      "identification",
-                      mode === "history" ? "Movimento" : "Identificação",
-                    )}
-                  </th>
-                  <th>
-                    <span className="sr-only">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={
-                      row.import_file_id + "/" + row.source_row + "/" + row.id
-                    }
-                  >
-                    {mode === "import" && selection.cell(row)}
-                    <td>
-                      {brazilDate(row.posted_on)}
-                      {mode !== "history" && <small>{row.account_label}</small>}
-                    </td>
-                    {mode === "history" && (
-                      <td className="history-account">{row.account_label}</td>
-                    )}
-                    <td className="transaction-description">
-                      {row.raw_description}
-                      {row.allocation_count > 0 && (
-                        <small>
-                          {row.allocation_count} parcelas · Ver distribuição por
-                          cliente e centro de custos
-                        </small>
-                      )}
-                      {!row.allocation_count &&
-                        row.movement_kind !== "AUTOMATIC_PROCESS" &&
-                        (row.party_name ||
-                          row.customer_group_name ||
-                          row.category_name ||
-                          row.cost_center_name) && (
-                          <small>
-                            {[
-                              row.party_name,
-                              row.customer_group_name
-                                ? `Grupo: ${row.customer_group_name}`
-                                : null,
-                              mode === "history" ? null : row.category_name,
-                              row.cost_center_name,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </small>
-                        )}
-                      {row.notes && <small>{row.notes}</small>}
-                      {row.planning_description && (
-                        <small>
-                          Vinculado a:{" "}
-                          {row.allocation_count
-                            ? "títulos da distribuição"
-                            : row.planning_description}
-                        </small>
-                      )}
-                    </td>
                     {mode === "history" && (
                       <>
-                        <td>{row.category_name || "—"}</td>
-                        <td>{row.subcategory_name || "—"}</td>
+                        <th scope="col" aria-sort={ariaSort("category")}>
+                          {sortButton("category", "Classificação")}
+                        </th>
+                        <th scope="col" aria-sort={ariaSort("subcategory")}>
+                          {sortButton("subcategory", "Subclassificação")}
+                        </th>
                       </>
                     )}
-                    <td
-                      data-numeric
-                      className={
-                        row.direction === "CREDIT"
-                          ? "amount-credit"
-                          : "amount-debit"
+                    <th data-numeric scope="col" aria-sort={ariaSort("amount")}>
+                      {sortButton("amount", "Valor")}
+                    </th>
+                    <th scope="col" aria-sort={ariaSort("identification")}>
+                      {sortButton(
+                        "identification",
+                        mode === "history" ? "Movimento" : "Identificação",
+                      )}
+                    </th>
+                    <th>
+                      <span className="sr-only">Ações</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={
+                        row.import_file_id + "/" + row.source_row + "/" + row.id
                       }
                     >
-                      {brl(row.amount, row.direction)}
-                    </td>
-                    <td>
-                      <span
+                      {mode === "import" && selection.cell(row)}
+                      <td>
+                        {brazilDate(row.posted_on)}
+                        {mode !== "history" && (
+                          <small>{row.account_label}</small>
+                        )}
+                      </td>
+                      {mode === "history" && (
+                        <td className="history-account">{row.account_label}</td>
+                      )}
+                      <td className="transaction-description">
+                        {row.raw_description}
+                        {row.allocation_count > 0 && (
+                          <small>
+                            {row.allocation_count} parcelas · Ver distribuição
+                            por cliente e centro de custos
+                          </small>
+                        )}
+                        {!row.allocation_count &&
+                          row.movement_kind !== "AUTOMATIC_PROCESS" &&
+                          (row.party_name ||
+                            row.customer_group_name ||
+                            row.category_name ||
+                            row.cost_center_name) && (
+                            <small>
+                              {[
+                                row.party_name,
+                                row.customer_group_name
+                                  ? `Grupo: ${row.customer_group_name}`
+                                  : null,
+                                mode === "history" ? null : row.category_name,
+                                row.cost_center_name,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          )}
+                        {row.notes && <small>{row.notes}</small>}
+                        {row.planning_description && (
+                          <small>
+                            Vinculado a:{" "}
+                            {row.allocation_count
+                              ? "títulos da distribuição"
+                              : row.planning_description}
+                          </small>
+                        )}
+                      </td>
+                      {mode === "history" && (
+                        <>
+                          <td>{row.category_name || "—"}</td>
+                          <td>{row.subcategory_name || "—"}</td>
+                        </>
+                      )}
+                      <td
+                        data-numeric
                         className={
-                          "transaction-state transaction-state-" +
-                          (row.planning_description
-                            ? "linked"
-                            : [
-                                  "AUTOMATIC_PROCESS",
-                                  "INTERNAL_TRANSFER",
-                                ].includes(row.movement_kind ?? "")
-                              ? "neutral"
-                              : row.state)
+                          row.direction === "CREDIT"
+                            ? "amount-credit"
+                            : "amount-debit"
                         }
                       >
-                        {row.planning_description
-                          ? "Vinculado"
-                          : row.state === "identified"
-                            ? row.movement_kind === "AUTOMATIC_PROCESS"
-                              ? "Processos Automáticos"
-                              : row.movement_kind === "INTERNAL_TRANSFER"
-                                ? "Transferência própria"
-                                : row.method === "PATTERN"
-                                  ? "Automático"
-                                  : "Identificado"
-                            : row.state === "suggested"
-                              ? "Sugestão da IA"
-                              : row.state === "duplicate"
-                                ? "Já existente"
-                                : "Pendente"}
-                      </span>
-                      {row.rateio_count > 0 && (
-                        <span className="transaction-state transaction-state-rateio">
-                          Rateado
+                        {brl(row.amount, row.direction)}
+                      </td>
+                      <td>
+                        <span
+                          className={
+                            "transaction-state transaction-state-" +
+                            (row.planning_description
+                              ? "linked"
+                              : [
+                                    "AUTOMATIC_PROCESS",
+                                    "INTERNAL_TRANSFER",
+                                  ].includes(row.movement_kind ?? "")
+                                ? "neutral"
+                                : row.state)
+                          }
+                        >
+                          {row.planning_description
+                            ? "Vinculado"
+                            : row.state === "identified"
+                              ? row.movement_kind === "AUTOMATIC_PROCESS"
+                                ? "Processos Automáticos"
+                                : row.movement_kind === "INTERNAL_TRANSFER"
+                                  ? "Transferência própria"
+                                  : row.method === "PATTERN"
+                                    ? "Automático"
+                                    : "Identificado"
+                              : row.state === "suggested"
+                                ? "Sugestão da IA"
+                                : row.state === "duplicate"
+                                  ? "Já existente"
+                                  : "Pendente"}
                         </span>
-                      )}
-                    </td>
-                    <td>
-                      <ActionButton
-                        label={
-                          !row.editable
-                            ? "Ver detalhe"
-                            : row.version
-                              ? "Revisar"
-                              : "Identificar"
-                        }
-                        icon={
-                          !row.editable
-                            ? Eye
-                            : row.version
-                              ? Pencil
-                              : ListChecks
-                        }
-                        ariaLabel={
-                          "Identificar movimento de " +
-                          brazilDate(row.posted_on) +
-                          " " +
-                          row.raw_description
-                        }
-                        onClick={() => edit(row)}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {row.rateio_count > 0 && (
+                          <span className="transaction-state transaction-state-rateio">
+                            Rateado
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <ActionButton
+                            label={
+                              !row.editable
+                                ? "Ver detalhe"
+                                : row.version
+                                  ? "Revisar"
+                                  : "Identificar"
+                            }
+                            icon={
+                              !row.editable
+                                ? Eye
+                                : row.version
+                                  ? Pencil
+                                  : ListChecks
+                            }
+                            ariaLabel={
+                              "Identificar movimento de " +
+                              brazilDate(row.posted_on) +
+                              " " +
+                              row.raw_description
+                            }
+                            onClick={() =>
+                              editorOnly ||
+                              workspace?.tabs.some(
+                                (t) =>
+                                  t.record?.kind === "movement" &&
+                                  t.record.id === row.id,
+                              )
+                                ? openRecord(row)
+                                : edit(row)
+                            }
+                          />
+                          {workspace && (
+                            <ActionButton
+                              label={`Abrir transação em nova aba · ${row.raw_description}`}
+                              icon={ExternalLink}
+                              onClick={() => openRecord(row)}
+                            />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {total > 100 && (
+            <footer className="transaction-pagination">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                Anterior
+              </button>
+              <span>
+                Página {page} de {Math.ceil(total / 100)}
+              </span>
+              <button
+                disabled={page * 100 >= total}
+                onClick={() => setPage(page + 1)}
+              >
+                Próxima
+              </button>
+            </footer>
+          )}
+        </section>
+        {importing && (
+          <Modal
+            title="Importar Extratos"
+            busy={busyImport}
+            onClose={() => setImporting(false)}
+          >
+            <StatementImport
+              organizationId={organizationId}
+              onBusyChange={setBusyImport}
+              onDone={(count, fileIds) => {
+                setImporting(false);
+                setState("pending");
+                setPage(1);
+                setQuery("");
+                setAccount("");
+                setStatementId(
+                  count > 0 && fileIds.length === 1 ? fileIds[0] : "",
+                );
+                setStart("");
+                setEnd("");
+                setDirection("");
+                setNotice(
+                  count
+                    ? count +
+                        " movimentos importados. Prontos para identificar."
+                    : "Nenhum movimento novo. Os registros existentes foram preservados.",
+                );
+                setRefresh((value) => value + 1);
+                if (aiEnabled && count > 0) void recognize();
+              }}
+            />
+          </Modal>
         )}
-        {total > 100 && (
-          <footer className="transaction-pagination">
-            <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-              Anterior
-            </button>
-            <span>
-              Página {page} de {Math.ceil(total / 100)}
-            </span>
-            <button
-              disabled={page * 100 >= total}
-              onClick={() => setPage(page + 1)}
-            >
-              Próxima
-            </button>
-          </footer>
-        )}
-      </section>
-      {importing && (
-        <Modal
-          title="Importar Extratos"
-          busy={busyImport}
-          onClose={() => setImporting(false)}
-        >
-          <StatementImport
-            organizationId={organizationId}
-            onBusyChange={setBusyImport}
-            onDone={(count, fileIds) => {
-              setImporting(false);
-              setState("pending");
-              setPage(1);
-              setQuery("");
-              setAccount("");
-              setStatementId(
-                count > 0 && fileIds.length === 1 ? fileIds[0] : "",
-              );
-              setStart("");
-              setEnd("");
-              setDirection("");
-              setNotice(
-                count
-                  ? count + " movimentos importados. Prontos para identificar."
-                  : "Nenhum movimento novo. Os registros existentes foram preservados.",
-              );
-              setRefresh((value) => value + 1);
-              if (aiEnabled && count > 0) void recognize();
-            }}
-          />
-        </Modal>
-      )}
+      </div>
       {selected && (
         <Modal
           key={selected.id}
@@ -1172,7 +1300,18 @@ export function TransactionsPage({
               <button
                 type="button"
                 className="text-button transaction-overview"
-                onClick={() => setSelected(null)}
+                onClick={() => {
+                  if (
+                    editorOnly &&
+                    pane?.record?.parentId &&
+                    workspace?.tabs.some((t) => t.id === pane.record!.parentId)
+                  ) {
+                    workspace.activate(pane.record.parentId);
+                    return;
+                  }
+                  setDetailList(true);
+                  setSelected(null);
+                }}
               >
                 ← Voltar à visão geral
               </button>
@@ -1180,6 +1319,14 @@ export function TransactionsPage({
                 type="button"
                 className="text-button"
                 onClick={() => {
+                  if (editorOnly && workspace) {
+                    workspace.navigate("import", true, {
+                      statementId: selected.import_file_id,
+                      state: "all",
+                    });
+                    return;
+                  }
+                  setDetailList(true);
                   setStatementId(selected.import_file_id);
                   setState("all");
                   setAccount("");
@@ -1261,6 +1408,11 @@ export function TransactionsPage({
               }
               onModeChange={setLinkMode}
               onDone={(message) => {
+                window.dispatchEvent(
+                  new CustomEvent("finare:transaction-changed", {
+                    detail: { organizationId, id: selected.id },
+                  }),
+                );
                 setNotice(message);
                 setRefresh((value) => value + 1);
                 setSelected(null);
@@ -1308,7 +1460,7 @@ export function TransactionsPage({
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void save(true);
+                  void save(!editorOnly);
                 }}
               >
                 <fieldset disabled={saving || rechecking}>
@@ -1500,12 +1652,18 @@ export function TransactionsPage({
                   </div>
                   <div className="actions transaction-save">
                     <button className="primary" type="submit">
-                      {saving ? "Salvando…" : "Salvar e próximo"}
+                      {saving
+                        ? "Salvando…"
+                        : editorOnly
+                          ? "Salvar"
+                          : "Salvar e próximo"}
                       <ArrowRight size={17} />
                     </button>
-                    <button type="button" onClick={() => void save(false)}>
-                      Salvar e fechar
-                    </button>
+                    {!editorOnly && (
+                      <button type="button" onClick={() => void save(false)}>
+                        Salvar e fechar
+                      </button>
+                    )}
                   </div>
                 </fieldset>
               </form>
