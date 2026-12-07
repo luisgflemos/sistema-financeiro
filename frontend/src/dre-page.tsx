@@ -440,7 +440,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           request_key: requestKey,
         }),
       });
-      setModel(saved);
+      setModel({ ...saved, config: layout });
       setModels((old) => [...old.filter((m) => m.id !== saved.id), saved]);
       setNotice("Modelo salvo.");
       setRequestKey(uid());

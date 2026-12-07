@@ -486,7 +486,6 @@ export function WorkspacePane({
             "aria-describedby",
             "aria-controls",
             "aria-activedescendant",
-            "aria-activedescendant",
             "list",
           ]) {
             const old = el.getAttribute(attr);
