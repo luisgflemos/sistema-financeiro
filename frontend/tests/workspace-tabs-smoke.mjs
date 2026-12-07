@@ -127,7 +127,7 @@ try {
     })
     .click();
   await modal()
-    .getByLabel("Descrição Complementar (opcional)", { exact: true })
+    .getByLabel("Descrição Complementar", { exact: true })
     .fill("rascunho alfa");
   await modal().locator(".workspace-dirty").first().waitFor();
   // A native modal itself offers navigation; no form has to be closed.
@@ -143,7 +143,7 @@ try {
   await activate(/^PIX ALFA/);
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "rascunho alfa",
   );
@@ -159,7 +159,7 @@ try {
   assert.equal(await tabCount(), count);
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "rascunho alfa",
   );
@@ -172,18 +172,18 @@ try {
     .click();
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "",
   );
   await modal()
-    .getByLabel("Descrição Complementar (opcional)", { exact: true })
+    .getByLabel("Descrição Complementar", { exact: true })
     .fill("rascunho beta");
   await modal().locator(".workspace-dirty").first().waitFor();
   await activate(/^PIX ALFA/);
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "rascunho alfa",
   );
@@ -195,7 +195,7 @@ try {
   await closeTab(/^Fechar aba PIX ALFA/, false);
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "rascunho alfa",
   );
@@ -203,7 +203,7 @@ try {
   await activate(/^PIX BETA/);
   assert.equal(
     await modal()
-      .getByLabel("Descrição Complementar (opcional)", { exact: true })
+      .getByLabel("Descrição Complementar", { exact: true })
       .inputValue(),
     "rascunho beta",
   );
