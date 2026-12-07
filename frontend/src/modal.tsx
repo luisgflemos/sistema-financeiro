@@ -1,4 +1,5 @@
 import {
+  useWorkspace,
   useWorkspacePane,
   useWorkspaceSignal,
   WorkspaceTabStrip,
@@ -21,6 +22,7 @@ export function Modal({
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pane = useWorkspacePane();
+  const workspace = useWorkspace();
   const active = pane?.active ?? true;
   const [dirty, setDirty] = useState(false);
   const touched = useRef(false),
@@ -117,6 +119,7 @@ export function Modal({
     >
       <header className="modal-header">
         <h2 id={titleId}>{title}</h2>
+        {pane && workspace?.tabs.length === 1 && <WorkspaceTabStrip compact />}
         <button
           type="button"
           aria-label="Fechar"
@@ -126,7 +129,9 @@ export function Modal({
           ×
         </button>
       </header>
-      {pane && <WorkspaceTabStrip compact />}
+      {pane && workspace && workspace.tabs.length > 1 && (
+        <WorkspaceTabStrip compact />
+      )}
       {children}
     </dialog>
   );

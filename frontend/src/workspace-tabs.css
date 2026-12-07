@@ -188,3 +188,13 @@
   position: relative;
   z-index: 60;
 }
+
+.modal-header > .workspace-tabs {
+  width: auto;
+  flex-basis: auto;
+  margin: 0 0 0 auto;
+  padding: 0;
+}
+.modal-header > .workspace-tabs .workspace-tab-list {
+  display: none;
+}
