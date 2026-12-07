@@ -9,19 +9,24 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import text
 
-from app.cash_flow import catalogs
 from app.cash_forecast import add_month
 from app.filter_selection import ids, values
-from app.transactions import MANAGERIAL
 
 router = APIRouter(prefix="/organizations/{organization_id}/financial-monitor", tags=["Gerencial"])
 ZERO = Decimal("0.00")
-BASE = (
-    """ FROM active_bank_transactions t
+RAW_BASE = """ FROM active_bank_transactions t
     JOIN bank_accounts a ON a.id=t.account_id
-    JOIN import_files f ON f.id=t.import_file_id
 """
-    + MANAGERIAL
+# Keep latest recognition and distribution lookup tied to the selected transaction.
+# OFFSET 0 prevents PostgreSQL from flattening this into a history-wide nested loop.
+BASE = (
+    RAW_BASE
+    + """ JOIN import_files f ON f.id=t.import_file_id
+    LEFT JOIN LATERAL (
+        SELECT mi.* FROM managerial_identifications mi
+        WHERE mi.transaction_id=t.id OFFSET 0
+    ) i ON true
+"""
 )
 IDENTIFIED = "i.method IS NOT NULL AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL AND i.subcategory_id IS NOT NULL"
 
@@ -29,7 +34,17 @@ IDENTIFIED = "i.method IS NOT NULL AND i.movement_kind='NORMAL' AND i.category_i
 def scope(connection, org, start, end, account_id, category_id, subcategory_id, cost_center_id):
     if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
         raise HTTPException(404, "Organização não encontrada.")
-    names = catalogs(connection, org)
+    names = {}
+    for table, column in (("categories", "name"), ("cost_centers", "name")):
+        names[table] = [
+            dict(r)
+            for r in connection.execute(
+                text(
+                    f"SELECT id,{column} AS name,active FROM {table} WHERE organization_id=:org ORDER BY {column}"
+                ),
+                {"org": org},
+            ).mappings()
+        ]
     names["subcategories"] = [
         dict(r)
         for r in connection.execute(
@@ -84,7 +99,7 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
         connection.execute(
             text(
                 "SELECT min(t.posted_on) AS first, max(t.posted_on) AS last"
-                + BASE
+                + RAW_BASE
                 + " WHERE"
                 + account_where
             ),

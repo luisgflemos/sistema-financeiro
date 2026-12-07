@@ -21,8 +21,79 @@ jobs:
           curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/health
           curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/api/health
           curl --fail http://127.0.0.1:5173/ | grep 'lang="pt-BR"'
-      - name: Medir consultas com histórico sintético
+      - name: Medir desempenho com histórico sintético
         run: docker compose exec -T -e FINARE_PERF=1 api pytest -s tests/test_monitor_performance.py
+      - name: Verificar código e restrições do banco
+        run: |
+          docker compose exec -T api ruff check .
+          docker compose exec -T api ruff format --check .
+          docker compose exec -T api pytest
+          docker compose exec -T web npm run check
+          docker compose exec -T web npm run build
+      - name: Testar cadastros no navegador
+        working-directory: frontend
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.51.1
+          node tests/workspace-tabs-smoke.mjs
+          node tests/catalog-smoke.mjs
+          node tests/transactions-smoke.mjs
+          node tests/transaction-next-smoke.mjs
+          node tests/statement-dates-smoke.mjs
+          node tests/statement-mapping-smoke.mjs
+          node tests/history-filters-smoke.mjs
+          node tests/density-smoke.mjs
+          node tests/cleanup-smoke.mjs
+          node tests/historical-smoke.mjs
+          node tests/menu-sorting-smoke.mjs
+          node tests/planning-regression.mjs
+          node tests/settlement-review-smoke.mjs
+          node tests/receipt-distribution-smoke.mjs
+          node tests/planning-selection-smoke.mjs
+          node tests/planning-header-smoke.mjs
+          node tests/receivable-import-smoke.mjs
+          node tests/global-period-smoke.mjs
+          node tests/bank-balances-smoke.mjs
+          node tests/currency-signs.mjs
+          node tests/global-signs-smoke.mjs
+          node tests/financial-monitor-smoke.mjs
+          node tests/dre-smoke.mjs
+          node tests/allocation-rules-smoke.mjs
+          node tests/allocation-resolutions-smoke.mjs
+          node tests/allocation-scopes-smoke.mjs
+          node tests/monitor-comparison.mjs
+          node tests/monitor-comparison-smoke.mjs
+          node tests/cash-flow-smoke.mjs
+          node tests/cash-rules-smoke.mjs
+          node tests/cash-schedule-smoke.mjs
+          node tests/cash-suggestions-layout-smoke.mjs
+          node tests/fin-learning-smoke.mjs
+          node tests/ai-fields-smoke.mjs
+          node tests/transaction-exclusion-smoke.mjs
+          node tests/customer-groups-smoke.mjs
+      - name: Salvar prévias de layout
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: import-layout
+          path: frontend/import-layout-*.png
+          retention-days: 1
+      - name: Verificar imagem do Railway e acesso individual
+        run: |
+          docker build -t finare-hosted .
+          docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" finare_hosted_test'
+          docker run -d --name finare-hosted --network finare-ci_default --env-file .env \
+            -e POSTGRES_HOST=db -e POSTGRES_DB=finare_hosted_test \
+            -e FINARE_ACCESS_USER=teste -e FINARE_ACCESS_PASSWORD=Teste8ok \
+            -p 127.0.0.1:5273:8000 finare-hosted
+          curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:5273/health
+          node frontend/tests/login-smoke.mjs
+      - name: Reaplicar migração no banco descartável
+        run: |
+          docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" migration_check'
+          docker compose exec -T -e POSTGRES_DB=migration_check api alembic upgrade head
+          docker compose exec -T -e POSTGRES_DB=migration_check api alembic downgrade base
+          docker compose exec -T -e POSTGRES_DB=migration_check api alembic upgrade head
+          docker compose exec -T api pytest
       - name: Diagnosticar falha
         if: failure()
         run: |

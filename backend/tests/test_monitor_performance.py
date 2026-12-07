@@ -8,7 +8,8 @@ from sqlalchemy.exc import DBAPIError
 from test_statements import statements as statement_fixture  # noqa: F401
 from test_transactions import dimensions, imported
 
-from app.financial_monitor import BASE, IDENTIFIED
+from app.financial_monitor import BASE, IDENTIFIED, RAW_BASE
+from app.transactions import MANAGERIAL
 
 
 @pytest.fixture
@@ -50,23 +51,26 @@ def test_monitor_volume_diagnostic(statements):
         )
     )
     where = " a.organization_id=:org AND t.currency='BRL' AND t.posted_on<=DATE '2026-12-07'"
+    legacy_base = RAW_BASE + " JOIN import_files f ON f.id=t.import_file_id " + MANAGERIAL
     queries = {
-        "original_bounds": "SELECT min(t.posted_on),max(t.posted_on)" + BASE + " WHERE " + where,
+        "scoped_bounds": "SELECT min(t.posted_on),max(t.posted_on)" + BASE + " WHERE " + where,
         "raw_bounds": "SELECT min(t.posted_on),max(t.posted_on) FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id WHERE "
         + where,
-        "original_report": "SELECT date_trunc('month',t.posted_on),t.direction,i.category_id,i.subcategory_id,i.cost_center_id,(i.rateio_application_id IS NOT NULL),sum(coalesce(i.allocated_amount,t.amount)),count(*)"
+        "scoped_report": "SELECT date_trunc('month',t.posted_on),t.direction,i.category_id,i.subcategory_id,i.cost_center_id,(i.rateio_application_id IS NOT NULL),sum(coalesce(i.allocated_amount,t.amount)),count(*)"
         + BASE
         + " WHERE "
         + where
         + " AND t.posted_on BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' AND "
         + IDENTIFIED
         + " GROUP BY 1,2,3,4,5,6",
-        "original_pending": "SELECT count(*),sum(coalesce(i.allocated_amount,t.amount))"
+        "scoped_pending": "SELECT count(*),sum(coalesce(i.allocated_amount,t.amount))"
         + BASE
         + " WHERE "
         + where
         + " AND t.posted_on BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' AND (i.method IS NULL OR (i.movement_kind='NORMAL' AND (i.category_id IS NULL OR i.subcategory_id IS NULL)))",
     }
+    queries["legacy_report"] = queries["scoped_report"].replace(BASE, legacy_base)
+    timings = {}
     for name, query in queries.items():
         started = perf_counter()
         try:
@@ -75,6 +79,7 @@ def test_monitor_volume_diagnostic(statements):
                 plan = connection.scalar(
                     text("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) " + query), params
                 )[0]
+                timings[name] = plan["Execution Time"]
                 print(
                     "MONITOR_PERF",
                     json.dumps(
@@ -90,3 +95,22 @@ def test_monitor_volume_diagnostic(statements):
                 )
         except DBAPIError:
             print("MONITOR_PERF", name, "TIMEOUT", round(perf_counter() - started, 2), flush=True)
+
+    assert timings["scoped_report"] < timings["legacy_report"] / 5
+    results = []
+    for query in (queries["scoped_report"], queries["legacy_report"]):
+        results.append(connection.execute(text(query), params).all())
+    assert results[0] == results[1]
+    for path in ("", "?start=2026-11-01&end=2026-11-30", "/periods"):
+        started = perf_counter()
+        response = client.get(base + "/financial-monitor" + path)
+        assert response.status_code == 200, response.text
+        print(
+            "MONITOR_ENDPOINT",
+            path or "all",
+            round((perf_counter() - started) * 1000, 2),
+            flush=True,
+        )
+        if not path:
+            assert response.json()["count"] == 40000
+            assert response.json()["totals"]["credit"] == "4000000.00"
