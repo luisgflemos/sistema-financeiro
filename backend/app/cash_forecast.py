@@ -81,10 +81,10 @@ def learn(history, as_of, account_starts, labels=None):
     for key, rows in sorted(groups.items()):
         first = max(month(account_starts[key[0]]), add_month(month(as_of), -6))
         complete = list(months(first, add_month(month(as_of), -1)))
-        totals = {
-            m: sum((r["amount"] for r in rows if month(r["posted_on"]) == m), ZERO)
-            for m in complete
-        }
+        monthly = defaultdict(lambda: ZERO)
+        for row in rows:
+            monthly[month(row["posted_on"])] += row["amount"]
+        totals = {m: monthly[m] for m in complete}
         observed = sum(v > 0 for v in totals.values())
         last_seen = max(r["posted_on"] for r in rows)
         if len(complete) < 3 or observed < 3 or (as_of - last_seen).days > 90:
@@ -105,15 +105,14 @@ def learn(history, as_of, account_starts, labels=None):
         count_per_month = Decimal(len(recent_rows)) / len(complete)
         days = sorted(r["posted_on"].day for r in recent_rows)
         typical_day = days[len(days) // 2]
-        weekdays = [
-            sum((r["amount"] for r in recent_rows if r["posted_on"].weekday() == w), ZERO)
-            for w in range(7)
-        ]
+        weekdays = [ZERO] * 7
+        month_days = defaultdict(lambda: ZERO)
+        for row in recent_rows:
+            weekdays[row["posted_on"].weekday()] += row["amount"]
+            month_days[row["posted_on"].day] += row["amount"]
         annual = defaultdict(list)
         for m in months(min(r["posted_on"] for r in rows), add_month(month(as_of), -1)):
-            annual[m.month].append(
-                sum((r["amount"] for r in rows if month(r["posted_on"]) == m), ZERO)
-            )
+            annual[m.month].append(monthly[m])
         positive = [v for v in values if v > 0][-3:]
         fixed_base = sorted(positive)[len(positive) // 2]
         label = (
@@ -140,10 +139,7 @@ def learn(history, as_of, account_starts, labels=None):
                 else "Hipótese fixa pela estabilidade dos totais mensais observados."
                 if fixed
                 else "Comportamento variável; despesa sem sazonalidade automática.",
-                "month_days": {
-                    d: sum((r["amount"] for r in recent_rows if r["posted_on"].day == d), ZERO)
-                    for d in sorted(set(days))
-                },
+                "month_days": {d: month_days[d] for d in sorted(month_days)},
                 "trend": trend,
                 "confidence": confidence,
                 "observed_months": observed,
@@ -159,6 +155,14 @@ def learn(history, as_of, account_starts, labels=None):
     return patterns
 
 
+def realized_totals(history, as_of):
+    realized = defaultdict(lambda: ZERO)
+    for row in history:
+        if row["posted_on"] <= as_of and row.get("movement_kind") == "NORMAL":
+            realized[(key_of(row), month(row["posted_on"]))] += row["amount"]
+    return realized
+
+
 def project(
     patterns,
     history,
@@ -169,12 +173,11 @@ def project(
     scenario="base",
     scheduled_dates=None,
     extra_periods=None,
+    realized=None,
 ):
     scheduled_dates = scheduled_dates or {}
-    realized = defaultdict(lambda: ZERO)
-    for row in history:
-        if row["posted_on"] <= as_of and row.get("movement_kind") == "NORMAL":
-            realized[(key_of(row), month(row["posted_on"]))] += row["amount"]
+    if realized is None:
+        realized = realized_totals(history, as_of)
     budgets = []
     for pattern in patterns:
         dims = pattern["dimensions"]
@@ -233,17 +236,17 @@ def project(
                     "manual": bool(decision and decision["action"] != "RESET"),
                 }
             )
+    # Preserve original budget order inside each month/direction bucket.
+    by_period = defaultdict(list)
+    for budget in budgets:
+        by_period[(budget["period"], budget["dimensions"]["direction"])].append(budget)
     # Cada compromisso cobre uma única vez a estimativa compatível, inclusive sem conta/centro.
     for entry in sorted(entries, key=lambda e: (str(e["due_on"]), str(e["id"]))):
         remaining = Decimal(entry["outstanding"])
         eligible = []
-        for budget in budgets:
+        period = month(entry.get("original_due_on", entry["due_on"]))
+        for budget in by_period.get((period, entry["direction"]), ()):
             dims = budget["dimensions"]
-            if (
-                month(entry.get("original_due_on", entry["due_on"])) != budget["period"]
-                or entry["direction"] != dims["direction"]
-            ):
-                continue
             if any(
                 entry.get(k) and str(entry[k]) != dims[k]
                 for k in ("account_id", "category_id", "subcategory_id", "cost_center_id")

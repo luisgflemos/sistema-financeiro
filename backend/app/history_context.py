@@ -88,6 +88,27 @@ def load_history(connection, org):
     ]
 
 
+def load_projection_history(connection, org):
+    """Only the fields used for projections; retain every active bank fact and allocation."""
+    return [
+        dict(row)
+        for row in connection.execute(
+            text("""
+        SELECT t.account_id,t.direction,t.posted_on,COALESCE(i.allocated_amount,t.amount) AS amount,
+            i.method,i.movement_kind,i.category_id,i.subcategory_id,i.cost_center_id
+        FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id
+        LEFT JOIN LATERAL (
+            SELECT mi.* FROM managerial_identifications mi WHERE mi.transaction_id=t.id OFFSET 0
+        ) i ON true
+        WHERE a.organization_id=:org ORDER BY t.posted_on DESC,t.id
+    """),
+            {"org": org},
+        )
+        .mappings()
+        .all()
+    ]
+
+
 def confirmed(rows):
     return [row for row in rows if row.get("method") in ("OPERATOR", "AI_CONFIRMED")]
 

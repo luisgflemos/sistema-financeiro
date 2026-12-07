@@ -172,6 +172,13 @@ def test_historical_allocation_snapshots_idempotence_reversal_and_dre(statements
     )
     report = client.get(base + "/financial-monitor", params=period).json()
     allocated = [r for r in report["rows"] if r.get("is_rateio")]
+    from app.history_context import load_history, load_projection_history
+
+    complete_history = load_history(connection, base.split("/")[2])
+    projection_history = load_projection_history(connection, base.split("/")[2])
+    fields = set(projection_history[0])
+    assert projection_history == [{key: row[key] for key in fields} for row in complete_history]
+
     assert len(allocated) == 2
     assert sum(Decimal(v) for r in allocated for v in r["months"].values()) == Decimal(-30)
     layout = dict(

@@ -20,7 +20,7 @@ from app.cash_summary import summarize
 from app.catalog import lock_organization
 from app.collection_diary import append_follow_up
 from app.filter_selection import includes, values
-from app.history_context import load_history
+from app.history_context import load_projection_history as load_history
 from app.planning import SUMMARY, NewEntry, audit, occurrence_date, present, validate_fields
 from app.statements import actor
 

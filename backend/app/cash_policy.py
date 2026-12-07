@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
-from app.cash_forecast import ZERO, cents, distribute, project
+from app.cash_forecast import ZERO, cents, distribute, project, realized_totals
 
 
 def day(value):
@@ -55,8 +55,17 @@ def revised_projection(patterns, history, entries, as_of, until, decisions, scen
                 ):
                     del schedules[key]
     extra = {key for key, due in schedules.items() if as_of < due <= until}
+    realized = realized_totals(history, as_of)
     original_budgets, original = project(
-        patterns, history, entries, as_of, until, {}, scenario, extra_periods=extra
+        patterns,
+        history,
+        entries,
+        as_of,
+        until,
+        {},
+        scenario,
+        extra_periods=extra,
+        realized=realized,
     )
     budgets, current = project(
         patterns,
@@ -68,6 +77,7 @@ def revised_projection(patterns, history, entries, as_of, until, decisions, scen
         scenario,
         scheduled_dates=schedules,
         extra_periods=extra,
+        realized=realized,
     )
     originals = {(i["pattern_key"], i["date"], i["period"]): i for i in original}
     slots = {

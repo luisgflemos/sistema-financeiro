@@ -1118,3 +1118,16 @@ def test_schedule_preview_commit_no_entries_idempotency_and_stale_validation(flo
         ).status_code
         == 409
     )
+
+
+def test_projection_history_preserves_values_and_organization_scope(flow_data):
+    from app.history_context import load_history, load_projection_history
+
+    client, connection, base, _, _, _ = flow_data
+    org = base.split("/")[2]
+    complete = load_history(connection, org)
+    projected = load_projection_history(connection, org)
+    fields = set(projected[0])
+    assert projected == [{key: row[key] for key in fields} for row in complete]
+    other = client.post("/organizations", json={"name": "Projeção isolada sintética"}).json()["id"]
+    assert load_projection_history(connection, other) == []
