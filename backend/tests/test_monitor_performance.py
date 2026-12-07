@@ -1,0 +1,92 @@
+import json
+import os
+from time import perf_counter
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from test_statements import statements as statement_fixture  # noqa: F401
+from test_transactions import dimensions, imported
+
+from app.financial_monitor import BASE, IDENTIFIED
+
+
+@pytest.fixture
+def statements(statement_fixture):  # noqa: F811
+    return statement_fixture
+
+
+@pytest.mark.skipif(
+    os.environ.get("FINARE_PERF") != "1", reason="Opt-in synthetic volume diagnostic"
+)
+def test_monitor_volume_diagnostic(statements):
+    client, connection, base, _ = statements
+    sample = imported(client, base)[0]
+    dims = dimensions(client, base)
+    params = {
+        "org": base.split("/")[2],
+        "account": sample["account_id"],
+        "file": sample["import_file_id"],
+        **dims,
+    }
+    params["actor"] = connection.scalar(text("SELECT id FROM users LIMIT 1"))
+    connection.execute(
+        text("""INSERT INTO bank_transactions(account_id,import_file_id,source_row,
+        posted_on,direction,amount,currency,raw_description,raw_payload,fingerprint)
+        SELECT :account,:file,100+g,DATE '2025-01-01'+(g%700),'CREDIT',100,'BRL',
+        'PERFORMANCE SINTETICA','{}'::jsonb,'perf-'||g FROM generate_series(1,40000) g"""),
+        params,
+    )
+    connection.execute(
+        text("""INSERT INTO transaction_identifications(transaction_id,organization_id,
+        version,category_id,subcategory_id,cost_center_id,movement_kind,method,actor_id)
+        SELECT t.id,:org,1,:category_id,:subcategory_id,:cost_center_id,'NORMAL','OPERATOR',:actor
+        FROM bank_transactions t WHERE t.import_file_id=:file AND t.source_row>100"""),
+        params,
+    )
+    connection.execute(
+        text(
+            "ANALYZE bank_transactions,transaction_identifications,allocation_applications,receipt_distributions,receipt_allocations"
+        )
+    )
+    where = " a.organization_id=:org AND t.currency='BRL' AND t.posted_on<=DATE '2026-12-07'"
+    queries = {
+        "original_bounds": "SELECT min(t.posted_on),max(t.posted_on)" + BASE + " WHERE " + where,
+        "raw_bounds": "SELECT min(t.posted_on),max(t.posted_on) FROM active_bank_transactions t JOIN bank_accounts a ON a.id=t.account_id WHERE "
+        + where,
+        "original_report": "SELECT date_trunc('month',t.posted_on),t.direction,i.category_id,i.subcategory_id,i.cost_center_id,(i.rateio_application_id IS NOT NULL),sum(coalesce(i.allocated_amount,t.amount)),count(*)"
+        + BASE
+        + " WHERE "
+        + where
+        + " AND t.posted_on BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' AND "
+        + IDENTIFIED
+        + " GROUP BY 1,2,3,4,5,6",
+        "original_pending": "SELECT count(*),sum(coalesce(i.allocated_amount,t.amount))"
+        + BASE
+        + " WHERE "
+        + where
+        + " AND t.posted_on BETWEEN DATE '2026-11-01' AND DATE '2026-11-30' AND (i.method IS NULL OR (i.movement_kind='NORMAL' AND (i.category_id IS NULL OR i.subcategory_id IS NULL)))",
+    }
+    for name, query in queries.items():
+        started = perf_counter()
+        try:
+            with connection.begin_nested():
+                connection.execute(text("SET LOCAL statement_timeout='20s'"))
+                plan = connection.scalar(
+                    text("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) " + query), params
+                )[0]
+                print(
+                    "MONITOR_PERF",
+                    json.dumps(
+                        {
+                            "query": name,
+                            "execution_ms": plan["Execution Time"],
+                            "planning_ms": plan["Planning Time"],
+                            "jit": plan.get("JIT"),
+                            "plan": plan["Plan"],
+                        }
+                    ),
+                    flush=True,
+                )
+        except DBAPIError:
+            print("MONITOR_PERF", name, "TIMEOUT", round(perf_counter() - started, 2), flush=True)
