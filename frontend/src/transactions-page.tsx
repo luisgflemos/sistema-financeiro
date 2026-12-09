@@ -1059,7 +1059,11 @@ export function TransactionsPage({
                       )}
                     </th>
                     <th>
-                      <span className="sr-only">Ações</span>
+                      <span
+                        className={mode === "history" ? undefined : "sr-only"}
+                      >
+                        Ações
+                      </span>
                     </th>
                   </tr>
                 </thead>

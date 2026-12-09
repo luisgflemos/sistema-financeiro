@@ -701,7 +701,7 @@ textarea {
   width: 10%;
 }
 .history-col-description {
-  width: 26%;
+  width: calc(30% - 100px);
 }
 .history-col-category {
   width: 14%;
@@ -716,7 +716,7 @@ textarea {
   width: 11%;
 }
 .history-col-actions {
-  width: 4%;
+  width: 100px;
 }
 .history-table :is(th, td) {
   white-space: normal;
@@ -766,4 +766,19 @@ textarea {
 
 .history-table .transaction-sort > svg {
   flex: none;
+}
+
+.history-table :is(th, td):last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: white;
+  box-shadow: -1px 0 0 var(--line);
+}
+.history-table thead th:last-child {
+  z-index: 2;
+  background: #f1f5f9;
+}
+.history-table .row-actions {
+  justify-content: center;
 }
