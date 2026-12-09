@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import {
   useWorkspaceActive,
   useWorkspaceSignal,
@@ -758,6 +759,11 @@ export function DrePage({ organizationId }: { organizationId: string }) {
                 </div>
               ))}
             </div>
+            <ClearFiltersButton
+              onClick={() =>
+                change({ ...layout, filters: [], start: null, end: null })
+              }
+            />
           </div>
           {error && (
             <p className="error" role="alert">

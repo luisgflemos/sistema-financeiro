@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import { WorkspaceTabStrip } from "./workspace-tabs";
 import { FilterSelect } from "./filter-select";
 import { useReportFullView } from "./report-full-view";
@@ -223,6 +224,15 @@ export function CashPreparation({
               />{" "}
               Somente datas pendentes
             </label>
+            <ClearFiltersButton
+              onClick={() => {
+                setQuery("");
+                setDirection("ALL");
+                setOnlyPending(true);
+                setPage(1);
+                setSelected(new Set());
+              }}
+            />
           </div>
           <div className="cash-bulk">
             <label>
@@ -851,6 +861,17 @@ export function CashAgenda({
               { value: "weekly", label: "Semanal" },
               { value: "monthly", label: "Mensal" },
             ]}
+          />
+        </div>
+        <div className="filter-reset-row">
+          <ClearFiltersButton
+            onClick={() => {
+              setQuery("");
+              setOrigin("");
+              setGroup("category");
+              setMode("monthly");
+              setLimit(500);
+            }}
           />
         </div>
         {(origin || query) && (

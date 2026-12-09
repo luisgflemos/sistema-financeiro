@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import { FilterSelect, filterValues } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
 import { useEffect, useState } from "react";
@@ -604,6 +605,17 @@ export function BankBalancesPage({
                   setStart(range.start);
                   setEnd(range.end);
                   setPage(1);
+                }}
+              />
+              <ClearFiltersButton
+                onClick={() => {
+                  setAccount("all:" + selectedCurrency);
+                  setStart("");
+                  setEnd("");
+                  setQuery("");
+                  setSearch("");
+                  setPage(1);
+                  setRefresh((v) => v + 1);
                 }}
               />
               <small>

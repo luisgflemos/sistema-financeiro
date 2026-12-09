@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import { WorkspaceTabStrip, useWorkspaceRefresh } from "./workspace-tabs";
 import { FilterSelect, filterIncludes } from "./filter-select";
 import { PeriodSelector } from "./period-selector";
@@ -228,6 +229,17 @@ export function FinancialMonitor({
     [detailBusy, setDetailBusy] = useState(false),
     [detailError, setDetailError] = useState("");
   const sorting = useTableSort("label");
+  function clearFilters() {
+    setFilters(
+      comparison ? { start: comparison.start, end: comparison.end } : {},
+    );
+    setComparisonDraft(comparison);
+    setComparisonMessage("");
+    setQuery("");
+    setPage(1);
+    setSelection(null);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -799,6 +811,9 @@ export function FinancialMonitor({
           </button>
         )}
       </div>
+      <div className="filter-reset-row">
+        <ClearFiltersButton onClick={clearFilters} />
+      </div>
       {comparisonDraft && (
         <div
           className="panel monitor-comparison-controls"
@@ -951,6 +966,7 @@ export function FinancialMonitor({
             }
           >
             <div className="monitor-table-toolbar">
+              {fullView && <ClearFiltersButton onClick={clearFilters} />}
               {fullView && <WorkspaceTabStrip compact />}
               <div>
                 <div className="monitor-title">

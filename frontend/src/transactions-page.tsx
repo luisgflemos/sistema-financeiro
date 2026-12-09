@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import type { WorkspaceSeed } from "./workspace-tabs";
 import {
   useWorkspace,
@@ -826,6 +827,23 @@ export function TransactionsPage({
                 }}
               />
             </div>
+            <ClearFiltersButton
+              onClick={() => {
+                setQuery("");
+                setSearch("");
+                setAccount("");
+                setStatementId("");
+                setStart("");
+                setEnd("");
+                setDirection("");
+                setCategoryFilter("");
+                setSubcategoryFilter("");
+                setPartyFilter("");
+                setCostCenterFilter("");
+                setState(mode === "history" ? "all" : "pending");
+                setPage(1);
+              }}
+            />
           </div>
           <div className="transaction-filters">
             <div>

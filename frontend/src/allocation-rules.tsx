@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import { PeriodSelector } from "./period-selector";
 import { planningToday } from "./planning-period-model";
 import {
@@ -483,6 +484,7 @@ export function AllocationRulesPage({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <ClearFiltersButton onClick={() => setSearch("")} />
         </div>
         <div className="table-scroll">
           <table>
@@ -1017,6 +1019,18 @@ export function AllocationRulesPage({
               end={period.end}
               onChange={(range) => {
                 setPeriod({ ...period, ...range });
+                setResolutions([]);
+                setPreview(null);
+              }}
+            />
+            <ClearFiltersButton
+              onClick={() => {
+                setPeriod((old) => ({
+                  ...old,
+                  start: "",
+                  end: "",
+                  rule_id: "",
+                }));
                 setResolutions([]);
                 setPreview(null);
               }}

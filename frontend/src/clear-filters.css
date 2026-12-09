@@ -1,0 +1,29 @@
+.clear-filters-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: #08783e;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.clear-filters-shortcut:hover {
+  background: #edf8f1;
+}
+.filter-reset-row {
+  display: flex;
+  justify-content: flex-end;
+  grid-column: 1 / -1;
+  padding: 0 8px 4px;
+}
+
+.cash-prep-controls label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}

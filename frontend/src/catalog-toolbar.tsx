@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import { FilterSelect } from "./filter-select";
 import type { ReactNode } from "react";
 import { CatalogSearch } from "./catalog-search";
@@ -32,7 +33,15 @@ export function CatalogToolbar({
         </span>
       </div>
       <CatalogSearch value={query} onChange={onQueryChange} />
-      <div className="catalog-toolbar-actions">{children}</div>
+      <div className="catalog-toolbar-actions">
+        {children}
+        <ClearFiltersButton
+          onClick={() => {
+            onQueryChange("");
+            onFilterChange("all");
+          }}
+        />
+      </div>
       <FilterSelect
         ariaLabel="Filtrar por situação"
         value={filter}

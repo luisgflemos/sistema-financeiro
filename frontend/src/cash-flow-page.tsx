@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from "./clear-filters";
 import {
   useWorkspacePane,
   useWorkspaceActive,
@@ -500,6 +501,18 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
           Atualizar
         </button>
       </div>
+      <div className="filter-reset-row">
+        <ClearFiltersButton
+          onClick={() => {
+            setFilters({});
+            setPatternKind("DEBIT");
+            setFlowStatus("all");
+            setSuggestionView("analytic");
+            setPatternPage(1);
+            setDetail(null);
+          }}
+        />
+      </div>
       {loading && (
         <p role="status">Analisando histórico e recalculando o fluxo…</p>
       )}
@@ -659,6 +672,13 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
                     </span>
                   ))}
                 </div>
+                <ClearFiltersButton
+                  onClick={() => {
+                    setPatternKind("DEBIT");
+                    setFlowStatus("all");
+                    setPatternPage(1);
+                  }}
+                />
                 <div className="cash-suggestion-kind">
                   <FilterSelect
                     ariaLabel="Situação das sugestões"
