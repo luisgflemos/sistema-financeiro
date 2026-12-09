@@ -95,6 +95,11 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
       setSaving(false);
     }
   }
+  const clientNames = (group: Group) =>
+    clients
+      .filter((p) => group.member_ids.includes(p.id))
+      .map((p) => p.display_name)
+      .join(", ");
   const visible = sorting.sorted(
     groups.filter(
       (g) =>
@@ -108,15 +113,17 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
         ]),
     ),
     (g, key) =>
-      key === "members"
-        ? g.member_ids.length
-        : key === "active"
-          ? g.active
-            ? "Ativo"
-            : "Inativo"
-          : key === "code"
-            ? g.code
-            : g.name,
+      key === "client_names"
+        ? clientNames(g)
+        : key === "members"
+          ? g.member_ids.length
+          : key === "active"
+            ? g.active
+              ? "Ativo"
+              : "Inativo"
+            : key === "code"
+              ? g.code
+              : g.name,
   );
   const options = clients.filter(
     (c) =>
@@ -169,7 +176,10 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
             </div>
           ) : (
             <div className="table-scroll">
-              <table aria-label="Grupos de Clientes">
+              <table
+                className="customer-groups-table"
+                aria-label="Grupos de Clientes"
+              >
                 <thead>
                   <tr>
                     <SortHeader
@@ -185,8 +195,14 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
                       onChange={sorting.change}
                     />
                     <SortHeader
-                      field="members"
+                      field="client_names"
                       label="Clientes"
+                      order={sorting.order}
+                      onChange={sorting.change}
+                    />
+                    <SortHeader
+                      field="members"
+                      label="Quantidade"
                       order={sorting.order}
                       onChange={sorting.change}
                     />
@@ -205,15 +221,10 @@ export function CustomerGroups({ organizationId }: { organizationId: string }) {
                       <th scope="row">{g.name}</th>
                       <td>{g.code}</td>
                       <td className="group-client-cell">
-                        <strong className="group-client-count">
-                          {g.member_ids.length}
-                        </strong>
-                        <div className="field-help group-client-names">
-                          {clients
-                            .filter((p) => g.member_ids.includes(p.id))
-                            .map((p) => p.display_name)
-                            .join(", ") || "Nenhum cliente vinculado"}
-                        </div>
+                        {clientNames(g) || "Nenhum cliente vinculado"}
+                      </td>
+                      <td className="group-client-count" data-numeric>
+                        {g.member_ids.length}
                       </td>
                       <td>
                         <span className={g.active ? "status active" : "status"}>

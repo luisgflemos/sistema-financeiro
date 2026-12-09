@@ -1,11 +1,16 @@
-.group-client-cell,
-.group-client-names {
+.customer-groups-table thead th:nth-child(3) .sortable-header-button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.group-client-cell {
   text-align: left;
 }
 .group-client-count {
-  display: block;
+  width: 110px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  vertical-align: middle;
 }
 .group-selection-actions {
   display: flex;
