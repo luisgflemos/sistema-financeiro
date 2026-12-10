@@ -1243,14 +1243,14 @@ export function TransactionsPage({
                             label={
                               !row.editable
                                 ? "Ver detalhe"
-                                : row.version
+                                : row.state === "identified"
                                   ? "Revisar"
                                   : "Identificar"
                             }
                             icon={
                               !row.editable
                                 ? Eye
-                                : row.version
+                                : row.state === "identified"
                                   ? Pencil
                                   : ListChecks
                             }

@@ -338,7 +338,9 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
                 "amount": str(row["amount"]),
                 "description": redact(row["raw_description"]),
                 "complement": redact(row.get("notes")),
-                "state": "identified" if row.get("version") else "pending",
+                "state": "identified"
+                if row.get("version") and row.get("method") != "UNDONE"
+                else "pending",
                 **{
                     key: str(row.get(key) or "")
                     for key in (
@@ -355,7 +357,7 @@ def chat(organization_id: UUID, payload: Conversation, request: Request):
             suggestion = (
                 connection.execute(
                     text(
-                        "SELECT payload, reason, confidence FROM (SELECT * FROM transaction_suggestions WHERE transaction_id=:tx ORDER BY created_at DESC, id LIMIT 1) s WHERE "
+                        "SELECT payload, reason, confidence FROM (SELECT * FROM transaction_suggestions WHERE transaction_id=:tx ORDER BY created_at DESC, id LIMIT 1) s WHERE NOT EXISTS(SELECT 1 FROM transaction_identifications u WHERE u.transaction_id=:tx AND u.method='UNDONE' AND u.version=(SELECT max(v.version) FROM transaction_identifications v WHERE v.transaction_id=:tx) AND u.created_at>=s.created_at) AND "
                         + MEMORY_IS_CURRENT
                     ),
                     {"tx": payload.transaction_id},
