@@ -687,12 +687,26 @@ def listing(
         }
 
 
+def edit_block_reason(row, changes):
+    if row["state"] not in ("open", "partial"):
+        return "A seleção contém títulos encerrados, cancelados ou marcados como perda. Nenhum foi alterado."
+    if row["state"] == "partial":
+        if changes.get("direction", row["direction"]) != row["direction"]:
+            return "A natureza não pode mudar após baixa parcial. As baixas registradas são preservadas."
+        principal = Decimal(row["paid"]) + Decimal(row["discount"]) - Decimal(row["surcharge"])
+        if Decimal(changes.get("expected_amount", row["expected_amount"])) < principal:
+            return "O valor do título não pode ser menor que o principal já liquidado."
+    return None
+
+
 def edit_selection(connection, organization_id, entry_id, payload):
     old = entry(connection, organization_id, entry_id)
     if old["version"] != payload.expected_version:
         raise HTTPException(409, "O lançamento mudou. Atualize antes de salvar.")
-    if old["state"] != "open":
-        raise HTTPException(409, "Somente lançamentos sem baixas e em aberto podem ser editados.")
+    if old["state"] not in ("open", "partial"):
+        raise HTTPException(
+            409, "Somente títulos em aberto ou com baixa parcial podem ser editados."
+        )
     if payload.due_on != old["due_on"]:
         raise HTTPException(
             422, "Vencimento Original é imutável. Use o Diário de Cobrança para revisar a data."
@@ -747,7 +761,7 @@ def edit_preview(organization_id: UUID, entry_id: UUID, payload: EditEntry, requ
         rows, changes, revision = edit_selection(connection, organization_id, entry_id, payload)
         return {
             "count": len(rows),
-            "blocked": sum(row["state"] != "open" for row in rows),
+            "blocked": sum(bool(edit_block_reason(row, changes)) for row in rows),
             "revision": revision,
             "changed_fields": list(changes),
             "first_due_on": rows[0]["due_on"],
@@ -766,11 +780,10 @@ def edit(organization_id: UUID, entry_id: UUID, payload: EditEntry, request: Req
             )
         if payload.expected_revision and payload.expected_revision != revision:
             raise HTTPException(409, "A recorrência mudou. Atualize a prévia antes de salvar.")
-        if any(row["state"] != "open" for row in rows):
-            raise HTTPException(
-                409,
-                "A seleção contém lançamentos com baixas. Nenhum foi alterado. Escolha apenas este ou revise a seleção.",
-            )
+        for row in rows:
+            reason = edit_block_reason(row, changes)
+            if reason:
+                raise HTTPException(409, reason)
         for row in rows:
             validate_fields(
                 connection,

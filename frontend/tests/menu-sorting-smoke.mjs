@@ -200,7 +200,8 @@ try {
     .click();
   await allPlanningPeriods(page);
   await checkColumns([
-    "Vencimento Original",
+    "Venc. Orig.",
+    "Venc. Revis.",
     "Descrição",
     "Previsto",
     "Realizado",

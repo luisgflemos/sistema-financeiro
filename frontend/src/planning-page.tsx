@@ -143,7 +143,7 @@ export function PlanningPage({
         const row = result.rows[0];
         if (!row)
           throw new Error("Lançamento não está disponível nesta organização.");
-        if (row.state === "open") start(row.direction, row);
+        if (["open", "partial"].includes(row.state)) start(row.direction, row);
         else void showDetail(row);
       })
       .catch((e) => {
@@ -833,13 +833,24 @@ export function PlanningPage({
             </div>
           ) : (
             <div className="table-scroll">
-              <table>
+              <table className="planning-table">
+                <colgroup>
+                  <col className="planning-col-select" />
+                  <col className="planning-col-date" />
+                  <col className="planning-col-date" />
+                  <col className="planning-col-description" />
+                  <col className="planning-col-money" />
+                  <col className="planning-col-money" />
+                  <col className="planning-col-money" />
+                  <col className="planning-col-state" />
+                  <col className="planning-col-actions" />
+                </colgroup>
                 <thead>
                   <tr>
                     {selection.header}
                     {[
-                      ["due_on", "Vencimento Original"],
-                      ["revised_on", "Vencimento Revisado"],
+                      ["due_on", "Venc. Orig."],
+                      ["revised_on", "Venc. Revis."],
                       ["description", "Descrição"],
                       ["expected_amount", "Previsto"],
                       ["paid", "Realizado"],
@@ -850,6 +861,13 @@ export function PlanningPage({
                         key={field}
                         field={field}
                         label={label}
+                        description={
+                          field === "due_on"
+                            ? "Vencimento Original"
+                            : field === "revised_on"
+                              ? "Vencimento Revisado"
+                              : undefined
+                        }
                         order={sorting.order}
                         onChange={(key) => {
                           sorting.change(key);
@@ -964,7 +982,7 @@ export function PlanningPage({
                             tone={row.follow_up_count > 0 ? "info" : "default"}
                             onClick={() => setDiary(row)}
                           />
-                          {row.state === "open" && (
+                          {["open", "partial"].includes(row.state) && (
                             <ActionButton
                               label="Editar"
                               icon={Pencil}
@@ -1324,9 +1342,9 @@ export function PlanningPage({
               </p>
               {!!editPreview.blocked && (
                 <p className="error">
-                  {editPreview.blocked} lançamento(s) com baixas impedem esta
-                  alteração em conjunto. Nenhum será alterado. Escolha Apenas
-                  este ou revise as baixas.
+                  {editPreview.blocked} lançamento(s) encerrado(s) ou
+                  incompatíveis impedem esta alteração em conjunto. Nenhum será
+                  alterado. Escolha Apenas este ou revise as baixas.
                 </p>
               )}
             </div>

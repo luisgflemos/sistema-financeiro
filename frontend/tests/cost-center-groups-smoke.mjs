@@ -146,7 +146,7 @@ try {
     .filter({ hasText: "Título do agrupamento" });
   await row.waitFor();
   await active()
-    .getByRole("columnheader", { name: /Vencimento Revisado/ })
+    .getByRole("columnheader", { name: /Venc. Revis./ })
     .waitFor();
   await row.getByRole("cell", { name: "24/12/2026", exact: true }).waitFor();
   await row.getByRole("cell", { name: "20/12/2026", exact: true }).waitFor();

@@ -159,7 +159,10 @@ def test_recurring_edits_preview_changed_fields_versions_and_protect_settlements
     assert [r["expected_amount"] for r in rows] == ["100.00", "200.00", "200.00"]
     assert [r["estimated_value"] for r in rows] == [True, False, True]
     movements = imported(client, base)
-    assert link(client, base, rows[2], movements[0]).status_code == 200
+    assert (
+        link(client, base, rows[2], movements[0], finish=True, confirm_difference=True).status_code
+        == 200
+    )
     request = body(rows[0], estimated_value=False, scope="following")
     preview = client.post(endpoint + "/edit-preview", json=request).json()
     assert preview["blocked"] == 1
@@ -319,3 +322,89 @@ def test_annual_leap_day_uses_original_anchor():
 
     assert occurrence_date(date(2028, 2, 29), "YEARLY", 1) == date(2029, 2, 28)
     assert occurrence_date(date(2028, 2, 29), "YEARLY", 4) == date(2032, 2, 29)
+
+
+def test_partial_title_edit_preserves_settlements_and_next_recurring_occurrences(statements):
+    client, connection, base, _ = statements
+    credits = [r for r in imported(client, base) if r["direction"] == "CREDIT"]
+    plans, payload = new_plan(client, base, amount="200.00", frequency="MONTHLY", occurrences=3)
+    current = link(client, base, plans[0], credits[0]).json()["entry"]
+    assert current["state"] == "partial"
+    before = (
+        connection.execute(text("SELECT * FROM entry_settlements ORDER BY id")).mappings().all()
+    )
+    identifications = (
+        connection.execute(text("SELECT * FROM transaction_identifications ORDER BY id"))
+        .mappings()
+        .all()
+    )
+    group = client.post(base + "/cost-center-groups", json={"name": "Grupo futuro"}).json()
+    body = {
+        key: value
+        for key, value in payload.items()
+        if key not in ("request_key", "frequency", "occurrences")
+    }
+    body.update(
+        description="Título revisado",
+        cost_center_id=None,
+        cost_center_group_id=group["id"],
+        expected_version=current["version"],
+    )
+    endpoint = base + "/planned-entries/" + current["id"]
+    rejected = client.put(endpoint, json={**body, "expected_amount": "99.99"})
+    assert rejected.status_code == 409, rejected.text
+    response = client.put(endpoint, json=body)
+    assert response.status_code == 200, response.text
+    edited = response.json()
+    assert edited["paid"] == "100.00" and edited["outstanding"] == "100.00"
+    assert edited["cost_center_group_id"] == group["id"] and edited["cost_center_id"] is None
+    assert (
+        connection.execute(text("SELECT * FROM entry_settlements ORDER BY id")).mappings().all()
+        == before
+    )
+    assert (
+        connection.execute(text("SELECT * FROM transaction_identifications ORDER BY id"))
+        .mappings()
+        .all()
+        == identifications
+    )
+    request = {
+        **body,
+        "expected_version": edited["version"],
+        "scope": "following",
+        "notes": "Revisão para próximas parcelas",
+    }
+    preview = client.post(endpoint + "/edit-preview", json=request)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["blocked"] == 0 and preview.json()["count"] == 3
+    result = client.put(endpoint, json={**request, "expected_revision": preview.json()["revision"]})
+    assert result.status_code == 200, result.text
+    entries = client.get(base + "/planned-entries").json()["rows"]
+    assert all(row["notes"] == "Revisão para próximas parcelas" for row in entries)
+    assert (
+        connection.execute(text("SELECT * FROM entry_settlements ORDER BY id")).mappings().all()
+        == before
+    )
+    assert (
+        connection.execute(text("SELECT * FROM transaction_identifications ORDER BY id"))
+        .mappings()
+        .all()
+        == identifications
+    )
+
+
+def test_partial_title_cannot_change_nature_or_reduce_liquidated_principal():
+    from app.planning import edit_block_reason
+
+    row = {
+        "state": "partial",
+        "direction": "CREDIT",
+        "paid": "110.00",
+        "discount": "5.00",
+        "surcharge": "10.00",
+        "expected_amount": "200.00",
+    }
+    assert edit_block_reason(row, {"expected_amount": "104.99"})
+    assert edit_block_reason(row, {"expected_amount": "105.00"}) is None
+    assert edit_block_reason(row, {"direction": "DEBIT"})
+    assert edit_block_reason(row, {"description": "Nova descrição"}) is None

@@ -70,6 +70,9 @@ const files = [
 ];
 const preview = await api(base + "/statements/preview", { files });
 await api(base + "/statements/commit", { files, token: preview.token });
+const futureGroup = await api(base + "/cost-center-groups", {
+  name: "Grupo futuro",
+});
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 try {
@@ -265,6 +268,41 @@ try {
     "70.00",
   ]);
   assert.ok(movements.every((r) => r.cost_center_id === center.id));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await partial.getByRole("button", { name: "Editar", exact: true }).click();
+  const titleEditor = page.getByRole("dialog", {
+    name: "Editar Lançamento",
+    exact: true,
+  });
+  await titleEditor
+    .getByLabel("Descrição", { exact: true })
+    .fill("Título parcial Alfa revisado");
+  await titleEditor
+    .getByLabel("Agrupamento de Centros de Custos", { exact: true })
+    .fill("Grupo futuro");
+  await selectSingleOption(
+    page.getByRole("option", { name: "Grupo futuro", exact: true }),
+  );
+  await titleEditor
+    .getByRole("button", { name: "Salvar Lançamento", exact: true })
+    .click();
+  await titleEditor.waitFor({ state: "hidden" });
+  const revised = (await api(base + "/planned-entries")).rows.find(
+    (e) => e.description === "Título parcial Alfa revisado",
+  );
+  assert.equal(revised.cost_center_group_id, futureGroup.id);
+  assert.equal(revised.paid, "30.00");
+  assert.equal(revised.outstanding, "70.00");
+  const after = (await api(base + "/transactions?state=all")).rows;
+  assert.deepEqual(
+    after.map((r) => [r.id, r.cost_center_id, r.amount]),
+    movements.map((r) => [r.id, r.cost_center_id, r.amount]),
+  );
+  await page.screenshot({
+    path: "import-layout-partial-title-edit.png",
+    fullPage: true,
+  });
+
   console.log(
     "Sugestões por cliente sem confirmação prévia, troca de cliente, dados da baixa, desconto, parcial e situações aprovados.",
   );

@@ -445,3 +445,56 @@ button.planning-danger:hover:not(:disabled) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+.planning-table {
+  width: 100%;
+  min-width: 1250px;
+  table-layout: fixed;
+}
+.planning-col-select {
+  width: 36px;
+}
+.planning-col-date {
+  width: 100px;
+}
+.planning-col-money {
+  width: 118px;
+}
+.planning-col-state {
+  width: 100px;
+}
+.planning-col-actions {
+  width: 284px;
+}
+.planning-table th,
+.planning-table td {
+  padding-inline: 6px;
+}
+.planning-table td:nth-child(4) {
+  overflow-wrap: anywhere;
+}
+.planning-table td[data-numeric] {
+  white-space: nowrap;
+}
+.planning-table th:nth-child(2) .sortable-header-button,
+.planning-table th:nth-child(3) .sortable-header-button {
+  justify-content: center;
+}
+.planning-table th:last-child,
+.planning-table td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: white;
+  box-shadow: -1px 0 0 #e2e8f0;
+}
+.planning-table thead th:last-child {
+  z-index: 2;
+  background: #f1f5f9;
+}
+.planning-table tbody td:last-child:is(:hover, :focus-within) {
+  z-index: 3;
+}
+.planning-table .row-actions {
+  justify-content: center;
+}
