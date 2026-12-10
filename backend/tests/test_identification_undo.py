@@ -97,7 +97,9 @@ def test_undo_blocks_stale_versions_cross_org_and_settlements_atomically(stateme
     assert client.get(f"/organizations/{other}/identification-undos").json()["rows"] == []
     plans, _ = new_plan(client, base)
     current = next(
-        r for r in client.get(base + "/transactions?state=all").json()["rows"] if r["id"] == rows[1]["id"]
+        r
+        for r in client.get(base + "/transactions?state=all").json()["rows"]
+        if r["id"] == rows[1]["id"]
     )
     result = link(client, base, plans[0], current)
     assert result.status_code == 200, result.text
