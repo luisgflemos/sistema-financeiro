@@ -448,14 +448,14 @@ button.planning-danger:hover:not(:disabled) {
 
 .planning-table {
   width: 100%;
-  min-width: 1250px;
+  min-width: 1280px;
   table-layout: fixed;
 }
 .planning-col-select {
   width: 36px;
 }
 .planning-col-date {
-  width: 100px;
+  width: 110px;
 }
 .planning-col-money {
   width: 118px;
@@ -497,4 +497,10 @@ button.planning-danger:hover:not(:disabled) {
 }
 .planning-table .row-actions {
   justify-content: center;
+}
+
+.planning-table th:nth-child(2) .sortable-header-button,
+.planning-table th:nth-child(3) .sortable-header-button {
+  font-size: 13px;
+  gap: 4px;
 }
