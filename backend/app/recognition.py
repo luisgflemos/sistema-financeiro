@@ -247,7 +247,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
         history = confirmed(base_history)
         if payload.transaction_id:
             current = transaction(connection, organization_id, payload.transaction_id)
-            if current.get("version"):
+            if current.get("version") and current.get("method") != "UNDONE":
                 raise HTTPException(
                     409,
                     "Este movimento já foi confirmado. A identificação não foi alterada.",
@@ -261,7 +261,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
         """
                     + LATEST
                     + """
-            WHERE a.organization_id = :org AND i.id IS NULL
+            WHERE a.organization_id = :org AND (i.id IS NULL OR (i.method='UNDONE' AND CAST(:target AS uuid) IS NOT NULL))
                   AND t.id <> ALL(CAST(:exclude AS uuid[]))
                 AND (CAST(:target AS uuid) IS NOT NULL OR NOT EXISTS (
                     SELECT 1 FROM transaction_suggestions s WHERE s.transaction_id = t.id
@@ -474,7 +474,7 @@ def recognize(organization_id: UUID, payload: RecognitionBatch, request: Request
                     item = local
                 except (HTTPException, ValueError):
                     continue
-            if current.get("version") or (
+            if (current.get("version") and current.get("method") != "UNDONE") or (
                 not targeted
                 and connection.scalar(
                     text(

@@ -71,6 +71,7 @@ jobs:
           node tests/fin-learning-smoke.mjs
           node tests/ai-fields-smoke.mjs
           node tests/transaction-exclusion-smoke.mjs
+          node tests/identification-undo-smoke.mjs
           node tests/customer-groups-smoke.mjs
       - name: Salvar prévias de layout
         if: always()

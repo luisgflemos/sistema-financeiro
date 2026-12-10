@@ -245,6 +245,14 @@ export function TransactionsPage({
       setPage(1);
       setRefresh((value) => value + 1);
     },
+    (count) => {
+      setNotice(
+        `${count} classificação(ões) desfeita(s). Os movimentos voltaram aos pendentes de identificação. Os filtros atuais foram preservados.`,
+      );
+      setPage(1);
+      setRefresh((value) => value + 1);
+      window.dispatchEvent(new Event("finare:planning-changed"));
+    },
   );
   useEffect(() => {
     if (!selected || !catalogs.categories) return;
@@ -404,10 +412,10 @@ export function TransactionsPage({
 
   function edit(row: Movement) {
     setLinkMode(false);
-    const source = row.version ? row : (row.suggestion ?? row);
+    const source = row.state === "identified" ? row : (row.suggestion ?? row);
     setAiFields(
       new Set(
-        !row.version && row.suggestion
+        row.state !== "identified" && row.suggestion
           ? (
               [
                 "party_id",
@@ -446,7 +454,7 @@ export function TransactionsPage({
   }
   function aiClass(field: keyof Draft) {
     return selected &&
-      !selected.version &&
+      selected.state !== "identified" &&
       aiFields.has(field) &&
       !!draft[field] &&
       draft[field] === selected.suggestion?.[field]
@@ -1333,7 +1341,9 @@ export function TransactionsPage({
         <Modal
           key={selected.id}
           title={
-            selected.version ? "Revisar Identificação" : "Identificar Movimento"
+            selected.state === "identified"
+              ? "Revisar Identificação"
+              : "Identificar Movimento"
           }
           busy={saving}
           onClose={() => setSelected(null)}
@@ -1479,42 +1489,44 @@ export function TransactionsPage({
               }}
             />
           )}
-          {!linkMode && !selected.version && selected.suggestion && (
-            <div
-              className={
-                "transaction-ai " +
-                (overallConfidence() === "HIGH"
-                  ? "ai-confidence-high"
-                  : "ai-confidence-review")
-              }
-            >
-              <strong>
-                <Sparkles size={17} /> Sugestão da IA · Confiança{" "}
-                {overallConfidence() === "HIGH"
-                  ? "alta"
-                  : overallConfidence() === "MEDIUM"
-                    ? "média"
-                    : "baixa"}
-              </strong>
-              <p>{selected.reason}</p>
-              <small>Confira os vínculos abaixo antes de salvar.</small>
+          {!linkMode &&
+            selected.state !== "identified" &&
+            selected.suggestion && (
               <div
-                className="ai-confidence-legend"
-                aria-label="Legenda das sugestões da IA"
+                className={
+                  "transaction-ai " +
+                  (overallConfidence() === "HIGH"
+                    ? "ai-confidence-high"
+                    : "ai-confidence-review")
+                }
               >
-                <span className="ai-legend-high">Azul · Alta confiança</span>
-                <span className="ai-legend-review">Amarelo · Revisar</span>
+                <strong>
+                  <Sparkles size={17} /> Sugestão da IA · Confiança{" "}
+                  {overallConfidence() === "HIGH"
+                    ? "alta"
+                    : overallConfidence() === "MEDIUM"
+                      ? "média"
+                      : "baixa"}
+                </strong>
+                <p>{selected.reason}</p>
+                <small>Confira os vínculos abaixo antes de salvar.</small>
+                <div
+                  className="ai-confidence-legend"
+                  aria-label="Legenda das sugestões da IA"
+                >
+                  <span className="ai-legend-high">Azul · Alta confiança</span>
+                  <span className="ai-legend-review">Amarelo · Revisar</span>
+                </div>
+                <button
+                  type="button"
+                  className="ai-recheck"
+                  disabled={rechecking || saving}
+                  onClick={() => void recheckSuggestion()}
+                >
+                  {rechecking ? "Analisando histórico…" : "Reavaliar sugestão"}
+                </button>
               </div>
-              <button
-                type="button"
-                className="ai-recheck"
-                disabled={rechecking || saving}
-                onClick={() => void recheckSuggestion()}
-              >
-                {rechecking ? "Analisando histórico…" : "Reavaliar sugestão"}
-              </button>
-            </div>
-          )}
+            )}
           {selected.editable ? (
             !linkMode && (
               <form

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { IdentificationUndo } from "./identification-undo";
 import { Trash2 } from "lucide-react";
 import { api } from "./api";
 import { Modal } from "./modal";
@@ -23,6 +24,7 @@ export function useTransactionSelection(
   rows: Row[],
   total: number,
   onDone: (count: number) => void,
+  onUndo: (count: number) => void,
 ) {
   const [ids, setIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -152,6 +154,7 @@ export function useTransactionSelection(
           >
             Selecionar todos os resultados
           </button>
+          <IdentificationUndo base={base} onDone={onUndo} />
           {!!ids.size && (
             <button
               type="button"

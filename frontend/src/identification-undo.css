@@ -1,0 +1,51 @@
+.identification-undo-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  max-height: 52vh;
+  overflow: auto;
+}
+.identification-undo-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  border: 1px solid #d9e2ee;
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+}
+.identification-undo-row input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+}
+.identification-undo-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.identification-undo-info small {
+  color: #52627a;
+}
+.identification-undo-info .identification-undo-blocked {
+  color: #9a3412;
+}
+.identification-undo-row.is-blocked {
+  background: #f5f7fa;
+  cursor: default;
+}
+.identification-undo-amount {
+  white-space: nowrap;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .identification-undo-row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .identification-undo-amount {
+    grid-column: 2;
+    text-align: left;
+  }
+}

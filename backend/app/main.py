@@ -21,6 +21,7 @@ from app.fin_actions import router as fin_actions_router
 from app.fin_knowledge import router as fin_knowledge_router
 from app.financial_monitor import router as financial_monitor_router
 from app.historical_import import router as historical_import_router
+from app.identification_undo import router as identification_undo_router
 from app.organizations import router as organizations_router
 from app.payer_links import router as payer_links_router
 from app.planning import router as planning_router
@@ -65,6 +66,7 @@ app.include_router(historical_import_router)
 app.include_router(payer_links_router)
 app.include_router(transactions_router)
 app.include_router(transaction_exclusion_router)
+app.include_router(identification_undo_router)
 app.include_router(recognition_router)
 app.include_router(assistant_router)
 app.include_router(fin_actions_router)

@@ -354,10 +354,10 @@ def list_transactions(
     states = choices(state, {"all", "pending", "identified", "suggested", "linked"})
     if "all" not in states:
         state_sql = {
-            "pending": "i.id IS NULL AND t.editable",
-            "identified": "i.id IS NOT NULL",
-            "linked": "i.id IS NOT NULL AND " + ACTIVE_PLANNED_LINK,
-            "suggested": "i.id IS NULL AND s.id IS NOT NULL",
+            "pending": "(i.id IS NULL OR i.method='UNDONE') AND t.editable",
+            "identified": "(i.id IS NOT NULL AND i.method<>'UNDONE')",
+            "linked": "(i.id IS NOT NULL AND i.method<>'UNDONE') AND " + ACTIVE_PLANNED_LINK,
+            "suggested": "(i.id IS NULL OR i.method='UNDONE') AND s.id IS NOT NULL",
         }
         conditions += " AND (" + " OR ".join("(" + state_sql[item] + ")" for item in states) + ")"
     source_table = "(SELECT b.*, TRUE AS editable FROM active_bank_transactions b)"
@@ -396,7 +396,7 @@ def list_transactions(
         """
         + MEMORY_IS_CURRENT
         + """
-        ) s ON true
+        ) s ON (i.method IS DISTINCT FROM 'UNDONE' OR s.created_at>i.created_at)
     """
     )
     # Identificadores e expressões vêm exclusivamente desta lista interna.
@@ -409,8 +409,8 @@ def list_transactions(
         "subcategory": "(SELECT lower(c.name) FROM subcategories c WHERE c.id=i.subcategory_id)",
         "amount": "CASE WHEN t.direction='DEBIT' THEN -t.amount ELSE t.amount END",
         "identification": f"""CASE WHEN NOT t.editable THEN 'Já existente'
-            WHEN i.id IS NOT NULL AND {ACTIVE_PLANNED_LINK} THEN 'Vinculado'
-            WHEN i.id IS NOT NULL THEN CASE i.movement_kind
+            WHEN (i.id IS NOT NULL AND i.method<>'UNDONE') AND {ACTIVE_PLANNED_LINK} THEN 'Vinculado'
+            WHEN (i.id IS NOT NULL AND i.method<>'UNDONE') THEN CASE i.movement_kind
                 WHEN 'AUTOMATIC_PROCESS' THEN 'Processos Automáticos'
                 WHEN 'INTERNAL_TRANSFER' THEN 'Transferência própria'
                 ELSE CASE WHEN i.method='PATTERN' THEN 'Automático' ELSE 'Identificado' END END
@@ -489,7 +489,7 @@ def list_transactions(
                 t.amount, t.currency, t.raw_description, t.raw_payload,
                 COALESCE(i.version, 0) AS version, i.party_id, i.category_id, i.subcategory_id,
                 i.cost_center_id, i.movement_kind, i.notes, i.method, i.customer_group_id,
-                CASE WHEN NOT t.editable THEN 'duplicate' WHEN i.id IS NOT NULL THEN 'identified'
+                CASE WHEN NOT t.editable THEN 'duplicate' WHEN (i.id IS NOT NULL AND i.method<>'UNDONE') THEN 'identified'
                     WHEN s.id IS NOT NULL THEN 'suggested' ELSE 'pending' END AS state,
                 (SELECT count(DISTINCT mi.rateio_application_id) FROM managerial_identifications mi WHERE mi.transaction_id=t.id AND mi.rateio_application_id IS NOT NULL) AS rateio_count,
                 s.id AS suggestion_id, s.payload AS suggestion, s.reason, s.confidence,
