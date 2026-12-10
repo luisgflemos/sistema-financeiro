@@ -4,7 +4,7 @@ import {
   useWorkspaceActive,
   useWorkspaceRefresh,
 } from "./workspace-tabs";
-import { FilterSelect, filterValues } from "./filter-select";
+import { FilterSelect, filterIncludes, filterValues } from "./filter-select";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { SearchSelect } from "./search-select";
@@ -35,6 +35,7 @@ export type Filters = {
   as_of?: string;
   account_id?: string;
   cost_center_id?: string;
+  cost_center_group_id?: string;
   category_id?: string;
   focus_key?: string;
   focus_category?: string;
@@ -42,7 +43,12 @@ export type Filters = {
   focus_center?: string;
   focus_direction?: string;
 };
-type Catalog = { id: string; name: string; active: boolean };
+type Catalog = {
+  id: string;
+  name: string;
+  active: boolean;
+  cost_center_group_id?: string;
+};
 export type Line = {
   date: string;
   realized_credit: string;
@@ -220,6 +226,14 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
     };
   }, [filters, workspaceActive, workspacePane?.id]);
   function change(key: keyof Filters, value: string) {
+    if (key === "cost_center_group_id") {
+      setFilters((old) => ({
+        ...old,
+        cost_center_group_id: value || undefined,
+        cost_center_id: undefined,
+      }));
+      return;
+    }
     setFilters((old) => ({ ...old, [key]: value || undefined }));
     setNotice("");
   }
@@ -445,6 +459,11 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
         {(
           [
             ["account_id", "Conta Bancária", "bank_accounts"],
+            [
+              "cost_center_group_id",
+              "Agrupamento de Centros de Custos",
+              "cost_center_groups",
+            ],
             ["cost_center_id", "Centro de Custos", "cost_centers"],
             ["category_id", "Classificação", "categories"],
           ] as const
@@ -457,10 +476,20 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
               onChange={(v) => change(key, v)}
               options={[
                 { value: "", label: "Todos" },
-                ...(data?.catalogs[table] ?? []).map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                })),
+                ...(data?.catalogs[table] ?? [])
+                  .filter(
+                    (c) =>
+                      key !== "cost_center_id" ||
+                      !filters.cost_center_group_id ||
+                      filterIncludes(
+                        filters.cost_center_group_id,
+                        c.cost_center_group_id,
+                      ),
+                  )
+                  .map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                  })),
               ]}
             />
           </div>

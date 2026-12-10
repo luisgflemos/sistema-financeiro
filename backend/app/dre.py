@@ -57,6 +57,7 @@ class Layout(BaseModel):
     filters: list[Filter] = Field(default_factory=list, max_length=5)
     start: date | None = None
     end: date | None = None
+    cost_center_group_id: str | None = None
 
     @model_validator(mode="after")
     def unique(self):
@@ -449,7 +450,18 @@ def matrix(source, layout):
 
 
 def calculate(connection, org, layout):
-    source = monitor_report(connection, org, layout.start, layout.end, None, None, None, None, None)
+    source = monitor_report(
+        connection,
+        org,
+        layout.start,
+        layout.end,
+        None,
+        None,
+        None,
+        None,
+        None,
+        layout.cost_center_group_id,
+    )
     natures = {
         str(row["id"]): row["kind"]
         for row in connection.execute(

@@ -416,3 +416,26 @@ button.planning-danger:hover:not(:disabled) {
     grid-column: 1/-1;
   }
 }
+
+.planning-field-cost_center_group_id {
+  grid-column: span 2;
+}
+@media (max-width: 600px) {
+  .planning-field-cost_center_group_id {
+    grid-column: auto;
+  }
+}
+
+.planning-date-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.planning-field-cost_center_id {
+  grid-column: span 2;
+}
+@media (max-width: 600px) {
+  .planning-field-cost_center_id {
+    grid-column: auto;
+  }
+}

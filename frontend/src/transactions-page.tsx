@@ -170,6 +170,7 @@ export function TransactionsPage({
   const [subcategoryFilter, setSubcategoryFilter] = useState("");
   const [partyFilter, setPartyFilter] = useState("");
   const [costCenterFilter, setCostCenterFilter] = useState("");
+  const [centerGroupFilter, setCenterGroupFilter] = useState("");
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const changed = () => {
@@ -230,6 +231,7 @@ export function TransactionsPage({
       subcategory_id: subcategoryFilter,
       party_id: partyFilter,
       cost_center_id: costCenterFilter,
+      cost_center_group_id: centerGroupFilter,
     }))
       if (value) selectionParams.set(key, value);
   }
@@ -313,6 +315,7 @@ export function TransactionsPage({
         "categories",
         "subcategories",
         "cost-centers",
+        "cost-center-groups",
         "parties",
         "customer-groups",
       ].map(
@@ -359,6 +362,7 @@ export function TransactionsPage({
         subcategory_id: subcategoryFilter,
         party_id: partyFilter,
         cost_center_id: costCenterFilter,
+        cost_center_group_id: centerGroupFilter,
       }))
         if (value) params.set(key, value);
     }
@@ -391,6 +395,7 @@ export function TransactionsPage({
     subcategoryFilter,
     partyFilter,
     costCenterFilter,
+    centerGroupFilter,
     search,
     page,
     sort,
@@ -840,12 +845,33 @@ export function TransactionsPage({
                 setSubcategoryFilter("");
                 setPartyFilter("");
                 setCostCenterFilter("");
+                setCenterGroupFilter("");
                 setState(mode === "history" ? "all" : "pending");
                 setPage(1);
               }}
             />
           </div>
           <div className="transaction-filters">
+            {mode === "history" && (
+              <div>
+                <label htmlFor="history-filter-group">
+                  Agrupamento de Centros de Custos
+                </label>
+                <FilterSelect
+                  id="history-filter-group"
+                  value={centerGroupFilter}
+                  options={[
+                    { value: "", label: "Todos" },
+                    ...options("cost-center-groups"),
+                  ]}
+                  onChange={(value) => {
+                    setCenterGroupFilter(value);
+                    setCostCenterFilter("");
+                    setPage(1);
+                  }}
+                />
+              </div>
+            )}
             <div>
               <label htmlFor="transaction-account">Conta bancária</label>
               <FilterSelect
@@ -871,7 +897,16 @@ export function TransactionsPage({
                   value={costCenterFilter}
                   options={[
                     { value: "", label: "Todos" },
-                    ...options("cost-centers"),
+                    ...(catalogs["cost-centers"] ?? [])
+                      .filter(
+                        (c) =>
+                          !centerGroupFilter ||
+                          filterIncludes(
+                            centerGroupFilter,
+                            c.cost_center_group_id,
+                          ),
+                      )
+                      .map((c) => ({ value: c.id, label: String(c.name) })),
                   ]}
                   onChange={(value) => {
                     setCostCenterFilter(value);

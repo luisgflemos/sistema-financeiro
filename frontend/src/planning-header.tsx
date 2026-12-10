@@ -12,6 +12,7 @@ export type PlanningFilters = {
   category_id: string;
   subcategory_id: string;
   cost_center_id: string;
+  cost_center_group_id: string;
   party_id: string;
   date_basis: string;
   estimated_value: string;
@@ -22,6 +23,7 @@ export const emptyPlanningFilters: PlanningFilters = {
   category_id: "",
   subcategory_id: "",
   cost_center_id: "",
+  cost_center_group_id: "",
   party_id: "",
   date_basis: "due_on",
   estimated_value: "",
@@ -70,9 +72,15 @@ export function PlanningHeader({
     ...(catalogs[key] ?? [])
       .filter(
         (r) =>
-          key !== "subcategories" ||
-          !filters.category_id ||
-          filterIncludes(filters.category_id, r.category_id),
+          (key !== "cost-centers" ||
+            !filters.cost_center_group_id ||
+            filterIncludes(
+              filters.cost_center_group_id,
+              r.cost_center_group_id,
+            )) &&
+          (key !== "subcategories" ||
+            !filters.category_id ||
+            filterIncludes(filters.category_id, r.category_id)),
       )
       .map((r) => ({
         value: r.id,
@@ -196,6 +204,17 @@ export function PlanningHeader({
             filters.subcategory_id,
             opts("subcategories"),
             (v) => onFilters({ ...filters, subcategory_id: v }),
+          )}
+          {select(
+            "Agrupamento de Centros de Custos",
+            filters.cost_center_group_id,
+            opts("cost-center-groups"),
+            (v) =>
+              onFilters({
+                ...filters,
+                cost_center_group_id: v,
+                cost_center_id: "",
+              }),
           )}
           {select(
             "Centro de Custos",

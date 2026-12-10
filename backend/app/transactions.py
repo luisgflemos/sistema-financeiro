@@ -296,6 +296,7 @@ def list_transactions(
     subcategory_id: str | None = None,
     party_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     state: str = "pending",
     query: str = Query(default="", max_length=200),
     start: str | None = None,
@@ -327,6 +328,7 @@ def list_transactions(
         "subcategory": selected_ids(subcategory_id),
         "party": selected_ids(party_id),
         "cost_center": selected_ids(cost_center_id),
+        "center_group": selected_ids(cost_center_group_id),
         "query": "%" + query.strip() + "%",
         "start": start_date,
         "end": end_date,
@@ -428,6 +430,16 @@ def list_transactions(
             {"org": organization_id},
         ):
             raise HTTPException(404, "Organização não encontrada.")
+        if params["center_group"]:
+            if connection.scalar(
+                text(
+                    "SELECT count(*) FROM cost_center_groups WHERE organization_id=:org AND id=ANY(CAST(:center_group AS uuid[]))"
+                ),
+                params,
+            ) != len(params["center_group"]):
+                raise HTTPException(422, "Selecione agrupamentos desta organização.")
+            conditions += """ AND (EXISTS(SELECT 1 FROM managerial_identifications gi JOIN cost_centers gc ON gc.id=gi.cost_center_id WHERE gi.transaction_id=t.id AND gc.cost_center_group_id=ANY(CAST(:center_group AS uuid[])))
+                OR EXISTS(SELECT 1 FROM base_managerial_identifications gi JOIN cost_centers gc ON gc.id=gi.cost_center_id WHERE gi.transaction_id=t.id AND gc.cost_center_group_id=ANY(CAST(:center_group AS uuid[]))))"""
         count = connection.scalar(text("SELECT count(*) " + joins + conditions), params)
         if selection_only:
             ids = (

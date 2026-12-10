@@ -7,7 +7,8 @@ export type CatalogId =
   | "subcategories"
   | "cost-centers"
   | "parties"
-  | "customer-groups";
+  | "customer-groups"
+  | "cost-center-groups";
 
 export type RecordData = { id: string; active: boolean } & Record<
   string,
@@ -49,6 +50,13 @@ const name: Field = { name: "name", label: "Nome", required: true };
 const description: Field = { name: "description", label: "Descrição" };
 
 export const catalogs: Record<CatalogId, Catalog> = {
+  "cost-center-groups": {
+    label: "Agrupamentos de Centros de Custos",
+    singular: "agrupamento de centros de custos",
+    titleField: "name",
+    fields: [name],
+    columns: [],
+  },
   "customer-groups": {
     label: "Grupos de Clientes",
     singular: "grupo de clientes",
@@ -199,6 +207,7 @@ export const catalogIds = [
   "bank-accounts",
   "categories",
   "cost-centers",
+  "cost-center-groups",
   "parties",
   "customer-groups",
 ] as const satisfies readonly CatalogId[];

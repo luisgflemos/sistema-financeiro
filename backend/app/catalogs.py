@@ -62,6 +62,7 @@ class CostCenterInput(NamedCatalog):
 
 
 class CostCenter(CostCenterInput):
+    cost_center_group_id: UUID | None = None
     code: RequiredText
     id: UUID
     organization_id: UUID

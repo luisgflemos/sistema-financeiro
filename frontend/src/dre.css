@@ -808,3 +808,9 @@
     grid-column: 1/-1;
   }
 }
+
+.dre-group-filter {
+  min-width: 240px;
+  max-width: 340px;
+  flex: 1;
+}

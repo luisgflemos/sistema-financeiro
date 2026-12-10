@@ -91,7 +91,7 @@ try {
   const menu = page.getByRole("navigation", { name: "Menu principal" });
   assert.equal(
     await menu.getByRole("button", { name: /^Abrir .* em nova aba$/ }).count(),
-    5,
+    6,
   );
   await menu.getByRole("button", { name: "Gerencial", exact: true }).waitFor();
   assert.equal(

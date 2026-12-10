@@ -254,8 +254,14 @@ def project(
         for budget in by_period.get((period, entry["direction"]), ()):
             dims = budget["dimensions"]
             if any(
-                entry.get(k) and str(entry[k]) != dims[k]
-                for k in ("account_id", "category_id", "subcategory_id", "cost_center_id")
+                entry.get(k) and str(entry[k]) != str(dims.get(k))
+                for k in (
+                    "account_id",
+                    "category_id",
+                    "subcategory_id",
+                    "cost_center_id",
+                    "cost_center_group_id",
+                )
             ):
                 continue
             eligible.append(budget)

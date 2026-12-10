@@ -1,6 +1,6 @@
 .monitor-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr)) minmax(240px, 1.3fr) auto;
+  grid-template-columns: repeat(5, minmax(110px, 1fr)) minmax(240px, 1.3fr) auto;
   gap: 0.65rem;
   align-items: end;
   padding: 0.75rem;

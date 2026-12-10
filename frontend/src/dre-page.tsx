@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "./action-button";
 import { api } from "./api";
 import { Modal } from "./modal";
+import { FilterSelect, filterIncludes } from "./filter-select";
 import { SearchSelect } from "./search-select";
 import { brl } from "./currency";
 import { DreComponentTree } from "./dre-component-tree";
@@ -51,6 +52,7 @@ type Layout = {
   filters: Filter[];
   start: string | null;
   end: string | null;
+  cost_center_group_id?: string | null;
 };
 type Tree = {
   id: string;
@@ -64,7 +66,12 @@ type Tree = {
   base_ref?: string;
   column_ref?: string;
 };
-type CatalogRow = { id: string; name: string; category_id?: string };
+type CatalogRow = {
+  id: string;
+  name: string;
+  category_id?: string;
+  cost_center_group_id?: string;
+};
 type Report = {
   rows: Tree[];
   component_rows?: Tree[];
@@ -267,10 +274,17 @@ export function DrePage({ organizationId }: { organizationId: string }) {
         : dim === "category"
           ? "categories"
           : "subcategories";
-    const list = (report?.catalogs[table] ?? []).map((r) => ({
-      value: r.id,
-      label: r.name,
-    }));
+    const list = (report?.catalogs[table] ?? [])
+      .filter(
+        (r) =>
+          dim !== "center" ||
+          !layout.cost_center_group_id ||
+          filterIncludes(layout.cost_center_group_id, r.cost_center_group_id),
+      )
+      .map((r) => ({
+        value: r.id,
+        label: r.name,
+      }));
     return dim === "center"
       ? [...list, { value: "", label: "Sem centro de custos" }]
       : list;
@@ -718,6 +732,28 @@ export function DrePage({ organizationId }: { organizationId: string }) {
           >
             <FilterIcon size={16} />
             <span className="dre-filter-label">Filtros</span>
+            <div className="dre-group-filter">
+              <FilterSelect
+                ariaLabel="Agrupamento de Centros de Custos"
+                value={layout.cost_center_group_id ?? ""}
+                options={[
+                  { value: "", label: "Todos os agrupamentos" },
+                  ...(report?.catalogs.cost_center_groups ?? []).map((g) => ({
+                    value: g.id,
+                    label: g.name,
+                  })),
+                ]}
+                onChange={(v) =>
+                  change({
+                    ...layout,
+                    cost_center_group_id: v || null,
+                    filters: layout.filters.filter(
+                      (f) => f.dimension !== "center",
+                    ),
+                  })
+                }
+              />
+            </div>
             {!layout.filters.length && (
               <span className="dre-filter-hint">
                 Arraste um campo para filtrar a visão
@@ -761,7 +797,13 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             </div>
             <ClearFiltersButton
               onClick={() =>
-                change({ ...layout, filters: [], start: null, end: null })
+                change({
+                  ...layout,
+                  filters: [],
+                  start: null,
+                  end: null,
+                  cost_center_group_id: null,
+                })
               }
             />
           </div>

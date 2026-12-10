@@ -44,11 +44,17 @@ type Filters = {
   category_id?: string;
   subcategory_id?: string;
   cost_center_id?: string;
+  cost_center_group_id?: string;
   direction?: string;
   unassigned_center?: string;
   search?: string;
 };
-type Catalog = { id: string; name: string; category_id?: string };
+type Catalog = {
+  id: string;
+  name: string;
+  category_id?: string;
+  cost_center_group_id?: string;
+};
 type Group = {
   direction: string;
   category_id: string;
@@ -309,6 +315,14 @@ export function FinancialMonitor({
     return () => controller.abort();
   }, [base, selection, page]);
   function change(key: keyof Filters, value: string) {
+    if (key === "cost_center_group_id") {
+      setFilters((old) => ({
+        ...old,
+        cost_center_group_id: value || undefined,
+        cost_center_id: undefined,
+      }));
+      return;
+    }
     setFilters((old) => ({
       ...old,
       [key]: value || undefined,
@@ -759,6 +773,11 @@ export function FinancialMonitor({
         {(
           [
             ["account_id", "Conta Bancária", "bank_accounts"],
+            [
+              "cost_center_group_id",
+              "Agrupamento de Centros de Custos",
+              "cost_center_groups",
+            ],
             ["cost_center_id", "Centro de Custos", "cost_centers"],
             ["category_id", "Classificação", "categories"],
             ["subcategory_id", "Subclassificação", "subcategories"],
@@ -776,9 +795,15 @@ export function FinancialMonitor({
                 ...(data?.catalogs[table] ?? [])
                   .filter(
                     (c) =>
-                      key !== "subcategory_id" ||
-                      !filters.category_id ||
-                      filterIncludes(filters.category_id, c.category_id),
+                      (key !== "cost_center_id" ||
+                        !filters.cost_center_group_id ||
+                        filterIncludes(
+                          filters.cost_center_group_id,
+                          c.cost_center_group_id,
+                        )) &&
+                      (key !== "subcategory_id" ||
+                        !filters.category_id ||
+                        filterIncludes(filters.category_id, c.category_id)),
                   )
                   .map((c) => ({ value: c.id, label: c.name })),
               ]}

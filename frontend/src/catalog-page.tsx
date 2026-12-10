@@ -1,3 +1,5 @@
+import { CenterGroupFilter, useCenterGroups } from "./cost-center-scope";
+import { filterIncludes } from "./filter-select";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "./api";
@@ -32,6 +34,9 @@ export function CatalogPage({
   onCancel?: () => void;
 }) {
   const catalog = catalogs[id];
+  const { groups: centerGroups, error: groupError } =
+    useCenterGroups(organizationId);
+  const [centerGroupFilter, setCenterGroupFilter] = useState("");
   const { fields, columns } = catalog;
   const uid = useId();
   const base = `/organizations/${organizationId}`;
@@ -164,6 +169,9 @@ export function CatalogPage({
 
   const filtered = records.filter(
     (record) =>
+      (id !== "cost-centers" ||
+        !centerGroupFilter ||
+        filterIncludes(centerGroupFilter, record.cost_center_group_id)) &&
       (filter === "all" || record.active === (filter === "active")) &&
       matchesCatalog(query, [
         record.code,
@@ -390,41 +398,46 @@ export function CatalogPage({
           {notice}
         </p>
       )}
-      {importOpen && id !== "subcategories" && id !== "customer-groups" && (
-        <Modal
-          title={`Importar ${catalog.label}`}
-          busy={importBusy}
-          onClose={() => {
-            setImportOpen(false);
-            setLoading(true);
-            setAttempt((value) => value + 1);
-          }}
-        >
-          <TableImport
-            kind={id}
-            onBusyChange={setImportBusy}
-            organizationId={organizationId}
-            onDone={() => {
+      {importOpen &&
+        id !== "subcategories" &&
+        id !== "customer-groups" &&
+        id !== "cost-center-groups" && (
+          <Modal
+            title={`Importar ${catalog.label}`}
+            busy={importBusy}
+            onClose={() => {
               setImportOpen(false);
               setLoading(true);
               setAttempt((value) => value + 1);
             }}
-          />
-        </Modal>
-      )}
+          >
+            <TableImport
+              kind={id}
+              onBusyChange={setImportBusy}
+              organizationId={organizationId}
+              onDone={() => {
+                setImportOpen(false);
+                setLoading(true);
+                setAttempt((value) => value + 1);
+              }}
+            />
+          </Modal>
+        )}
       {!editorOnly && (
         <div className="page-heading">
           {category ? <h3>{catalog.label}</h3> : <h1>{catalog.label}</h1>}
           <div className="actions">
-            {id !== "subcategories" && id !== "customer-groups" && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setImportOpen(true)}
-              >
-                Importar
-              </button>
-            )}
+            {id !== "subcategories" &&
+              id !== "customer-groups" &&
+              id !== "cost-center-groups" && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setImportOpen(true)}
+                >
+                  Importar
+                </button>
+              )}
             <button
               type="button"
               className="primary"
@@ -470,7 +483,21 @@ export function CatalogPage({
                 onQueryChange={setQuery}
                 filter={filter}
                 onFilterChange={setFilter}
-              />
+                onClear={() => setCenterGroupFilter("")}
+              >
+                {id === "cost-centers" && (
+                  <CenterGroupFilter
+                    groups={centerGroups}
+                    value={centerGroupFilter}
+                    onChange={setCenterGroupFilter}
+                  />
+                )}
+              </CatalogToolbar>
+              {id === "cost-centers" && groupError && (
+                <p role="alert" className="error">
+                  {groupError}
+                </p>
+              )}
               {visible.length === 0 ? (
                 <div className="empty">
                   <strong>

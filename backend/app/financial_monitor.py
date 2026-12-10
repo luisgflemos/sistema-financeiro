@@ -31,7 +31,17 @@ BASE = (
 IDENTIFIED = "i.method IS NOT NULL AND i.movement_kind='NORMAL' AND i.category_id IS NOT NULL AND i.subcategory_id IS NOT NULL"
 
 
-def scope(connection, org, start, end, account_id, category_id, subcategory_id, cost_center_id):
+def scope(
+    connection,
+    org,
+    start,
+    end,
+    account_id,
+    category_id,
+    subcategory_id,
+    cost_center_id,
+    cost_center_group_id=None,
+):
     if not connection.scalar(text("SELECT 1 FROM organizations WHERE id=:org"), {"org": org}):
         raise HTTPException(404, "Organização não encontrada.")
     names = {}
@@ -40,11 +50,20 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
             dict(r)
             for r in connection.execute(
                 text(
-                    f"SELECT id,{column} AS name,active FROM {table} WHERE organization_id=:org ORDER BY {column}"
+                    f"SELECT id,{column} AS name,active{',cost_center_group_id' if table == 'cost_centers' else ''} FROM {table} WHERE organization_id=:org ORDER BY {column}"
                 ),
                 {"org": org},
             ).mappings()
         ]
+    names["cost_center_groups"] = [
+        dict(r)
+        for r in connection.execute(
+            text(
+                "SELECT id,name,active FROM cost_center_groups WHERE organization_id=:org ORDER BY name"
+            ),
+            {"org": org},
+        ).mappings()
+    ]
     names["subcategories"] = [
         dict(r)
         for r in connection.execute(
@@ -68,6 +87,7 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
         (category_id, "categories"),
         (subcategory_id, "subcategories"),
         (cost_center_id, "cost_centers"),
+        (cost_center_group_id, "cost_center_groups"),
     ):
         if value and not set(values(value)).issubset({str(r["id"]) for r in names[table]}):
             raise HTTPException(422, "Selecione filtros desta organização.")
@@ -91,6 +111,7 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
         "category": ids(category_id),
         "sub": ids(subcategory_id),
         "center": ids(cost_center_id),
+        "center_group": ids(cost_center_group_id),
     }
     account_where = " a.organization_id=:org AND t.currency='BRL' AND t.posted_on<=:today"
     if account_id:
@@ -124,6 +145,8 @@ def scope(connection, org, start, end, account_id, category_id, subcategory_id, 
     ):
         if value:
             where += " AND " + clause
+    if cost_center_group_id:
+        where += " AND EXISTS(SELECT 1 FROM cost_centers gc WHERE gc.id=i.cost_center_id AND gc.organization_id=:org AND gc.cost_center_group_id=ANY(CAST(:center_group AS uuid[])))"
     return names, params, base_where, where, bounds
 
 
@@ -137,6 +160,7 @@ def get_report(
     category_id: str | None = None,
     subcategory_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
 ):
     with request.app.state.database.connect() as connection:
@@ -153,6 +177,7 @@ def get_report(
                 subcategory_id,
                 cost_center_id,
                 direction,
+                cost_center_group_id,
             )
 
 
@@ -166,6 +191,7 @@ def report(
     subcategory_id,
     cost_center_id,
     direction,
+    cost_center_group_id=None,
 ):
     names, params, base_where, where, bounds = scope(
         connection,
@@ -176,6 +202,7 @@ def report(
         category_id,
         subcategory_id,
         cost_center_id,
+        cost_center_group_id,
     )
     if direction:
         where += " AND t.direction=:direction"
@@ -341,6 +368,7 @@ def compare_periods(
     category_id: str | None = None,
     subcategory_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
 ):
     if not equivalent_periods(start, end, previous_start, previous_end):
@@ -374,6 +402,7 @@ def compare_periods(
                 subcategory_id,
                 cost_center_id,
                 direction,
+                cost_center_group_id,
             )
             current = report(
                 connection,
@@ -385,6 +414,7 @@ def compare_periods(
                 subcategory_id,
                 cost_center_id,
                 direction,
+                cost_center_group_id,
             )
             return {"previous": previous, "current": current}
 
@@ -399,6 +429,7 @@ def get_details(
     category_id: str | None = None,
     subcategory_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     direction: Literal["CREDIT", "DEBIT"] | None = None,
     search: str = Query(default="", max_length=200),
     unassigned_center: bool = False,
@@ -417,6 +448,7 @@ def get_details(
                 category_id,
                 subcategory_id,
                 cost_center_id,
+                cost_center_group_id,
             )
             where += " AND " + IDENTIFIED
             if direction:

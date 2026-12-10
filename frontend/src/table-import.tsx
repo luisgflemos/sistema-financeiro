@@ -12,7 +12,10 @@ import { Modal } from "./modal";
 import { SearchSelect } from "./search-select";
 import type { CatalogId } from "./catalogs";
 
-type Kind = Exclude<CatalogId, "subcategories" | "customer-groups">;
+type Kind = Exclude<
+  CatalogId,
+  "subcategories" | "customer-groups" | "cost-center-groups"
+>;
 type Source = {
   file_name: string;
   content: string;

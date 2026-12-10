@@ -62,6 +62,9 @@ export type PlannedEntry = {
   category_id: string;
   subcategory_id: string;
   cost_center_id: string | null;
+  cost_center_group_id: string | null;
+  cost_center_group_name: string | null;
+  effective_group_id: string | null;
   party_id: string | null;
   account_id: string | null;
   notes: string | null;
@@ -109,6 +112,7 @@ const blank = (direction: string): Draft => ({
   category_id: "",
   subcategory_id: "",
   cost_center_id: "",
+  cost_center_group_id: "",
   party_id: "",
   notes: "",
   frequency: "ONCE",
@@ -342,6 +346,7 @@ export function PlanningPage({
         "categories",
         "subcategories",
         "cost-centers",
+        "cost-center-groups",
         "parties",
       ].map(
         async (key) =>
@@ -358,12 +363,15 @@ export function PlanningPage({
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [base]);
+  }, [base, refresh]);
   function options(key: string) {
     return (catalogs[key] ?? [])
       .filter(
         (row) =>
           row.active &&
+          (key !== "cost-centers" ||
+            !draft.cost_center_group_id ||
+            row.cost_center_group_id === draft.cost_center_group_id) &&
           (key !== "categories" ||
             row.kind === categoryNature(draft.direction)),
       )
@@ -376,6 +384,15 @@ export function PlanningPage({
     setDraft((old) => ({
       ...old,
       [key]: value,
+      ...(key === "cost_center_id" && value
+        ? {
+            cost_center_group_id: String(
+              (catalogs["cost-centers"] ?? []).find((c) => c.id === value)
+                ?.cost_center_group_id ?? "",
+            ),
+          }
+        : {}),
+      ...(key === "cost_center_group_id" ? { cost_center_id: "" } : {}),
       ...(key === "category_id" ? { subcategory_id: "" } : {}),
       ...(key === "frequency" && value === "ONCE" ? { occurrences: "1" } : {}),
       ...(key === "frequency" && value !== "ONCE" && old.occurrences === "1"
@@ -395,6 +412,7 @@ export function PlanningPage({
                 String(value ?? ""),
               ]),
             ),
+            cost_center_group_id: record.effective_group_id ?? "",
           }
         : blank(direction),
     );
@@ -422,6 +440,7 @@ export function PlanningPage({
                 "category_id",
                 "subcategory_id",
                 "cost_center_id",
+                "cost_center_group_id",
                 "party_id",
                 "notes",
               ].includes(key),
@@ -817,6 +836,7 @@ export function PlanningPage({
                     {selection.header}
                     {[
                       ["due_on", "Vencimento Original"],
+                      ["revised_on", "Vencimento Revisado"],
                       ["description", "Descrição"],
                       ["expected_amount", "Previsto"],
                       ["paid", "Realizado"],
@@ -841,13 +861,11 @@ export function PlanningPage({
                   {rows.map((row) => (
                     <tr key={row.id} className={"planning-row-" + row.state}>
                       {selection.cell(row)}
-                      <td>
+                      <td className="planning-date-cell">
                         {brazilDate(row.due_on)}
-                        {row.revised_on && (
-                          <small className="planning-meta">
-                            Revisada: {brazilDate(row.revised_on)}
-                          </small>
-                        )}
+                      </td>
+                      <td className="planning-date-cell">
+                        {row.revised_on ? brazilDate(row.revised_on) : "—"}
                       </td>
                       <td>
                         <strong>{row.description}</strong>
@@ -865,6 +883,9 @@ export function PlanningPage({
                             ? ` · ${row.occurrence}/${row.occurrences}`
                             : ""}
                           {row.party_name ? " · " + row.party_name : ""}
+                          {row.cost_center_group_name
+                            ? " · " + row.cost_center_group_name
+                            : ""}
                         </small>
                       </td>
                       <td
@@ -1110,6 +1131,11 @@ export function PlanningPage({
                 {[
                   ["category_id", "Classificação", "categories"],
                   ["subcategory_id", "Subclassificação", "subcategories"],
+                  [
+                    "cost_center_group_id",
+                    "Agrupamento de Centros de Custos",
+                    "cost-center-groups",
+                  ],
                   ["cost_center_id", "Centro de Custos", "cost-centers"],
                   ["party_id", "Cliente / Fornecedor (opcional)", "parties"],
                   ["account_id", "Conta prevista (opcional)", "bank-accounts"],

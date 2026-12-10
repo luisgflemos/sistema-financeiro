@@ -13,6 +13,7 @@ export function CatalogToolbar({
   filter,
   onFilterChange,
   children,
+  onClear,
 }: {
   title: string;
   headingId?: string;
@@ -23,6 +24,7 @@ export function CatalogToolbar({
   filter: string;
   onFilterChange: (value: string) => void;
   children?: ReactNode;
+  onClear?: () => void;
 }) {
   return (
     <div className="catalog-toolbar">
@@ -37,6 +39,7 @@ export function CatalogToolbar({
         {children}
         <ClearFiltersButton
           onClick={() => {
+            onClear?.();
             onQueryChange("");
             onFilterChange("all");
           }}

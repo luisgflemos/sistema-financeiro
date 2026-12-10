@@ -4,6 +4,7 @@ from sqlalchemy import Connection, text
 
 PREFIXES = {
     "customer_groups": "GRP",
+    "cost_center_groups": "AGR",
     "bank_accounts": "CTA",
     "categories": "CLA",
     "cost_centers": "CC",

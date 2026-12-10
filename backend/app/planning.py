@@ -33,7 +33,8 @@ SUMMARY = """
         h.source AS import_source,h.source_status AS import_status,h.received_on AS imported_received_on,h.snapshot_json AS import_snapshot,
         (h.entry_id IS NULL AND e.loss_amount=0 AND NOT EXISTS(SELECT 1 FROM entry_settlements h WHERE h.entry_id=e.id)) AS can_delete,
         p.display_name AS party_name, a.label AS account_label,
-        c.name AS category_name, sub.name AS subcategory_name, cc.name AS cost_center_name
+        c.name AS category_name, sub.name AS subcategory_name, cc.name AS cost_center_name, cg.name AS cost_center_group_name,
+        CASE WHEN e.cost_center_id IS NOT NULL THEN cc.cost_center_group_id ELSE e.cost_center_group_id END AS effective_group_id
     FROM planned_entries e
     LEFT JOIN receivable_import_rows h ON h.entry_id=e.id
     LEFT JOIN LATERAL (
@@ -52,6 +53,7 @@ SUMMARY = """
     JOIN categories c ON c.id=e.category_id
     JOIN subcategories sub ON sub.id=e.subcategory_id
     LEFT JOIN cost_centers cc ON cc.id=e.cost_center_id
+    LEFT JOIN cost_center_groups cg ON cg.id=(CASE WHEN e.cost_center_id IS NOT NULL THEN cc.cost_center_group_id ELSE e.cost_center_group_id END)
 """
 ACTIVE_LINK = """
     SELECT l.* FROM entry_settlements l JOIN planned_entries e ON e.id=l.entry_id
@@ -71,6 +73,7 @@ class EntryFields(BaseModel):
     category_id: UUID
     subcategory_id: UUID
     cost_center_id: UUID | None = None
+    cost_center_group_id: UUID | None = None
     party_id: UUID | None = None
     notes: str | None = Field(default=None, max_length=4000)
 
@@ -324,6 +327,28 @@ def validate_fields(connection, org, payload):
         require_complete=False,
         direction=payload.direction,
     )
+    if payload.cost_center_group_id:
+        group = (
+            connection.execute(
+                text(
+                    "SELECT id,active FROM cost_center_groups WHERE id=:id AND organization_id=:org"
+                ),
+                {"id": payload.cost_center_group_id, "org": org},
+            )
+            .mappings()
+            .first()
+        )
+        if not group or not group["active"]:
+            raise HTTPException(422, "Selecione um agrupamento ativo desta organização.")
+        if payload.cost_center_id and not connection.scalar(
+            text(
+                "SELECT 1 FROM cost_centers WHERE id=:id AND organization_id=:org AND cost_center_group_id=:group"
+            ),
+            {"id": payload.cost_center_id, "org": org, "group": payload.cost_center_group_id},
+        ):
+            raise HTTPException(
+                422, "O Centro de Custos deve pertencer ao agrupamento selecionado."
+            )
     if payload.account_id and not connection.scalar(
         text(
             "SELECT 1 FROM bank_accounts WHERE id=:id AND organization_id=:org AND active AND currency='BRL'"
@@ -392,8 +417,8 @@ def create_entries(connection, organization_id, payload):
     values = payload.model_dump(exclude={"request_key"})
     for index, due in enumerate(dates):
         connection.execute(
-            text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes,estimated_value)
-            VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes,:estimated_value)"""),
+            text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes,estimated_value,cost_center_group_id)
+            VALUES(:org,:series,:occurrence,:occurrences,:frequency,:description,:due_on,:direction,:expected_amount,:account_id,:category_id,:subcategory_id,:cost_center_id,:party_id,:notes,:estimated_value,:cost_center_group_id)"""),
             {
                 **values,
                 "description": payload.description.strip(),
@@ -463,7 +488,7 @@ def listing(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=100, ge=1, le=500),
     sort_by: Literal[
-        "due_on", "description", "expected_amount", "paid", "outstanding", "state"
+        "due_on", "revised_on", "description", "expected_amount", "paid", "outstanding", "state"
     ] = "due_on",
     sort_order: Literal["asc", "desc"] = "asc",
     selection_only: bool = False,
@@ -474,6 +499,7 @@ def listing(
     category_id: str | None = None,
     subcategory_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     party_id: str | None = None,
 ):
     with request.app.state.database.connect() as connection:
@@ -490,6 +516,7 @@ def listing(
                 ("category", category_id),
                 ("sub", subcategory_id),
                 ("center", cost_center_id),
+                ("center_group", cost_center_group_id),
                 ("party", party_id),
             )
         }
@@ -497,6 +524,7 @@ def listing(
             ("account", "bank_accounts"),
             ("category", "categories"),
             ("center", "cost_centers"),
+            ("center_group", "cost_center_groups"),
             ("party", "parties"),
         ):
             if selected[key] and connection.scalar(
@@ -542,6 +570,11 @@ def listing(
             (selected["sub"], "e.subcategory_id=ANY(CAST(:sub AS uuid[]))", "sub"),
             (selected["center"], "e.cost_center_id=ANY(CAST(:center AS uuid[]))", "center"),
             (selected["party"], "e.party_id=ANY(CAST(:party AS uuid[]))", "party"),
+            (
+                selected["center_group"],
+                "(CASE WHEN e.cost_center_id IS NOT NULL THEN cc.cost_center_group_id ELSE e.cost_center_group_id END)=ANY(CAST(:center_group AS uuid[]))",
+                "center_group",
+            ),
         ):
             if value is not None:
                 sql += " AND " + clause
@@ -1071,6 +1104,17 @@ def settle(organization_id: UUID, entry_id: UUID, payload: Settlement, request: 
                 422,
                 "Informe o centro de custos da baixa. O título original será preservado.",
             )
+        if old.get("effective_group_id") and not connection.scalar(
+            text(
+                "SELECT 1 FROM cost_centers WHERE id=:id AND organization_id=:org AND cost_center_group_id=:group"
+            ),
+            {
+                "id": fields["cost_center_id"],
+                "org": organization_id,
+                "group": old["effective_group_id"],
+            },
+        ):
+            raise HTTPException(422, "Selecione um Centro de Custos do agrupamento do título.")
         identification = Identification(
             **fields,
             notes=payload.notes,

@@ -34,6 +34,7 @@ jobs:
         working-directory: frontend
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.51.1
+          node tests/cost-center-groups-smoke.mjs
           node tests/workspace-tabs-smoke.mjs
           node tests/clear-filters-smoke.mjs
           node tests/catalog-smoke.mjs

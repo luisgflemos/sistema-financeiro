@@ -127,3 +127,6 @@ Filtros de período padronizados em Histórico, Extrato Bancário, DRE, Acompanh
 - Seleção múltipla nos filtros de consulta com união por campo, Aplicar explícito e origem Sem Conta Azul; consultas completas antes da paginação (0060).
 
 - Abas internas para telas, movimentos e títulos, com rascunhos isolados, diálogos suspensos, confirmação de descarte e isolamento por organização (0061).
+
+- Agrupamentos de Centros de Custos: cadastro auditado, vínculo dos centros, títulos somente no agrupamento e filtros vinculados nas consultas.
+- Lançamentos: Vencimento Revisado em coluna própria e ordenável.

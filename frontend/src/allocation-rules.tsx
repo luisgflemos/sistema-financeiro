@@ -1,3 +1,5 @@
+import { CenterGroupFilter, useCenterGroups } from "./cost-center-scope";
+import { filterIncludes } from "./filter-select";
 import { ClearFiltersButton } from "./clear-filters";
 import { PeriodSelector } from "./period-selector";
 import { planningToday } from "./planning-period-model";
@@ -124,8 +126,17 @@ export function AllocationRulesPage({
   organizationId: string;
 }) {
   const path = "/organizations/" + organizationId + "/allocation-rules";
+  const { groups: centerGroups, error: groupError } =
+    useCenterGroups(organizationId);
+  const [centerGroupFilter, setCenterGroupFilter] = useState("");
+  const [sourceGroup, setSourceGroup] = useState("");
+  const [targetGroup, setTargetGroup] = useState("");
   const [data, setData] = useState<Data | null>(null);
   const [form, setForm] = useState<Config | null>(null);
+  useEffect(() => {
+    setSourceGroup("");
+    setTargetGroup("");
+  }, [form?.id, !!form]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -339,6 +350,11 @@ export function AllocationRulesPage({
     data?.catalogs.cost_centers.filter(
       (c) =>
         (c.active || form?.targets.some((t) => t.center_id === c.id)) &&
+        (!targetGroup ||
+          centerGroups.some(
+            (g) =>
+              filterIncludes(targetGroup, g.id) && g.member_ids.includes(c.id),
+          )) &&
         normalized(c.name).includes(normalized(targetSearch)),
     ) ?? [];
   const canSave =
@@ -465,6 +481,11 @@ export function AllocationRulesPage({
           </button>
         </div>
       </header>
+      {groupError && (
+        <p className="error" role="alert">
+          {groupError}
+        </p>
+      )}
       {notice && (
         <p className="statement-layout-note" role="status">
           {notice}
@@ -484,7 +505,17 @@ export function AllocationRulesPage({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <ClearFiltersButton onClick={() => setSearch("")} />
+          <CenterGroupFilter
+            groups={centerGroups}
+            value={centerGroupFilter}
+            onChange={setCenterGroupFilter}
+          />
+          <ClearFiltersButton
+            onClick={() => {
+              setSearch("");
+              setCenterGroupFilter("");
+            }}
+          />
         </div>
         <div className="table-scroll">
           <table>
@@ -501,12 +532,19 @@ export function AllocationRulesPage({
             <tbody>
               {ruleSort
                 .sorted(
-                  (data?.rules ?? []).filter((r) =>
-                    normalized(
-                      r.config.name +
-                        centerName(r.config.source_center_id) +
-                        scopeNames(r.config),
-                    ).includes(normalized(search)),
+                  (data?.rules ?? []).filter(
+                    (r) =>
+                      (!centerGroupFilter ||
+                        centerGroups.some(
+                          (g) =>
+                            filterIncludes(centerGroupFilter, g.id) &&
+                            g.member_ids.includes(r.config.source_center_id),
+                        )) &&
+                      normalized(
+                        r.config.name +
+                          centerName(r.config.source_center_id) +
+                          scopeNames(r.config),
+                      ).includes(normalized(search)),
                   ),
                   (r, field) =>
                     field === "source"
@@ -669,12 +707,34 @@ export function AllocationRulesPage({
             }}
           >
             <fieldset disabled={busy} className="allocation-form">
+              <CenterGroupFilter
+                groups={centerGroups}
+                value={sourceGroup}
+                onChange={(v) => {
+                  setSourceGroup(v);
+                  change({
+                    ...form,
+                    source_center_id: "",
+                    category_id: "",
+                    subcategory_id: null,
+                    scopes: [],
+                  });
+                }}
+              />
               <div className="allocation-form-grid">
                 {selector(
                   "allocation-source",
                   "Centro de Custos de Origem",
                   form.source_center_id,
-                  options("cost_centers"),
+                  options("cost_centers").filter(
+                    (c) =>
+                      !sourceGroup ||
+                      centerGroups.some(
+                        (g) =>
+                          filterIncludes(sourceGroup, g.id) &&
+                          g.member_ids.includes(c.value),
+                      ),
+                  ),
                   (v) =>
                     change({
                       ...form,
@@ -739,6 +799,11 @@ export function AllocationRulesPage({
               />
               <section className="allocation-targets">
                 <strong>Centros de Custos de Destino</strong>
+                <CenterGroupFilter
+                  groups={centerGroups}
+                  value={targetGroup}
+                  onChange={setTargetGroup}
+                />
                 <div className="allocation-toolbar">
                   <input
                     aria-label="Pesquisar centros de destino"

@@ -34,6 +34,7 @@ class CashFilters(BaseModel):
     as_of: date | None = None
     account_id: str | UUID | None = None
     cost_center_id: str | UUID | None = None
+    cost_center_group_id: str | UUID | None = None
     category_id: str | UUID | None = None
     scenario: Literal["base", "conservative", "optimistic"] = "base"
     focus_key: str | None = Field(default=None, max_length=64)
@@ -44,7 +45,7 @@ class CashFilters(BaseModel):
 
 
 def matches(row, filters):
-    return all(
+    return includes(filters.cost_center_group_id, row.get("cost_center_group_id")) and all(
         includes(getattr(filters, k), row.get(k))
         for k in ("account_id", "cost_center_id", "category_id")
     )
@@ -56,13 +57,14 @@ def catalogs(connection, org):
         ("bank_accounts", "label"),
         ("categories", "name"),
         ("cost_centers", "name"),
+        ("cost_center_groups", "name"),
         ("parties", "display_name"),
     ):
         result[table] = [
             dict(r)
             for r in connection.execute(
                 text(
-                    f"SELECT id,{column} AS name,active FROM {table} WHERE organization_id=:org ORDER BY {column}"
+                    f"SELECT id,{column} AS name,active{',cost_center_group_id' if table == 'cost_centers' else ''} FROM {table} WHERE organization_id=:org ORDER BY {column}"
                 ),
                 {"org": org},
             ).mappings()
@@ -86,6 +88,7 @@ def report(connection, org, filters, proposed_rule=None):
     for field, table in (
         ("account_id", "bank_accounts"),
         ("cost_center_id", "cost_centers"),
+        ("cost_center_group_id", "cost_center_groups"),
         ("category_id", "categories"),
     ):
         identifier = getattr(filters, field)
@@ -95,6 +98,12 @@ def report(connection, org, filters, proposed_rule=None):
             raise HTTPException(422, "Selecione filtros desta organização.")
     accounts = [a for a in account_data(connection, org) if a["currency"] == "BRL"]
     history = load_history(connection, org)
+    center_groups = {
+        str(c["id"]): str(c["cost_center_group_id"]) if c.get("cost_center_group_id") else None
+        for c in names["cost_centers"]
+    }
+    for row in history:
+        row["cost_center_group_id"] = center_groups.get(str(row.get("cost_center_id")))
     bank_ids = {str(a["id"]) for a in accounts}
     history = [r for r in history if str(r["account_id"]) in bank_ids]
     today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
@@ -119,6 +128,8 @@ def report(connection, org, filters, proposed_rule=None):
         ).mappings()
     ]
     entries = [e for e in entries if Decimal(e["outstanding"]) > 0]
+    for e in entries:
+        e["cost_center_group_id"] = e.get("effective_group_id")
     dates = {
         str(r["entry_id"]): r
         for r in connection.execute(
@@ -175,6 +186,10 @@ def report(connection, org, filters, proposed_rule=None):
             )
         )
     ]
+    for p in patterns:
+        p["dimensions"]["cost_center_group_id"] = center_groups.get(
+            str(p["dimensions"].get("cost_center_id"))
+        )
     decisions = {}
     for r in connection.execute(
         text(
@@ -205,6 +220,10 @@ def report(connection, org, filters, proposed_rule=None):
         filters.scenario,
         rules,
     )
+    for prediction in predictions:
+        prediction["cost_center_group_id"] = center_groups.get(
+            str(prediction.get("cost_center_id"))
+        )
     lookups = {table: {str(r["id"]): r["name"] for r in rows} for table, rows in names.items()}
 
     def describe(row):
@@ -219,7 +238,13 @@ def report(connection, org, filters, proposed_rule=None):
                 str(row.get("subcategory_id")), "A identificar"
             ),
             "cost_center_name": lookups["cost_centers"].get(
-                str(row.get("cost_center_id")), "Sem centro definido"
+                str(row.get("cost_center_id")),
+                (
+                    "Agrupamento: "
+                    + lookups["cost_center_groups"][str(row.get("cost_center_group_id"))]
+                )
+                if str(row.get("cost_center_group_id")) in lookups["cost_center_groups"]
+                else "Sem centro definido",
             ),
             "party_name": lookups["parties"].get(str(row.get("party_id"))),
         }
@@ -248,7 +273,7 @@ def report(connection, org, filters, proposed_rule=None):
             continue
         balance_known += 1
         start_balance += summary["calculated_balance"]
-    filtered = bool(filters.cost_center_id or filters.category_id)
+    filtered = bool(filters.cost_center_id or filters.cost_center_group_id or filters.category_id)
     anchor = None if filtered or not balance_known else start_balance
     daily = {}
     effective_start = min(start, as_of + timedelta(days=1))
@@ -511,6 +536,7 @@ def get_report(
     as_of: date | None = None,
     account_id: str | None = None,
     cost_center_id: str | None = None,
+    cost_center_group_id: str | None = None,
     category_id: str | None = None,
     scenario: Literal["base", "conservative", "optimistic"] = "base",
 ):
@@ -520,6 +546,7 @@ def get_report(
         as_of=as_of,
         account_id=account_id,
         cost_center_id=cost_center_id,
+        cost_center_group_id=cost_center_group_id,
         category_id=category_id,
         scenario=scenario,
     )

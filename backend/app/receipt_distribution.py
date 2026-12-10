@@ -92,6 +92,13 @@ def validate(connection, org, record, payload):
                 "partial",
             ):
                 raise HTTPException(409, "Um título mudou ou já foi baixado. Atualize a seleção.")
+            if title.get("effective_group_id") and not connection.scalar(
+                text(
+                    "SELECT 1 FROM cost_centers WHERE id=:id AND organization_id=:org AND cost_center_group_id=:group"
+                ),
+                {"id": row.cost_center_id, "org": org, "group": title["effective_group_id"]},
+            ):
+                raise HTTPException(422, "Selecione um Centro de Custos do agrupamento do título.")
             if title["direction"] != record["direction"] or title["currency"] != record["currency"]:
                 raise HTTPException(422, "Escolha títulos com a mesma direção e moeda do extrato.")
         elif row.finish or row.expected_entry_version is not None:
