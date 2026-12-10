@@ -701,7 +701,7 @@ textarea {
   width: 10%;
 }
 .history-col-description {
-  width: calc(30% - 100px);
+  width: calc(41% - 276px);
 }
 .history-col-category {
   width: 14%;
@@ -713,7 +713,7 @@ textarea {
   width: 11%;
 }
 .history-col-state {
-  width: 11%;
+  width: 176px;
 }
 .history-col-actions {
   width: 100px;
@@ -786,4 +786,17 @@ textarea {
 /* An action tooltip must paint above the sticky column header. */
 .history-table tbody td:last-child:is(:hover, :focus-within) {
   z-index: 3;
+}
+
+.transaction-status-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (min-width: 1250px) {
+  .history-table {
+    min-width: 0;
+  }
 }

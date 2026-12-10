@@ -265,7 +265,20 @@ try {
   const historyRow = page
     .getByRole("row")
     .filter({ hasText: "DESPESA SINTETICA" });
-  await historyRow.getByText("Rateado", { exact: true }).waitFor();
+  const rateioBadge = historyRow.getByText("Rateio", { exact: true });
+  await rateioBadge.waitFor();
+  assert.equal(
+    await rateioBadge.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(238, 229, 250)",
+  );
+  const badges = await historyRow
+    .locator(".transaction-status-badges .transaction-state")
+    .evaluateAll((es) => es.map((el) => el.getBoundingClientRect().top));
+  assert.equal(badges.length, 2);
+  assert.ok(
+    Math.abs(badges[0] - badges[1]) < 1,
+    "Selos de identificação e rateio na mesma linha",
+  );
   await historyRow
     .getByRole("button", { name: /Identificar movimento de/ })
     .click();

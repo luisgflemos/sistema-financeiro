@@ -1192,40 +1192,42 @@ export function TransactionsPage({
                         {brl(row.amount, row.direction)}
                       </td>
                       <td>
-                        <span
-                          className={
-                            "transaction-state transaction-state-" +
-                            (row.planning_description
-                              ? "linked"
-                              : [
-                                    "AUTOMATIC_PROCESS",
-                                    "INTERNAL_TRANSFER",
-                                  ].includes(row.movement_kind ?? "")
-                                ? "neutral"
-                                : row.state)
-                          }
-                        >
-                          {row.planning_description
-                            ? "Vinculado"
-                            : row.state === "identified"
-                              ? row.movement_kind === "AUTOMATIC_PROCESS"
-                                ? "Processos Automáticos"
-                                : row.movement_kind === "INTERNAL_TRANSFER"
-                                  ? "Transferência própria"
-                                  : row.method === "PATTERN"
-                                    ? "Automático"
-                                    : "Identificado"
-                              : row.state === "suggested"
-                                ? "Sugestão da IA"
-                                : row.state === "duplicate"
-                                  ? "Já existente"
-                                  : "Pendente"}
-                        </span>
-                        {row.rateio_count > 0 && (
-                          <span className="transaction-state transaction-state-rateio">
-                            Rateado
+                        <div className="transaction-status-badges">
+                          <span
+                            className={
+                              "transaction-state transaction-state-" +
+                              (row.planning_description
+                                ? "linked"
+                                : [
+                                      "AUTOMATIC_PROCESS",
+                                      "INTERNAL_TRANSFER",
+                                    ].includes(row.movement_kind ?? "")
+                                  ? "neutral"
+                                  : row.state)
+                            }
+                          >
+                            {row.planning_description
+                              ? "Vinculado"
+                              : row.state === "identified"
+                                ? row.movement_kind === "AUTOMATIC_PROCESS"
+                                  ? "Processos Automáticos"
+                                  : row.movement_kind === "INTERNAL_TRANSFER"
+                                    ? "Transferência própria"
+                                    : row.method === "PATTERN"
+                                      ? "Automático"
+                                      : "Identificado"
+                                : row.state === "suggested"
+                                  ? "Sugestão da IA"
+                                  : row.state === "duplicate"
+                                    ? "Já existente"
+                                    : "Pendente"}
                           </span>
-                        )}
+                          {row.rateio_count > 0 && (
+                            <span className="transaction-state transaction-state-rateio">
+                              Rateio
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>
                         <div className="row-actions">

@@ -1,7 +1,7 @@
-.transaction-state-rateio {
+.transaction-state.transaction-state-rateio {
   background: #eee5fa;
   color: #633497;
-  margin-left: 6px;
+  margin: 0;
 }
 .movement-rateio-details {
   display: grid;
@@ -54,7 +54,7 @@
 }
 @media (max-width: 640px) {
   .transaction-state-rateio {
-    margin: 4px 0 0;
+    margin: 0;
   }
   .movement-rateio-record {
     padding: 10px;
