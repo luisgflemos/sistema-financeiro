@@ -44,12 +44,12 @@ def save(connection, organization_id, payload, group_id=None):
     current = groups(connection, organization_id)
     previous = next((r for r in current if r["id"] == group_id), None)
     if group_id and not previous:
-        raise HTTPException(404, "Grupo não encontrado.")
+        raise HTTPException(404, "Agrupamento não encontrado.")
     name = payload.name.strip()
     if not name or any(
         r["id"] != group_id and normalize(r["name"]) == normalize(name) for r in current
     ):
-        raise HTTPException(422, "Informe um nome único para o grupo.")
+        raise HTTPException(422, "Informe um nome único para o agrupamento.")
     members = set(payload.member_ids)
     available = {
         r["id"]: dict(r)
@@ -63,7 +63,7 @@ def save(connection, organization_id, payload, group_id=None):
     if any(available[i]["cost_center_group_id"] not in (None, group_id) for i in members):
         raise HTTPException(
             409,
-            "Um centro de custos já pertence a outro grupo. Retire-o do grupo anterior antes de vincular.",
+            "Um centro de custos já pertence a outro agrupamento. Retire-o do agrupamento anterior antes de vincular.",
         )
     if group_id:
         connection.execute(

@@ -93,7 +93,9 @@ export function CostCenterGroups({
       setAttempt((v) => v + 1);
     } catch (e) {
       setFormError(
-        e instanceof Error ? e.message : "Não foi possível salvar o grupo.",
+        e instanceof Error
+          ? e.message
+          : "Não foi possível salvar o agrupamento.",
       );
     } finally {
       setSaving(false);
@@ -147,7 +149,7 @@ export function CostCenterGroups({
         </button>
       </div>
       {loading ? (
-        <p role="status">Carregando grupos…</p>
+        <p role="status">Carregando agrupamentos…</p>
       ) : error ? (
         <>
           <p className="error" role="alert">
@@ -176,8 +178,8 @@ export function CostCenterGroups({
                   : "Nenhum agrupamento cadastrado"}
               </strong>
               <p>
-                Crie um grupo e selecione os centros de custos que fazem parte
-                dele.
+                Crie um agrupamento e selecione os centros de custos que fazem
+                parte dele.
               </p>
             </div>
           ) : (
@@ -241,7 +243,7 @@ export function CostCenterGroups({
                         <ActionButton
                           icon={Pencil}
                           label="Editar"
-                          ariaLabel={`Editar grupo ${g.name}`}
+                          ariaLabel={`Editar agrupamento ${g.name}`}
                           onClick={() => begin(g)}
                         />
                       </td>
@@ -289,7 +291,7 @@ export function CostCenterGroups({
                 </div>
                 <input
                   type="search"
-                  aria-label="Pesquisar centros de custos para o grupo"
+                  aria-label="Pesquisar centros de custos para o agrupamento"
                   placeholder="Digite parte do nome do centro de custos…"
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
@@ -359,10 +361,10 @@ export function CostCenterGroups({
                               Já pertence a{" "}
                               {groups.find(
                                 (g) => g.id === c.cost_center_group_id,
-                              )?.name || "outro grupo"}
+                              )?.name || "outro agrupamento"}
                             </small>
                           )}
-                          {!c.active && <small>Cliente inativo</small>}
+                          {!c.active && <small>Centro de custos inativo</small>}
                         </span>
                       </label>
                     );
