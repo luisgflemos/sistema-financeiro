@@ -950,7 +950,7 @@ export function TransactionsPage({
               {mode === "history" && (
                 <div>
                   <label htmlFor="history-filter-group">
-                    Agrupamento de Centros de Custos
+                    Agrupamento de CC
                   </label>
                   <FilterSelect
                     id="history-filter-group"

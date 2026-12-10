@@ -41,9 +41,9 @@ export function CenterGroupFilter({
 }) {
   return (
     <div className="field center-group-filter">
-      <label>Agrupamento de Centros de Custos</label>
+      <label>Agrupamento de CC</label>
       <FilterSelect
-        ariaLabel="Agrupamento de Centros de Custos"
+        ariaLabel="Agrupamento de CC"
         value={value}
         options={[
           { value: "", label: "Todos os agrupamentos" },

@@ -278,7 +278,7 @@ try {
     .getByLabel("Descrição", { exact: true })
     .fill("Título parcial Alfa revisado");
   await titleEditor
-    .getByLabel("Agrupamento de Centros de Custos", { exact: true })
+    .getByLabel("Agrupamento de CC", { exact: true })
     .fill("Grupo futuro");
   await selectSingleOption(
     page.getByRole("option", { name: "Grupo futuro", exact: true }),

@@ -1,6 +1,9 @@
 .monitor-filters {
   display: grid;
-  grid-template-columns: repeat(5, minmax(110px, 1fr)) minmax(240px, 1.3fr) auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.15fr) repeat(
+      3,
+      minmax(120px, 1fr)
+    ) minmax(240px, 1.3fr) auto;
   gap: 0.65rem;
   align-items: end;
   padding: 0.75rem;
@@ -8,7 +11,8 @@
 }
 .monitor-filters label {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
   font-weight: 600;
   margin-bottom: 0.2rem;
 }
@@ -513,5 +517,12 @@ body.monitor-expanded .assistant-launcher {
 @media (min-width: 1101px) {
   .monitor-filters[data-comparing="true"] {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .monitor-filters,
+  .monitor-filters[data-comparing="true"] {
+    grid-template-columns: 1fr;
   }
 }

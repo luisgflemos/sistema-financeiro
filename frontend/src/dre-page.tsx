@@ -734,7 +734,7 @@ export function DrePage({ organizationId }: { organizationId: string }) {
             <span className="dre-filter-label">Filtros</span>
             <div className="dre-group-filter">
               <FilterSelect
-                ariaLabel="Agrupamento de Centros de Custos"
+                ariaLabel="Agrupamento de CC"
                 value={layout.cost_center_group_id ?? ""}
                 options={[
                   { value: "", label: "Todos os agrupamentos" },

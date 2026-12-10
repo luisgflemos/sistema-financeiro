@@ -1154,7 +1154,7 @@ export function PlanningPage({
                   ["subcategory_id", "Subclassificação", "subcategories"],
                   [
                     "cost_center_group_id",
-                    "Agrupamento de Centros de Custos",
+                    "Agrupamento de CC",
                     "cost-center-groups",
                   ],
                   ["cost_center_id", "Centro de Custos", "cost-centers"],

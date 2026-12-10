@@ -206,7 +206,7 @@ export function PlanningHeader({
             (v) => onFilters({ ...filters, subcategory_id: v }),
           )}
           {select(
-            "Agrupamento de Centros de Custos",
+            "Agrupamento de CC",
             filters.cost_center_group_id,
             opts("cost-center-groups"),
             (v) =>

@@ -459,11 +459,7 @@ export function CashFlowPage({ organizationId }: { organizationId: string }) {
         {(
           [
             ["account_id", "Conta Bancária", "bank_accounts"],
-            [
-              "cost_center_group_id",
-              "Agrupamento de Centros de Custos",
-              "cost_center_groups",
-            ],
+            ["cost_center_group_id", "Agrupamento de CC", "cost_center_groups"],
             ["cost_center_id", "Centro de Custos", "cost_centers"],
             ["category_id", "Classificação", "categories"],
           ] as const

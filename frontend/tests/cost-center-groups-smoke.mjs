@@ -93,7 +93,7 @@ try {
     page.getByRole("option", { name: "Recebimento Teste", exact: true }),
   );
   await dialog
-    .getByLabel("Agrupamento de Centros de Custos", { exact: true })
+    .getByLabel("Agrupamento de CC", { exact: true })
     .fill("Lojas Campinas");
   await selectSingleOption(
     page.getByRole("option", { name: "Lojas Campinas", exact: true }),
@@ -156,9 +156,7 @@ try {
   await legacy.getByRole("button", { name: "Editar", exact: true }).click();
   dialog = page.getByRole("dialog");
   assert.equal(
-    await dialog
-      .getByLabel("Agrupamento de Centros de Custos", { exact: true })
-      .inputValue(),
+    await dialog.getByLabel("Agrupamento de CC", { exact: true }).inputValue(),
     "Lojas Campinas",
   );
   assert.equal(
@@ -175,7 +173,7 @@ try {
     .getByRole("button", { name: "Mais Filtros", exact: true })
     .click();
   await active()
-    .getByLabel("Agrupamento de Centros de Custos", { exact: true })
+    .getByLabel("Agrupamento de CC", { exact: true })
     .fill("Lojas Campinas");
   await selectSingleOption(
     page.getByRole("option", { name: "Lojas Campinas", exact: true }),

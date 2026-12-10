@@ -1843,7 +1843,8 @@ select.nature-NEUTRAL {
   width: 190px;
 }
 .catalog-toolbar .center-group-filter > label {
-  font-size: 12px;
+  font-size: 0.875rem;
+  white-space: nowrap;
 }
 @container (max-width:850px) {
   .catalog-toolbar:has(.center-group-filter) {
