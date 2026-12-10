@@ -52,9 +52,15 @@ try {
   const debit = page.getByRole("row").filter({ hasText: "Despesa sintética" });
   const credit = page.getByRole("row").filter({ hasText: "Receita sintética" });
   await debit.waitFor();
-  assert.match(await debit.locator("td").nth(3).innerText(), /-R\$\s+500,02/);
+  const amountColumn = await page
+    .getByRole("columnheader", { name: /Previsto/ })
+    .evaluate((el) => el.cellIndex);
   assert.match(
-    await credit.locator("td").nth(3).innerText(),
+    await debit.locator("td").nth(amountColumn).innerText(),
+    /-R\$\s+500,02/,
+  );
+  assert.match(
+    await credit.locator("td").nth(amountColumn).innerText(),
     /^R\$\s+1.000,01/,
   );
   assert.match(await page.locator(".planning-summary").innerText(), /499,99/);
