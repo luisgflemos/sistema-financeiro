@@ -509,3 +509,9 @@ body.monitor-expanded .assistant-launcher {
     grid-column: 1/-1;
   }
 }
+
+@media (min-width: 1101px) {
+  .monitor-filters[data-comparing="true"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

@@ -415,6 +415,8 @@ def create_entries(connection, organization_id, payload):
         },
     )
     values = payload.model_dump(exclude={"request_key"})
+    if payload.cost_center_id:
+        values["cost_center_group_id"] = None
     for index, due in enumerate(dates):
         connection.execute(
             text("""INSERT INTO planned_entries(organization_id,series_id,occurrence,occurrences,frequency,description,due_on,direction,expected_amount,account_id,category_id,subcategory_id,cost_center_id,party_id,notes,estimated_value,cost_center_group_id)
@@ -699,6 +701,8 @@ def edit_selection(connection, organization_id, entry_id, payload):
     fields = payload.model_dump(
         exclude={"due_on", "expected_version", "scope", "expected_revision"}
     )
+    if payload.cost_center_id:
+        fields["cost_center_group_id"] = None
     changes = {
         key: value
         for key, value in fields.items()

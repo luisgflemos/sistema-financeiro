@@ -439,3 +439,9 @@ button.planning-danger:hover:not(:disabled) {
     grid-column: auto;
   }
 }
+
+@media (min-width: 1250px) {
+  .planning-more-filters {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

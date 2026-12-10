@@ -852,26 +852,6 @@ export function TransactionsPage({
             />
           </div>
           <div className="transaction-filters">
-            {mode === "history" && (
-              <div>
-                <label htmlFor="history-filter-group">
-                  Agrupamento de Centros de Custos
-                </label>
-                <FilterSelect
-                  id="history-filter-group"
-                  value={centerGroupFilter}
-                  options={[
-                    { value: "", label: "Todos" },
-                    ...options("cost-center-groups"),
-                  ]}
-                  onChange={(value) => {
-                    setCenterGroupFilter(value);
-                    setCostCenterFilter("");
-                    setPage(1);
-                  }}
-                />
-              </div>
-            )}
             <div>
               <label htmlFor="transaction-account">Conta bancária</label>
               <FilterSelect
@@ -967,6 +947,27 @@ export function TransactionsPage({
           </div>
           {mode === "history" && (
             <div className="history-dimension-filters">
+              {mode === "history" && (
+                <div>
+                  <label htmlFor="history-filter-group">
+                    Agrupamento de Centros de Custos
+                  </label>
+                  <FilterSelect
+                    id="history-filter-group"
+                    value={centerGroupFilter}
+                    options={[
+                      { value: "", label: "Todos" },
+                      ...options("cost-center-groups"),
+                    ]}
+                    onChange={(value) => {
+                      setCenterGroupFilter(value);
+                      setCostCenterFilter("");
+                      setPage(1);
+                    }}
+                  />
+                </div>
+              )}
+
               {[
                 {
                   key: "categories",

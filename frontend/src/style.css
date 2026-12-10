@@ -1838,3 +1838,19 @@ select.nature-NEUTRAL {
     grid-template-columns: 1fr;
   }
 }
+
+.catalog-toolbar .center-group-filter {
+  width: 190px;
+}
+.catalog-toolbar .center-group-filter > label {
+  font-size: 12px;
+}
+@container (max-width:850px) {
+  .catalog-toolbar:has(.center-group-filter) {
+    grid-template-columns: 11.5rem minmax(8rem, 1fr);
+  }
+  .catalog-toolbar:has(.center-group-filter) .catalog-toolbar-actions {
+    grid-column: 1/-1;
+    flex-wrap: wrap;
+  }
+}

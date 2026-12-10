@@ -120,6 +120,16 @@ try {
   const entries = await api(base + "/planned-entries");
   assert.equal(entries.total, 1);
   const e = entries.rows[0];
+  await api(base + "/planned-entries", {
+    description: "Título legado com centro",
+    due_on: "2026-12-21",
+    direction: "CREDIT",
+    expected_amount: "50.00",
+    category_id: e.category_id,
+    subcategory_id: e.subcategory_id,
+    cost_center_id: a.id,
+    request_key: crypto.randomUUID(),
+  });
   assert.equal(e.cost_center_id, null);
   assert.equal(e.cost_center_group_id, g.id);
   await api(base + "/planned-entries/" + e.id + "/collection-diary", {
@@ -140,6 +150,27 @@ try {
     .waitFor();
   await row.getByRole("cell", { name: "24/12/2026", exact: true }).waitFor();
   await row.getByRole("cell", { name: "20/12/2026", exact: true }).waitFor();
+  const legacy = active()
+    .getByRole("row")
+    .filter({ hasText: "Título legado com centro" });
+  await legacy.getByRole("button", { name: "Editar", exact: true }).click();
+  dialog = page.getByRole("dialog");
+  assert.equal(
+    await dialog
+      .getByLabel("Agrupamento de Centros de Custos", { exact: true })
+      .inputValue(),
+    "Lojas Campinas",
+  );
+  assert.equal(
+    await dialog.getByLabel("Centro de Custos", { exact: true }).inputValue(),
+    "Centro Campinas",
+  );
+  await page.screenshot({
+    path: "import-layout-center-group-legacy.png",
+    fullPage: true,
+  });
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
   await active()
     .getByRole("button", { name: "Mais Filtros", exact: true })
     .click();

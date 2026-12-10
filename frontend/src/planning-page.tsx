@@ -449,6 +449,9 @@ export function PlanningPage({
         ),
         expected_amount: moneyDecimal(draft.expected_amount),
         estimated_value: draft.estimated_value === "true",
+        cost_center_group_id: draft.cost_center_id
+          ? null
+          : draft.cost_center_group_id || null,
       };
       if (editing && editing.occurrences > 1) {
         setPendingEdit(payload);

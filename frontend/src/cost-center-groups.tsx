@@ -377,13 +377,13 @@ export function CostCenterGroups({
                 className="group-active"
                 role="switch"
                 aria-checked={draft.active}
-                aria-label="Grupo ativo"
+                aria-label="Agrupamento ativo"
                 onClick={() => setDraft({ ...draft, active: !draft.active })}
               >
                 <span className="group-switch" data-active={draft.active}>
                   <span />
                 </span>
-                Grupo ativo
+                Agrupamento ativo
               </button>
               {formError && (
                 <p className="error" role="alert">
@@ -392,7 +392,7 @@ export function CostCenterGroups({
               )}
               <div className="actions">
                 <button className="primary" type="submit">
-                  {saving ? "Salvando…" : "Salvar Grupo"}
+                  {saving ? "Salvando…" : "Salvar Agrupamento"}
                 </button>
                 <button type="button" onClick={() => setDraft(null)}>
                   Cancelar
