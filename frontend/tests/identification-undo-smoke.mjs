@@ -38,7 +38,10 @@ const center = await api(base + "/cost-centers", { name: "Centro sintético" });
 const content =
   "AGENCIA;0001;CONTA;123456\n;;;;\nData;Histórico;Documento;Valor (R$);Saldo (R$)\n" +
   [1, 2, 3]
-    .map((i) => `02/01/2026;RECEBIMENTO SINTETICO ${i};${i};100;${i * 100}\n`)
+    .map(
+      (i) =>
+        `02/01/2026;RECEBIMENTO SINTETICO ${i};${i};100;${(4 - i) * 100}\n`,
+    )
     .join("");
 const files = [
   {

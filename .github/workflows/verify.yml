@@ -34,6 +34,7 @@ jobs:
         working-directory: frontend
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.51.1
+          node tests/identification-undo-smoke.mjs
           node tests/cost-center-groups-smoke.mjs
           node tests/workspace-tabs-smoke.mjs
           node tests/clear-filters-smoke.mjs
@@ -71,7 +72,6 @@ jobs:
           node tests/fin-learning-smoke.mjs
           node tests/ai-fields-smoke.mjs
           node tests/transaction-exclusion-smoke.mjs
-          node tests/identification-undo-smoke.mjs
           node tests/customer-groups-smoke.mjs
       - name: Salvar prévias de layout
         if: always()
