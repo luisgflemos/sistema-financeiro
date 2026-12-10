@@ -448,27 +448,27 @@ button.planning-danger:hover:not(:disabled) {
 
 .planning-table {
   width: 100%;
-  min-width: 1280px;
+  min-width: 1100px;
   table-layout: fixed;
 }
 .planning-col-select {
-  width: 36px;
+  width: 32px;
 }
 .planning-col-date {
-  width: 110px;
+  width: 90px;
 }
 .planning-col-money {
-  width: 118px;
+  width: 110px;
 }
 .planning-col-state {
   width: 100px;
 }
 .planning-col-actions {
-  width: 284px;
+  width: 248px;
 }
 .planning-table th,
 .planning-table td {
-  padding-inline: 6px;
+  padding-inline: 4px;
 }
 .planning-table td:nth-child(4) {
   overflow-wrap: anywhere;
@@ -501,6 +501,25 @@ button.planning-danger:hover:not(:disabled) {
 
 .planning-table th:nth-child(2) .sortable-header-button,
 .planning-table th:nth-child(3) .sortable-header-button {
-  font-size: 13px;
+  font-size: 12px;
+  gap: 2px;
+}
+
+.planning-table .row-actions {
   gap: 4px;
+}
+.planning-table .row-action-button {
+  width: 30px;
+  min-width: 30px;
+}
+.planning-table th:nth-child(2) svg,
+.planning-table th:nth-child(3) svg {
+  width: 12px;
+  height: 12px;
+}
+
+@media (min-width: 1250px) {
+  .planning-table {
+    min-width: 0;
+  }
 }
